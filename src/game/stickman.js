@@ -1,0 +1,670 @@
+import { Box, Circle, RevoluteJoint, RopeJoint, Vec2, WeldJoint } from 'planck';
+import { ANGULAR_DAMPING, ARCADE as A, BODY_GRAVITY_SCALE, CHAR_SCALE, CONTROL as C, MAX_HP, RIG, RIG_MIN_Y } from './constants.js';
+import { WEAPONS } from './weapons/index.js';
+
+const DEG = Math.PI / 180;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// Timed status effects (seconds). Names follow the wiki's crowd-control vocabulary.
+//   stun    no control, balancers off (S_PlayerStun)      bind    no movement, abilities still work
+//   freeze  heavy velocity damping + no control             slow    damped velocity, weak control
+//   float   partial anti-gravity                            fly     no gravity, stick steers the body
+//   invuln  ignores damage                                  trip    spins, balancers off
+//   shrink  takes more damage, drawn smaller                enlarge takes more damage, drawn larger
+//   giant   deals more damage, drawn larger                 dash    melee damage boost while lunging
+//   parry   weapon contact triggers a counter shockwave     sticky  weapon grabs what it touches
+//   hidden  weapon thrown / stowed (no contact, not drawn)  car     Light Wheels vehicle mode
+//   swing   arcade slash: weapon sweeps, hits count at lower speed (no damage bonus)
+//   bash    arcade Shield Bash: melee hits stun          strike  arcade lunge / kick / jab: hits count at lower speed
+export const STATUS = ['stun', 'bind', 'freeze', 'slow', 'float', 'fly', 'invuln', 'trip', 'shrink', 'enlarge',
+  'giant', 'dash', 'parry', 'sticky', 'hidden', 'spin', 'car', 'pogo', 'slam', 'glide', 'wallride', 'hover', 'swing', 'bash', 'strike'];
+
+
+const INPUT_BUFFER = 0.15;
+const NORMAL_LIMITS = { torso: 25, hip: 50 }; // cie(true): corp +-25, jambesJ1/J2 +-50
+const LOOSE_LIMITS = { torso: 90, hip: 90 }; // cie(false): +-90 while crouched / airborne-dropped
+
+export class Stickman {
+  constructor(world, { id, x, groundY, color, weaponKey, isBot, name, facing }) {
+    this.world = world;
+    this.id = id;
+    this.name = name ?? '';
+    this.color = color;
+    this.isBot = isBot;
+    this.hp = MAX_HP;
+    this.alive = true;
+    this.facing = facing ?? (id === 0 ? 1 : -1);
+    this.aim = new Vec2(this.facing, 0);
+    this.prev = {}; // previous button states for edge detection
+    this.buf = {}; // input buffer: a press stays "wanted" briefly so taps during a cooldown still fire
+    this.coyote = 0;
+    this.airJumps = 0;
+    this.group = -(id + 1); // negative group: a stickman never collides with itself, its weapon or its projectiles
+    this.parts = {};
+    this.joints = {};
+    this.weaponBodies = [];
+    this.weaponKey = weaponKey;
+    this.weapon = WEAPONS[weaponKey];
+    this.weaponScale = { l: 1, w: 1 };
+    this.status = Object.fromEntries(STATUS.map((s) => [s, 0]));
+    this.statusData = {};
+    this.spinDir = 1;
+
+    // Decompiled controller state (PlayerDirection / Jambe / Pied / PlayerAbility fields).
+    this.colTime = C.colTime; // ColTime: counts down from 100 after each foot contact event
+    this.gravityForce = C.airGravityStart; // GravityForce
+    this.armStun = 0; // stunBras
+    this.goUp = true; // GoUp / GoDown: crouch state machine
+    this.goDownCooldown = 0; // GoDownTime (Invoke 2 s)
+    this.legsEnabled = true;
+    this.jumpCharge = 0; // PlayerAbility.jumpTime
+    this.jumpArmed = true; // PlayerAbility.stop
+    this.abilityStart = 0; // PlayerAbility.start
+    this.legs = {
+      thighL: { state: 1, time: 0, angle: 0, dir: -1 }, // cuisse 1: state 1 / direction -1
+      thighR: { state: 2, time: 0, angle: 0, dir: 1 }, // cuisse 2: state 2 / direction +1
+    };
+    this.feet = { shinL: { haut: false, timer: 0, touching: false }, shinR: { haut: false, timer: 0, touching: false } };
+
+    this.build(x, groundY - RIG_MIN_Y + 0.02);
+    this.attachWeapon(this.weapon.attach);
+  }
+
+  build(x, y0) {
+    const { parts, joints, weld, thickness } = RIG;
+    for (const [name, p] of Object.entries(parts)) {
+      const body = this.world.createBody({
+        type: 'dynamic',
+        position: new Vec2(x, y0 + p.y),
+        gravityScale: BODY_GRAVITY_SCALE,
+        angularDamping: ANGULAR_DAMPING,
+        userData: { owner: this, part: name },
+      });
+      const shape = p.radius ? new Circle(p.radius) : new Box(thickness / 2, p.len / 2);
+      const area = p.radius ? Math.PI * p.radius * p.radius : thickness * p.len;
+      body.createFixture({
+        shape,
+        density: p.mass / area,
+        friction: 0.6,
+        filterGroupIndex: this.group,
+        userData: { kind: 'part', owner: this, part: name, zone: p.zone },
+      });
+      this.parts[name] = { body, def: p };
+    }
+    for (const [parent, child, lo, hi] of joints) {
+      const c = this.parts[child];
+      const anchor = new Vec2(x, y0 + c.def.y + c.def.len / 2);
+      const limited = lo !== null;
+      this.joints[child] = this.world.createJoint(new RevoluteJoint({
+        enableLimit: limited,
+        lowerAngle: limited ? lo * DEG : 0,
+        upperAngle: limited ? hi * DEG : 0,
+      }, this.parts[parent].body, c.body, anchor));
+    }
+    const [a, b] = weld;
+    this.world.createJoint(new WeldJoint({}, this.parts[a].body, this.parts[b].body, this.parts[b].body.getPosition()));
+
+    // bout: the 0.1 kg hand tip the joystick drags (PlayerDirection.rb), hinged freely to main 1.
+    const tip = this.endPoint('handL');
+    this.bout = this.world.createBody({
+      type: 'dynamic', position: tip, gravityScale: BODY_GRAVITY_SCALE, angularDamping: ANGULAR_DAMPING, userData: { owner: this, part: 'bout' },
+    });
+    const bh = 0.07 * CHAR_SCALE;
+    this.bout.createFixture({ shape: new Box(bh, bh), density: C.boutMass / (4 * bh * bh), filterGroupIndex: this.group, isSensor: true });
+    this.world.createJoint(new RevoluteJoint({}, this.parts.handL.body, this.bout, tip));
+  }
+
+  // Builds weapon bodies at the current grip of each hand/foot (used at spawn, for form swaps and resizing).
+  // Main-hand weapons are welded to the bout, which pivots freely on the hand (prefab hinge limits 0..0).
+  attachWeapon(attach) {
+    // Keep the current swing angle on rebuilds; at spawn hold the weapon raised toward the
+    // opponent so long weapons don't start embedded in the floor.
+    const prevAngle = this.weaponBodies[0]?.body.getAngle();
+    this.detachWeapon();
+    const { l, w } = this.artScale;
+    for (const att of attach) {
+      const main = att.hand === 'handL';
+      const holder = main ? this.bout : this.parts[att.hand].body;
+      const grip = main ? this.bout.getPosition() : this.endPoint(att.hand);
+      const raised = this.facing * 135 * DEG;
+      const angle = main ? (prevAngle ?? raised) + (att.angle ?? 0) : this.parts[att.hand].body.getAngle() + (att.angle ?? 0);
+      const body = this.world.createBody({
+        type: 'dynamic',
+        position: grip,
+        angle,
+        gravityScale: BODY_GRAVITY_SCALE,
+        angularDamping: ANGULAR_DAMPING,
+        bullet: true,
+        userData: { owner: this, part: 'weapon' },
+      });
+      for (const pc of att.pieces) {
+        const hx = pc.hx * w, hy = pc.hy * l;
+        body.createFixture({
+          shape: pc.r ? new Circle(new Vec2((pc.ox ?? 0) * w, -pc.cy * l), pc.r * Math.max(l, w)) : new Box(hx, hy, new Vec2((pc.ox ?? 0) * w, -pc.cy * l), pc.rot ?? 0),
+          density: (pc.density ?? 1),
+          friction: 0.05, // weapons skid along the floor instead of propping the body up
+          filterGroupIndex: this.group,
+          userData: { kind: 'weapon', owner: this, hit: pc.hit, piece: pc },
+        });
+      }
+      setBodyMass(body, (this.weapon.mass ?? C.weaponMass) * (att.massScale ?? 1) * this.weaponScale.l);
+      this.world.createJoint(new WeldJoint({}, holder, body, grip));
+      const wb = { body, hand: att.hand, pieces: att.pieces, art: att.art ?? this.weaponKey, artOpts: att.artOpts };
+      this.weaponBodies.push(wb);
+      if (att.chain) this.attachChain(wb, att.chain);
+    }
+    this.currentAttach = attach;
+    this.setWeaponHidden(this.status.hidden > 0);
+  }
+
+  // Nunchucks: a second stick hanging from the held one on a rope.
+  attachChain(wb, raw) {
+    const S = CHAR_SCALE;
+    const chain = { ...raw, from: raw.from * S, gap: raw.gap * S, len: raw.len * S, hx: raw.hx * S };
+    const end = wb.body.getWorldPoint(new Vec2(0, -chain.from));
+    const body = this.world.createBody({
+      type: 'dynamic', position: Vec2.add(end, new Vec2(0, -chain.len / 2 - chain.gap)),
+      gravityScale: BODY_GRAVITY_SCALE, angularDamping: 0.3, bullet: true, userData: { owner: this, part: 'weapon' },
+    });
+    body.createFixture({
+      shape: new Box(chain.hx, chain.len / 2), density: 1, friction: 0.4,
+      filterGroupIndex: this.group, userData: { kind: 'weapon', owner: this, hit: chain.hit, piece: chain },
+    });
+    setBodyMass(body, C.weaponMass);
+    const rope = this.world.createJoint(new RopeJoint({
+      bodyA: wb.body, bodyB: body, localAnchorA: new Vec2(0, -chain.from), localAnchorB: new Vec2(0, chain.len / 2), maxLength: chain.gap + 0.03,
+    }));
+    this.weaponBodies.push({ body, hand: null, pieces: [raw], art: chain.art, loose: true });
+    this.chainRope = rope;
+    this.chainBody = body;
+  }
+
+  detachWeapon() {
+    for (const w of this.weaponBodies) this.world.destroyBody(w.body); // destroys attached joints too
+    this.weaponBodies = [];
+    this.chainRope = null;
+    this.chainBody = null;
+  }
+
+  // Weapon size actually used for physics and art (ability resizing × character scale).
+  get artScale() {
+    return { l: this.weaponScale.l * CHAR_SCALE, w: this.weaponScale.w * CHAR_SCALE };
+  }
+
+  setWeaponScale(l, w = l) {
+    this.weaponScale = { l, w };
+    this.attachWeapon(this.currentAttach);
+  }
+
+  setWeaponHidden(hidden) {
+    for (const wb of this.weaponBodies) {
+      for (let f = wb.body.getFixtureList(); f; f = f.getNext()) f.setSensor(hidden);
+    }
+    this.weaponIsHidden = hidden;
+  }
+
+  get allBodies() {
+    return [...Object.values(this.parts).map((p) => p.body), this.bout, ...this.weaponBodies.map((w) => w.body)];
+  }
+
+  get partBodies() {
+    return Object.values(this.parts).map((p) => p.body);
+  }
+
+  get center() {
+    return this.parts.torsoLower.body.getPosition();
+  }
+
+  get headPos() {
+    return this.parts.head.body.getPosition();
+  }
+
+  // Tip of the main weapon (furthest point along the weapon axis).
+  get weaponTip() {
+    const wb = this.weaponBodies[0];
+    if (!wb) return this.endPoint('handL');
+    const len = Math.max(...wb.pieces.map((p) => (p.cy ?? 0) + (p.hy ?? p.r ?? 0))) * this.artScale.l;
+    return wb.body.getWorldPoint(new Vec2(0, -len));
+  }
+
+  get mainWeaponBody() {
+    return this.weaponBodies[0]?.body;
+  }
+
+  totalMass() {
+    return this.allBodies.reduce((m, b) => m + b.getMass(), 0);
+  }
+
+  endPoint(name, sign = -1) {
+    const { body, def } = this.parts[name];
+    return body.getWorldPoint(new Vec2(0, (sign * def.len) / 2));
+  }
+
+  rayGround(from, length, dir = new Vec2(0, -1)) {
+    let hit = null;
+    this.world.rayCast(from, Vec2.add(from, Vec2.mul(dir, length)), (fixture, point, _n, fraction) => {
+      if (fixture.getUserData()?.kind !== 'ground') return -1;
+      hit = { point, dist: fraction * length };
+      return fraction;
+    });
+    return hit;
+  }
+
+  isGrounded() {
+    return this.feet.shinL.touching || this.feet.shinR.touching;
+  }
+
+  addStatus(name, seconds, data) {
+    if (this.statusCap?.[name]) seconds = Math.min(seconds, this.statusCap[name]);
+    this.status[name] = Math.max(this.status[name], seconds);
+    if (data) this.statusData[name] = data;
+    if (name === 'hidden') this.setWeaponHidden(true);
+  }
+
+  clearStatus(name) {
+    this.status[name] = 0;
+    if (name === 'hidden') this.setWeaponHidden(false);
+  }
+
+  has(name) {
+    return this.status[name] > 0;
+  }
+
+  // Multipliers used by the engine when this stickman takes / deals damage.
+  get damageTakenMul() {
+    return (this.has('shrink') ? 1.5 : 1) * (this.has('enlarge') ? 1.3 : 1);
+  }
+
+  get damageDealtMul() {
+    return (this.has('giant') ? 1.6 : 1) * (this.has('dash') ? 1.8 : 1) * (this.has('car') ? 2 : 1) * (this.has('spin') ? 1.5 : 1);
+  }
+
+  get drawScale() {
+    return (this.has('shrink') ? 0.7 : 1) * (this.has('enlarge') || this.has('giant') ? 1.3 : 1);
+  }
+
+  // Jump charge 0..1 for the HUD (PlayerAbility skill bar).
+  get jumpChargeRatio() {
+    return Math.min(1, this.jumpCharge / Math.max(1, this.jumpSteps ?? C.jumpSteps));
+  }
+
+  kill() {
+    this.alive = false;
+    this.hp = 0;
+  }
+
+  tickStatus(dt) {
+    for (const s of STATUS) {
+      if (this.status[s] > 0) {
+        this.status[s] -= dt;
+        if (this.status[s] <= 0) {
+          this.status[s] = 0;
+          this.statusData[s]?.onEnd?.();
+          delete this.statusData[s];
+          if (s === 'hidden') this.setWeaponHidden(false);
+        }
+      }
+    }
+  }
+
+  // Per fixed step.
+  // input: { x, y } move stick, { ax, ay } aim (optional, e.g. mouse), jump (held), down,
+  //        primary / special (held buttons; edges detected here), ability (classic trigger).
+  // mode 'arcade': responsive controls (aim-driven weapon, direct run drive, instant + air jump).
+  // mode 'classic': the decompiled Supreme Duelist controller (stick drags the hand tip).
+  control(input, settings, dt, passive, mode = 'arcade') {
+    this.tickStatus(dt);
+    if (!this.alive) return { trigger: false, primary: false, special: false };
+    const arcade = mode === 'arcade';
+
+    const move = new Vec2(input.x ?? 0, input.y ?? 0);
+    const stick = arcade ? move : new Vec2(move.x, Math.max(move.y, input.jump ? 0.9 : -1));
+    const aimIn = new Vec2(input.ax ?? 0, input.ay ?? 0);
+    if (aimIn.length() > 0.1) this.aim = Vec2.mul(aimIn, 1 / aimIn.length());
+    else if (stick.length() > 0.3) this.aim = Vec2.mul(stick, 1 / stick.length());
+
+    const edge = (name, held) => { const e = !!held && !this.prev[name]; this.prev[name] = !!held; return e; };
+    // Attack buttons are level-triggered (hold to repeat) with a short press buffer.
+    const presses = {};
+    const want = (name, held) => {
+      presses[name] = edge(name, held);
+      this.buf[name] = presses[name] ? INPUT_BUFFER : Math.max(0, (this.buf[name] ?? 0) - dt);
+      return !!held || this.buf[name] > 0;
+    };
+    const trigger = edge('ability', input.ability);
+    const primary = want('primary', input.primary);
+    const special = want('special', input.special);
+    this.buf.jump = edge('jump', input.jump) ? INPUT_BUFFER : Math.max(0, (this.buf.jump ?? 0) - dt);
+    const jumpPress = this.buf.jump > 0;
+
+    const allBodies = this.allBodies;
+    const gEff = Math.abs(this.world.getGravity().y) * BODY_GRAVITY_SCALE;
+
+    if (this.has('freeze') || this.has('slow')) {
+      const k = this.has('freeze') ? 0.82 : 0.94;
+      for (const b of allBodies) {
+        b.setLinearVelocity(Vec2.mul(b.getLinearVelocity(), k));
+        b.setAngularVelocity(b.getAngularVelocity() * k);
+      }
+    }
+    if (this.has('float') || this.has('fly') || this.has('glide') || this.has('hover')) {
+      const k = this.has('fly') || this.has('glide') || this.has('hover') ? 1 : 0.75;
+      for (const b of allBodies) b.applyForceToCenter(new Vec2(0, b.getMass() * gEff * k), true);
+    }
+    if (this.has('fly') && !this.has('stun')) {
+      const speed = this.statusData.fly?.speed ?? 8;
+      const v = Vec2.mul(stick.length() > 0.2 ? stick : new Vec2(0, 0), speed);
+      for (const b of this.partBodies) {
+        const lv = b.getLinearVelocity();
+        b.setLinearVelocity(Vec2.add(Vec2.mul(lv, 0.85), Vec2.mul(v, 0.15)));
+      }
+    }
+    if (this.has('trip')) this.parts.torsoLower.body.applyTorque(-this.facing * 90 * CHAR_SCALE * CHAR_SCALE, true);
+
+    passive?.(this, input, dt);
+
+    const canMove = !this.has('stun') && !this.has('freeze') && !this.has('bind') && !this.has('trip');
+    const joy = canMove || this.has('bind') ? stick : new Vec2(0, 0);
+    const dir = joy.length() > 1e-3 ? Vec2.mul(joy, 1 / joy.length()) : new Vec2(0, 0); // humCont: normalized
+    const faceX = arcade ? this.aim.x : joy.x;
+    if (Math.abs(faceX) > 0.2) this.facing = Math.sign(faceX);
+
+    this.updateFeet();
+    this.updateColTime(settings);
+    const grounded = this.isGrounded();
+    if (arcade) {
+      if (canMove && !this.has('fly')) {
+        this.runArcade(joy, grounded, dt);
+        this.jumpArcade(jumpPress, grounded, dt, settings);
+      }
+      if (canMove) this.updateCrouch(new Vec2(joy.x, input.down ? -1 : Math.max(joy.y, 0)), dir);
+    } else {
+      if (canMove) this.updateCrouch(joy, dir);
+      if (canMove && !this.has('fly')) this.updateJump(joy, dir, settings);
+    }
+    if (!this.has('stun') && !this.has('trip')) {
+      this.balance();
+      if (this.legsEnabled) this.driveLegs(canMove ? joy : new Vec2(0, 0), dt);
+    }
+    if (arcade) {
+      const steer = this.has('bind') || canMove;
+      this.aimHand(steer ? this.aim : null);
+      if (steer) this.aimWeapon(this.aim);
+    } else this.driveHand(this.has('bind') || canMove ? dir : new Vec2(0, 0));
+    if (this.has('spin')) {
+      for (const w of this.weaponBodies) if (!w.loose) w.body.setAngularVelocity(-this.spinDir * (this.statusData.spin?.speed ?? 19));
+    } else if (this.has('swing')) {
+      // Remix slash: a quick wind-up the other way, then the sweep.
+      const d = this.statusData.swing ?? {};
+      const windingUp = (d.dur ?? 0) - this.status.swing < (d.windup ?? 0);
+      const w = windingUp ? this.spinDir * (d.windupSpeed ?? 34) : -this.spinDir * (d.speed ?? 20);
+      for (const wb of this.weaponBodies) if (!wb.loose) wb.body.setAngularVelocity(w);
+    }
+    const ok = !this.has('stun') && !this.has('freeze');
+    return {
+      trigger: trigger && ok, primary: primary && ok, special: special && ok,
+      primaryPress: presses.primary && ok, specialPress: presses.special && ok, grounded,
+    };
+  }
+
+  // Hit-stop frames: remember presses so they still fire once the action resumes.
+  noteInput(input) {
+    for (const name of ['primary', 'special', 'jump']) {
+      const held = !!input[name];
+      if (held && !this.prev[name]) this.buf[name] = INPUT_BUFFER;
+      this.prev[name] = held;
+    }
+  }
+
+  // Arcade run: track a target horizontal speed with a strong force on the torso (fast to start
+  // and stop), weaker in the air.
+  runArcade(joy, grounded) {
+    const torso = this.parts.torsoLower.body;
+    const chest = this.parts.head.body;
+    const mass = this.totalMass();
+    const target = joy.x * A.runSpeed * (this.statusData.speedMul ?? 1) * (this.has('car') ? 1.6 : 1) * (this.has('slow') ? 0.4 : 1);
+    const vx = torso.getLinearVelocity().x;
+    const k = grounded ? (Math.abs(joy.x) > 0.1 ? A.groundAccel : A.groundBrake) : A.airAccel;
+    if (!grounded && Math.abs(joy.x) < 0.1) return; // keep momentum in the air
+    const f = mass * k * (target - vx);
+    torso.applyForceToCenter(new Vec2(f * 0.6, 0), true);
+    chest.applyForceToCenter(new Vec2(f * 0.4, 0), true);
+  }
+
+  // Arcade jump: instant on press with a short coyote window, plus one air jump.
+  jumpArcade(pressed, grounded, dt) {
+    if (grounded) { this.coyote = A.coyoteTime; this.airJumps = A.airJumps; } else this.coyote -= dt;
+    if (!pressed) return;
+    let v = 0;
+    if (this.coyote > 0) { v = A.jumpSpeed; this.coyote = 0; } else if (this.airJumps > 0) { v = A.airJumpSpeed; this.airJumps--; }
+    if (!v) return;
+    this.buf.jump = 0;
+    v *= this.statusData.jumpMul ?? 1;
+    for (const b of this.allBodies) {
+      const lv = b.getLinearVelocity();
+      b.setLinearVelocity(new Vec2(lv.x, Math.max(lv.y, 0) + v));
+    }
+    this.colTime = C.colTime; // counts as grounded for the extra-gravity timer
+    this.jumpFx = 0.2;
+  }
+
+  // Arcade aim: the hand tip chases shoulder + aim * reach at up to aimMaxSpeed, so the weapon
+  // points where you aim almost immediately while still swinging physically.
+  aimHand(aim) {
+    if (this.has('parry') || this.statusData.lockAim) aim = this.aim;
+    if (!aim || this.armStun > 1) return;
+    const shoulder = this.endPoint('armL', 1);
+    const reach = this.parts.armL.def.len + this.parts.handL.def.len;
+    const target = Vec2.add(shoulder, Vec2.mul(aim, reach));
+    let v = Vec2.mul(Vec2.sub(target, this.bout.getPosition()), A.aimGain);
+    const max = A.aimMaxSpeed * (this.has('dash') || this.has('spin') ? 1.4 : 1);
+    if (v.length() > max) v = Vec2.mul(v, max / v.length());
+    this.bout.setLinearVelocity(Vec2.add(v, this.parts.torsoLower.body.getLinearVelocity()));
+  }
+
+  // Arcade weapon servo: turn the held weapon (blade along its local -y) toward the aim at a
+  // capped rate, so flicking the aim swings it. Spins / slashes take over while active.
+  aimWeapon(aim) {
+    if (this.has('spin') || this.has('swing') || this.armStun > 1) return;
+    const wb = this.weaponBodies.find((w) => w.hand === 'handL');
+    if (!wb) return;
+    const target = Math.atan2(aim.x, -aim.y);
+    const err = wrap(target - wb.body.getAngle());
+    const max = A.swingMaxSpeed * (this.weapon.kit?.swingMul ?? 1) * (this.has('slow') ? 0.5 : 1);
+    wb.body.setAngularVelocity(Math.max(-max, Math.min(max, err * A.swingGain)));
+  }
+
+  // Unity MovePosition / MoveRotation on a dynamic Rigidbody2D are emulated by setting the body's
+  // velocity for the step (re-applied every step while the script drives it).
+
+  // Pied: on contact the foot is moved upward at puissanceJump + 5.5 each step (MovePosition, so
+  // its horizontal velocity is also pinned) for up to 100 steps; contact events refresh ColTime.
+  updateFeet() {
+    for (const [name, f] of Object.entries(this.feet)) {
+      const touching = touchesGround(this.parts[name].body);
+      if (touching && !f.touching) { f.haut = this.legsEnabled; f.timer = 0; this.colTime = C.colTime; }
+      if (!touching && f.touching) { f.haut = false; this.colTime = C.colTime; }
+      f.touching = touching;
+      if (f.haut && this.legsEnabled) {
+        this.parts[name].body.setLinearVelocity(new Vec2(0, C.footPush));
+        if (++f.timer >= C.footPushSteps + 1) f.haut = false;
+      }
+    }
+  }
+
+  // PlayerDirection.FixedUpdate: ColTime countdown, DirectionHaut, extra gravity after ~2 s airborne.
+  updateColTime(settings) {
+    this.armStun /= C.armStunDecay;
+    this.colTime -= 1;
+    if (this.colTime >= 0) {
+      if (settings.Gravity) this.gravityForce = C.airGravityStart;
+    } else if (settings.Gravity) {
+      this.gravityForce += C.airGravityStep;
+      this.parts.torsoLower.body.applyForceToCenter(new Vec2(0, -this.gravityForce * CHAR_SCALE), true);
+    }
+    if (this.goDownCooldown > 0) this.goDownCooldown -= 0.02;
+  }
+
+  // PlayerDirection.cie: pulling the stick down drops the stickman (legs/feet off, loose joints,
+  // small impulse along the stick); letting go restores the legs, which spring it back up.
+  updateCrouch(joy, dir) {
+    if (joy.y >= C.crouchStick) {
+      if (!this.goUp) this.setCrouch(false);
+      return;
+    }
+    if (this.goUp && this.colTime >= C.crouchColTime) {
+      this.setCrouch(true);
+      if (this.goDownCooldown <= 0) {
+        this.parts.head.body.applyLinearImpulse(Vec2.mul(dir, C.crouchHeadImpulse), this.parts.head.body.getWorldCenter(), true);
+        this.parts.torsoUpper.body.applyLinearImpulse(Vec2.mul(dir, C.crouchBodyImpulse), this.parts.torsoUpper.body.getWorldCenter(), true);
+        this.goDownCooldown = C.crouchCooldown;
+      }
+    }
+  }
+
+  setCrouch(down) {
+    this.goUp = !down;
+    this.legsEnabled = !down;
+    const lim = down ? LOOSE_LIMITS : NORMAL_LIMITS;
+    this.joints.torsoLower.setLimits(-lim.torso * DEG, lim.torso * DEG);
+    for (const t of ['thighL', 'thighR']) this.joints[t].setLimits(-lim.hip * DEG, lim.hip * DEG);
+    if (down) for (const f of Object.values(this.feet)) f.haut = false;
+  }
+
+  // PlayerAbility: hold the stick up to charge; at JUMP_TIME steps an impulse of JUMP_FORCE along
+  // the stick hits the upper torso, then ColTime resets so the next jump needs a landing.
+  updateJump(joy, dir, settings) {
+    this.abilityStart++;
+    if (this.abilityStart <= 99) this.jumpArmed = true;
+    const steps = Math.max(1, Math.round((settings.JumpCharge ?? 0.6) / 0.02));
+    this.jumpSteps = steps;
+    if (dir.y <= C.jumpStick && dir.y >= -0.8) this.jumpCharge = 0;
+    if (this.colTime === C.colTime - 2) this.jumpArmed = true;
+    const canCharge = this.colTime > steps || this.jumpCharge > 0 || this.abilityStart <= 149;
+    if (!canCharge || dir.y <= C.jumpStick) return;
+    if (this.jumpArmed) this.jumpCharge++;
+    if (this.jumpCharge >= steps) {
+      this.jumpCharge = 0;
+      const force = (settings.JumpForce ?? 175) / 175 * C.jumpImpulse * (this.statusData.jumpMul ?? 1);
+      const torso = this.parts.torsoUpper.body;
+      torso.applyLinearImpulse(Vec2.mul(dir, force), torso.getWorldCenter(), true);
+      this.colTime = 0;
+      this.jumpArmed = false;
+    }
+  }
+
+  // Equilibre: MoveRotation(rotation + revSpeed * dt) with revSpeed = -5000 * quaternion.z.
+  balance() {
+    for (const name of ['torsoLower', 'torsoUpper']) {
+      if (name === 'torsoUpper' && !this.goUp) continue; // cie disables corps[0] while dropped
+      const b = name === 'torsoUpper' ? this.parts.head.body : this.parts[name].body; // Corps is welded to Tete
+      const lean = this.has('car') ? -this.facing * 1.2 : 0;
+      const theta = wrap(b.getAngle() - lean);
+      const revSpeedDeg = C.balanceGain * Math.sin(theta / 2);
+      b.setAngularVelocity(revSpeedDeg * DEG);
+    }
+  }
+
+  // Jambe: each thigh is spun at 700 deg/s (MoveRotation) against its +-50 deg hip limit; the two
+  // legs scissor only while the stick has horizontal input, and knee limits follow the stick.
+  // Unity's HingeJoint2D measures jointAngle with the opposite sign to planck's revolute joint,
+  // so leg angles and limits are converted (unityAngle / setUnityLimits).
+  driveLegs(joy) {
+    const moving = Math.abs(joy.x) > C.gaitStick;
+    const unityAngle = (j) => -j.getJointAngle() / DEG;
+    const setUnityLimits = (j, min, max) => j.setLimits(-max * DEG, -min * DEG);
+    // [TUNED] Not in the decompiled Jambe: when standing still, the leg whose foot is further left
+    // pushes left (state 1) and the other pushes right (state 2), so a stop never leaves one leg
+    // folded behind the body tilting the torso.
+    if (Math.abs(joy.x) <= C.kneeStick) {
+      const leftFirst = this.endPoint('shinL').x <= this.endPoint('shinR').x;
+      this.legs.thighL.state = leftFirst ? 1 : 2;
+      this.legs.thighR.state = leftFirst ? 2 : 1;
+    }
+    const pairs = [['thighL', 'thighR', 'shinL'], ['thighR', 'thighL', 'shinR']];
+    for (const [name, otherName, shin] of pairs) {
+      const leg = this.legs[name];
+      const other = this.legs[otherName];
+      const joint = this.joints[name];
+      leg.angle = unityAngle(joint);
+      // Knee limits (pied hinge): bend direction follows the stick; idle depends on gait state.
+      const knee = this.joints[shin];
+      if (joy.x > C.kneeStick) setUnityLimits(knee, 0, 90);
+      else if (joy.x < -C.kneeStick) setUnityLimits(knee, -90, 0);
+      else if (joy.x === 0) setUnityLimits(knee, leg.state === 1 ? -40 : 0, leg.state === 1 ? 0 : 40);
+
+      if (leg.state === 1) {
+        leg.dir = -1;
+        if (++leg.time >= 3 && other.state === 1) {
+          if (unityAngle(joint) > leg.angle) { leg.state = 2; other.state = 1; } else { leg.state = 1; other.state = 2; }
+        }
+        if (moving && leg.angle > C.gaitSplay && other.angle < -C.gaitSplay) { leg.state = 2; leg.time = 0; }
+      } else {
+        leg.dir = 1;
+        if (++leg.time >= 3 && other.state === 2) {
+          if (unityAngle(joint) < leg.angle) { leg.state = 1; other.state = 2; } else { leg.state = 2; other.state = 1; }
+        }
+        if (moving && leg.angle < -C.gaitSplay && other.angle > C.gaitSplay) { leg.state = 1; leg.time = 0; }
+      }
+      // MoveRotation(rotation + revSpeed * direction * dt): Unity rotation is counter-clockwise like planck.
+      this.parts[name].body.setAngularVelocity(C.legSpeed * leg.dir * DEG);
+    }
+  }
+
+  // PlayerDirection: bout.MovePosition(position + direction * speed * dt) — the joystick drags the
+  // hand tip and the body follows through the arm. Weapon-locking abilities steer along the aim.
+  driveHand(dir) {
+    if (this.has('parry') || this.statusData.lockAim) dir = this.aim;
+    if (this.armStun > 1 || dir.length() < 1e-3) return;
+    const speed = C.handSpeed * (this.statusData.speedMul ?? 1) * (this.has('car') ? 1.8 : 1) * (this.has('dash') || this.has('spin') ? 1.4 : 1);
+    this.bout.setLinearVelocity(Vec2.mul(dir, speed));
+    // bout.AddForce(AvanceCorps.velocity): a small pull matching the body's own motion.
+    this.bout.applyForceToCenter(this.parts.torsoLower.body.getLinearVelocity(), true);
+  }
+
+  // Moves every body by an offset (teleports, portals, position swaps).
+  teleportBy(offset) {
+    for (const b of this.allBodies) {
+      b.setTransform(Vec2.add(b.getPosition(), offset), b.getAngle());
+      b.setAwake(true);
+    }
+  }
+
+  setVelocity(v) {
+    for (const b of this.allBodies) b.setLinearVelocity(Vec2.clone(v));
+  }
+
+  addVelocity(v) {
+    for (const b of this.allBodies) b.setLinearVelocity(Vec2.add(b.getLinearVelocity(), v));
+  }
+
+  destroy() {
+    for (const b of this.allBodies) this.world.destroyBody(b);
+  }
+}
+
+// Pied.OnCollisionEnter2D / Exit2D equivalent: is this body touching ground geometry right now?
+function touchesGround(body) {
+  for (let ce = body.getContactList(); ce; ce = ce.next) {
+    const c = ce.contact;
+    if (!c.isTouching()) continue;
+    const other = c.getFixtureA().getBody() === body ? c.getFixtureB() : c.getFixtureA();
+    if (other.getUserData()?.kind !== 'ground' || other.isSensor()) continue;
+    // Floor only: the contact normal must push the foot upward (no gluing to ceilings / walls).
+    const wm = c.getWorldManifold(null);
+    if (!wm) continue;
+    const ny = c.getFixtureA().getBody() === body ? -wm.normal.y : wm.normal.y;
+    if (ny > 0.5) return true;
+  }
+  return false;
+}
+
+// Sets a body's total mass while keeping its fixture shapes (weapongroup Rigidbody2D masses).
+function setBodyMass(body, mass) {
+  body.resetMassData();
+  const current = body.getMass();
+  if (current <= 0) return;
+  const k = mass / current;
+  for (let f = body.getFixtureList(); f; f = f.getNext()) f.setDensity(f.getDensity() * k);
+  body.resetMassData();
+}
