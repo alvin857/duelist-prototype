@@ -367,6 +367,8 @@ export class Stickman {
   addStatus(name, seconds, data) {
     if (this.statusCap?.[name]) seconds = Math.min(seconds, this.statusCap[name]);
     this.status[name] = Math.max(this.status[name], seconds);
+    // An ability stun (not the brief flinch of every melee hit) drops the fighter as a full ragdoll.
+    if (name === 'stun' && seconds >= 0.3) this.ragdoll = Math.max(this.ragdoll ?? 0, seconds);
     if (data) this.statusData[name] = data;
     if (name === 'hidden') this.setWeaponHidden(true);
   }
@@ -386,7 +388,7 @@ export class Stickman {
   }
 
   get damageDealtMul() {
-    return (this.dealtScale ?? 1) * (this.has('giant') ? 1.6 : 1) * (this.has('dash') ? 1.8 : 1) * (this.has('car') ? 2 : 1) * (this.has('spin') ? 1.5 : 1);
+    return (this.dealtScale ?? 1) * (this.boostMul ?? 1) * (this.has('giant') ? 1.6 : 1) * (this.has('dash') ? 1.8 : 1) * (this.has('car') ? 2 : 1) * (this.has('spin') ? 1.5 : 1);
   }
 
   get drawScale() {
@@ -424,6 +426,7 @@ export class Stickman {
   // mode 'classic': the decompiled Supreme Duelist controller (stick drags the hand tip).
   control(input, settings, dt, passive, mode = 'arcade') {
     this.tickStatus(dt);
+    this.stepRagdoll(dt);
     if (!this.alive) return { trigger: false, primary: false, special: false };
     const arcade = mode === 'arcade';
 
@@ -517,10 +520,20 @@ export class Stickman {
       if (steer) this.aimWeapon(this.aim);
     } else this.driveHand(this.has('bind') || canMove ? dir : new Vec2(0, 0));
     // (arcade: spins and slashes move the whole arm, see stepAct / aimHand)
-    if (arcade && (this.act || this.has('spin'))) {
+    if (arcade && (this.act || (this.has('spin') && this.statusData.spin?.arm !== false))) {
       // handled by the arm choreography
     } else if (this.has('spin')) {
-      for (const w of this.weaponBodies) if (!w.loose) w.body.setAngularVelocity(-this.spinDir * (this.statusData.spin?.speed ?? 19));
+      // Spin about the grip, not the weapon's centre of mass (a heavy head would otherwise drag the
+      // hand round and the arm would brake the spin).
+      const w0 = -this.spinDir * (this.statusData.spin?.speed ?? 19);
+      const vGrip = this.bout.getLinearVelocity();
+      for (const w of this.weaponBodies) {
+        if (w.loose) continue;
+        const r = Vec2.sub(w.body.getWorldCenter(), w.body.getPosition());
+        w.body.setAngularVelocity(w0);
+        w.body.setLinearVelocity(Vec2.add(vGrip, new Vec2(-w0 * r.y, w0 * r.x)));
+      }
+      this.bout.setAngularVelocity(w0);
     } else if (this.has('swing')) {
       // Remix slash: a quick wind-up the other way, then the sweep.
       const d = this.statusData.swing ?? {};
@@ -602,6 +615,8 @@ export class Stickman {
       const reach = this.parts.armL.def.len + this.parts.handL.def.len;
       if (pose.hand === 'handR') this.driveOffHand(pose); // the main hand keeps aiming below
       else {
+        // both: the off hand swings its weapon too, a beat behind (Dual Saber)
+        if (pose.both) this.driveOffHand({ ...pose, angle: pose.angle - pose.lag });
         const target = Vec2.add(shoulder, Vec2.mul(v2(Math.cos(pose.angle), Math.sin(pose.angle)), reach * pose.r));
         let v = Vec2.mul(Vec2.sub(target, this.bout.getPosition()), ACT_GAIN);
         if (v.length() > ACT_MAX) v = Vec2.mul(v, ACT_MAX / v.length());
@@ -626,10 +641,13 @@ export class Stickman {
     if (pose && pose.hand !== 'handR') {
       // the weapon follows the arm's scripted path (plus its own wrist lead)
       for (const wb of this.weaponBodies) {
-        if (wb.loose || wb.hand !== 'handL') continue;
-        const target = Math.atan2(Math.cos(pose.weapon), -Math.sin(pose.weapon));
-        const err = turn(wb.body.getAngle(), target);
-        wb.body.setAngularVelocity(Math.max(-ACT_SPIN, Math.min(ACT_SPIN, err * ACT_GAIN)));
+        const off = wb.hand === 'handR';
+        if (wb.loose || (wb.hand !== 'handL' && !(off && pose.both))) continue;
+        const dir = off ? pose.weapon - pose.lag : pose.weapon;
+        const target = Math.atan2(Math.cos(dir), -Math.sin(dir));
+        const w = Math.max(-ACT_SPIN, Math.min(ACT_SPIN, turn(wb.body.getAngle(), target) * ACT_GAIN));
+        wb.body.setAngularVelocity(w);
+        if (off) this.parts.handR.body.setAngularVelocity(w); // welded to the hand: turn both
       }
       return;
     }
@@ -671,10 +689,11 @@ export class Stickman {
     if (a && a.kind !== 'kick') {
       const u = Math.min(1, a.t / a.dur);
       const p = ACT_POSES[a.kind]?.(u, a);
-      if (p) return { angle: a.a0 + p.th * a.side, r: p.r, weapon: a.a0 + p.w * a.side, hand: a.hand };
+      if (p) return { angle: a.a0 + p.th * a.side, r: p.r, weapon: a.a0 + p.w * a.side, hand: a.hand, both: a.both, lag: 0.45 * a.side };
     }
-    if (this.has('spin') && this.arcade) {
-      // Spins swing the whole arm round the shoulder, the weapon pointing straight out.
+    if (this.has('spin') && this.arcade && this.statusData.spin?.arm !== false) {
+      // Spins swing the whole arm round the shoulder, the weapon pointing straight out
+      // (arm: false: the weapon just whirls round the hand, Gyra-Smash).
       const d = this.statusData.spin ?? (this.statusData.spin = {});
       if (d.phase === undefined) d.phase = Math.atan2(this.aim.y, this.aim.x);
       d.phase -= this.spinDir * (d.speed ?? 19) * 0.02;
@@ -758,6 +777,22 @@ export class Stickman {
         this.goDownCooldown = C.crouchCooldown;
       }
     }
+  }
+
+  // Ragdoll (ability stuns): joints go loose and the legs stop holding the body up until it ends.
+  stepRagdoll(dt) {
+    if (!this.ragdoll) return;
+    if (!this.ragdollOn) {
+      this.ragdollOn = true;
+      for (const t of ['torsoLower', 'thighL', 'thighR']) this.joints[t].setLimits(-LOOSE_LIMITS.hip * DEG, LOOSE_LIMITS.hip * DEG);
+      for (const f of Object.values(this.feet)) f.haut = false;
+    }
+    this.legsEnabled = false;
+    this.ragdoll = Math.max(0, this.ragdoll - dt);
+    if (this.ragdoll > 0 && this.alive) return;
+    this.ragdoll = 0;
+    this.ragdollOn = false;
+    this.setCrouch(!this.goUp); // back to the current stance's limits and legs
   }
 
   setCrouch(down) {

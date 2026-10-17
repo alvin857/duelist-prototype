@@ -75,7 +75,29 @@ const PROJ = {
     c.beginPath(); c.ellipse(r * 0.55, 0, r * 0.12, r * 0.08 + Math.abs(Math.sin(t * 9)) * r * 0.08, 0, 0, Math.PI * 2); c.fill();
     disc(c, -r * 0.3, r * 0.4, r * 0.14, 'rgba(255,255,255,0.6)', null);
   },
-  wave(c, e) { c.strokeStyle = e.color; c.lineWidth = 0.1; for (const k of [0.6, 0.85, 1]) { c.beginPath(); c.arc(-e.r, 0, e.r * k, -0.9, 0.9); c.stroke(); } },
+  // Vibration Wave: a glowing sonic front that trembles as it travels, ripples trailing behind,
+  // over a faint fan of displaced air.
+  wave(c, e) {
+    const r = e.r, t = e.age;
+    const arc = (k, amp, w, col) => {
+      c.strokeStyle = col; c.lineWidth = w;
+      c.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const a = -1 + (i / 24) * 2;
+        const rr = r * k + Math.sin(a * 14 + t * 60 + k * 9) * amp;
+        c.lineTo(-r + Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      c.stroke();
+    };
+    c.fillStyle = alpha(e.color, 0.18);
+    c.beginPath(); c.moveTo(-r, 0); c.arc(-r, 0, r, -1, 1); c.closePath(); c.fill();
+    glowOn(c, e.color, 18);
+    arc(1, 0.06, 0.16, e.color);
+    glowOff(c);
+    arc(1, 0.06, 0.06, '#ffffff');
+    arc(0.78, 0.045, 0.07, alpha(e.color, 0.75));
+    arc(0.56, 0.03, 0.05, alpha(e.color, 0.5));
+  },
   thrust(c, e) { glowOn(c, e.color); c.fillStyle = alpha(e.color, 0.6); c.fillRect(-0.6, -0.08, 1.2, 0.16); glowOff(c); },
   bullet(c, e) { c.fillStyle = e.color ?? '#ffe8a0'; c.fillRect(-0.18, -0.05, 0.36, 0.1); },
   bomb(c, e) { disc(c, 0, 0, e.r, e.color ?? '#30343e'); disc(c, -e.r * 0.3, e.r * 0.3, e.r * 0.2, 'rgba(255,255,255,0.4)', null); glowOn(c, '#ffb02e'); disc(c, 0, e.r + 0.08, 0.06, Math.random() > 0.5 ? '#ffe23c' : '#ff6a2a', null); glowOff(c); },

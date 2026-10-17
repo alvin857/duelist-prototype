@@ -32,6 +32,7 @@ function useCanvas(draw, deps) {
 // Local-space bounding box of a weapon's main attachment (grip at origin, weapon toward -y).
 // Art that reaches past its physics shape (pistol grips, headstocks, cherries) frames by these.
 const ART_BOUNDS = {
+  flail: { x0: -0.44, x1: 0.44, y0: -1.8, y1: 0.08 },
   gun: { x0: -0.5, x1: 0.14, y0: -0.62, y1: 0.32 },
   plasmaGun: { x0: -0.42, x1: 0.24, y0: -0.64, y1: 0.24 },
   laptop: { x0: -0.52, x1: 0.52, y0: -0.7, y1: 0.08 },
@@ -45,8 +46,9 @@ const ART_BOUNDS = {
 
 function bounds(key) {
   const att = WEAPONS[key].attach[0];
-  const fixed = ART_BOUNDS[att.art ?? key];
-  if (fixed) return { ...fixed, art: att.art ?? key };
+  const icon = WEAPONS[key].icon; // art drawn whole in menus (the Flail: handle, chain and head)
+  const fixed = ART_BOUNDS[icon ?? att.art ?? key];
+  if (fixed) return { ...fixed, art: icon ?? att.art ?? key };
   let x0 = 0, x1 = 0, y0 = 0, y1 = 0;
   for (const p of att.pieces) {
     const hx = p.hx ?? p.r, hy = p.hy ?? p.r, ox = p.ox ?? 0;

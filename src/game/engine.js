@@ -689,7 +689,8 @@ export class Engine {
     p.fallSpeed = vy;
     const w = p.mainWeaponBody;
     p.whooshCd = Math.max(0, (p.whooshCd ?? 0) - FIXED_DT);
-    if (w && !p.weaponIsHidden && p.whooshCd <= 0) {
+    // (no swing whoosh for chained weapons: the loose head flinging about would keep it going)
+    if (w && !p.weaponIsHidden && !p.chainBody && p.whooshCd <= 0) {
       const spin = Math.abs(w.getAngularVelocity());
       if (spin > 13) { this.sound('whoosh', p.weaponTip, { v: spin / 20, w: p.weaponKey }); p.whooshCd = 0.22; }
     }

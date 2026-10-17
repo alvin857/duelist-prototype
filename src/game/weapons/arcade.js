@@ -29,7 +29,8 @@ const G = 9.81 * 1.5; // projectile gravity (BODY_GRAVITY_SCALE), for bot lob ai
 
 // Slash: the whole arm rises back over the shoulder and comes down through the aim (stickman.js
 // startAct 'slash'). Consecutive slashes alternate direction (overhead, then uppercut) like a combo.
-function slash({ name = 'Slash', cooldown = 0.4, lunge = 5, speed = 22, sweep = 3.5, overhead = false, desc } = {}) {
+// both: the off hand's weapon swings too, a beat behind (Dual Saber).
+function slash({ name = 'Slash', cooldown = 0.4, lunge = 5, speed = 22, sweep = 3.5, overhead = false, both = false, desc } = {}) {
   return {
     name, cooldown, melee: true,
     desc: desc ?? 'A swing of the whole arm through your aim with a short step in; consecutive slashes alternate overhead and uppercut.',
@@ -41,7 +42,7 @@ function slash({ name = 'Slash', cooldown = 0.4, lunge = 5, speed = 22, sweep = 
       user.spinDir = side;
       const dur = 0.1 + (sweep / speed) * 1.15;
       user.addStatus('swing', dur);
-      user.startAct('slash', dur, { side });
+      user.startAct('slash', dur, { side, both });
       if (lunge) user.addVelocity(Vec2.mul(ctx.dir, lunge));
     },
   };
@@ -139,8 +140,8 @@ const KITS = {
   boots: {
     primary: NONE,
     specials: [{
-      id: 'kick', name: 'Flying Kick', color: '#ffb02e', tags: ['Burst', 'Mobility', 'Knockback'], dmg: '200',
-      desc: 'Kick forward feet first in a straight line, ignoring your momentum. The first thing your feet hit (a fighter, a weapon, a wall or the floor) explodes, dealing 200 damage to everyone in the blast.',
+      id: 'kick', name: 'Flying Kick', color: '#ffb02e', tags: ['Burst', 'Mobility', 'Knockback'], dmg: '20',
+      desc: 'Kick forward feet first in a straight line, ignoring your momentum. The first thing your feet hit (a fighter, a weapon, a wall or the floor) explodes, dealing 20 damage to everyone in the blast.',
       fire: (ctx) => flyingKick(ctx),
     }],
     cd: 4, botRange: 5, botRecover: { use: 'special' },
@@ -176,7 +177,7 @@ const KITS = {
     }], cd: 2.2, grind: true, meleeMul: 2.3, botRecover: { use: 'special' },
   },
   dagger: {
-    primary: lunge({ name: 'Stab', cooldown: 0.35, speed: 10, desc: 'Draw the dagger back to your shoulder, then lunge into a stab.' }),
+    primary: lunge({ name: 'Stab', cooldown: 1, speed: 10, desc: 'Draw the dagger back to your shoulder, then lunge into a stab.' }),
     specials: [{
       id: 'thrust2', cd: 2, tags: ['Burst', 'Mobility'], dmg: 'melee hits × 1.8',
       desc: 'The dark-blue upgraded Thrust: drop your momentum and dash in a straight line, blade first, dealing high damage.',
@@ -189,7 +190,7 @@ const KITS = {
     meleeMul: 1.6, botRange: 1.6, botRecover: { use: 'special' },
   },
   dualSaber: {
-    primary: slash({ ...LIGHT, desc: 'A quick saber slash with the whole arm; consecutive slashes alternate overhead and uppercut.' }),
+    primary: slash({ ...LIGHT, both: true, desc: 'Both sabers slash together, each arm swinging through your aim; consecutive slashes alternate overhead and uppercut.' }),
     specials: [{
       id: 'discharge', name: 'Electric Discharge', color: '#ffe23c', tags: ['Control', 'Stun', 'Spread'], dmg: '4 per bolt',
       desc: 'Fire five long lightning bolts close together. They pass straight through terrain and weapons; each deals 4 damage and stuns.',
@@ -205,11 +206,11 @@ const KITS = {
     primary: slash({ ...HEAVY, name: 'Crusher', cooldown: 0.5, speed: 21 }),
     specials: [{
       id: 'gyra', dmg: 'melee hits × 1.5',
-      desc: 'Swing the hammer round you at full arm\'s length three times in a second. It passes through terrain and weapons, hitting hard with high knockback.',
+      desc: 'The hammer swings round you three times in a second. It passes through terrain and weapons, hitting hard with high knockback.',
       fire(ctx) {
         const { user } = ctx;
         user.spinDir = Math.sign(ctx.dir.x || 1);
-        user.addStatus('spin', 1, { speed: 19 });
+        user.addStatus('spin', 1, { speed: 21, arm: false }); // the hammer whirls round the hand: three turns in the second
         user.setWeaponGhost(true);
         watch(ctx, 1, () => false, () => user.setWeaponGhost(false));
       },
@@ -238,9 +239,9 @@ const KITS = {
   lance: {
     primary: poke({ cooldown: 0.45, reach: 1.7, damage: 0.068, push: 55 }),
     specials: [{
-      id: 'orb', dmg: '4',
-      desc: 'The lance head lights up and fires a big electric orb (twice the old size) that passes through terrain and weapons, paralysing whoever it touches.',
-      fire(ctx) { shoot(ctx, { speed: 13, r: 0.5, life: 1.4, damage: hp(4), exact: true, push: 10, style: 'orb', color: '#7fe8ff', terrain: 'pass', blockable: false, reflectable: false, onHit: (p, t) => t.addStatus('stun', 1.6) }); },
+      id: 'orb', dmg: '15',
+      desc: 'The lance head lights up and fires a big electric orb (twice the old size) that passes through terrain and weapons, paralysing whoever it touches (15 damage).',
+      fire(ctx) { shoot(ctx, { speed: 13, r: 0.5, life: 1.4, damage: hp(15), exact: true, push: 10, style: 'orb', color: '#7fe8ff', terrain: 'pass', blockable: false, reflectable: false, onHit: (p, t) => t.addStatus('stun', 1.6) }); },
     }], cd: 4, swingMul: 0.9, botRange: 3.4, parry: { cooldown: 6, cone: 0.7 },
   },
   laserSword: {
@@ -251,7 +252,7 @@ const KITS = {
       fire: (ctx) => saberThrow(ctx, 4),
     }],
     cd: 4, reflects: true, deflectMelee: 5, meleeMul: 1.5,
-    passiveDesc: 'Deflector: shots that hit the blade are sent back as your own. When an enemy\'s melee swing is blocked by the blade, its damage goes back to them ("DEFLECTED!"); ready again after 5 s.',
+    passiveDesc: 'Deflector: shots that hit the blade are sent back as your own. When an enemy\'s melee swing is blocked by the blade, its damage goes back to them; ready again after 5 s.',
   },
   lollipop: {
     primary: slash(),
@@ -268,12 +269,68 @@ const KITS = {
     primary: slash({ name: 'Pick Swing', cooldown: 0.28, speed: 25, sweep: 4.2, overhead: true, desc: 'A big overhead chop: the arm swings the pick up over your head and drives it down through your aim.' }),
     specials: ['tnt', 'piston', 'stone'], cd: 2, swingMul: 1.15, kbTaken: 0.8, meleeMul: 2.5,
   },
-  rapier: { primary: poke({ name: 'Lunge', cooldown: 0.35, reach: 1, damage: 0.055, push: 35, lunge: 5 }), specials: ['red', 'green', 'purple'], cd: 2.7, meleeMul: 1.25, botRange: 2.8, botRecover: { use: 'special' } },
+  rapier: {
+    primary: poke({ name: 'Lunge', cooldown: 0.35, reach: 1, damage: 0.055, push: 35, lunge: 5 }),
+    specials: [{
+      id: 'red', dmg: 'melee hits × 2.7',
+      desc: 'Stall in place, then dash twice as far as before in any direction (about 1 s), blade first. Hits during the dash deal 1.5× the usual dash damage.',
+      fire(ctx) {
+        const { user } = ctx;
+        user.addStatus('glide', 0.3);
+        user.setVelocity(v2(0, 0));
+        user.startAct('pull', 0.3);
+        watch(ctx, 0.3, () => { user.setVelocity(v2(0, 0)); return false; }, () => {
+          dash(ctx, 27, 1, { dir: user.aim });
+          user.startAct('hold', 1, { reach: 1.3 });
+          user.boostMul = 1.5;
+          watch(ctx, 1, () => false, () => { user.boostMul = 1; });
+        });
+      },
+    }, {
+      id: 'green', dmg: '5',
+      desc: 'Hold the rapier at an angle to parry melee weapons and projectiles. A successful parry releases a force field (5 damage) that knocks attackers back.',
+      fire(ctx) {
+        const { user } = ctx;
+        user.addStatus('parry', 1.8, {
+          onParry: (pos) => { explode(ctx, pos, { r: 2.4, damage: hp(5), exact: true, push: 65, color: '#3cff6a' }); user.clearStatus('parry'); },
+        });
+        zone(ctx, { follow: () => user.weaponTip, r: 1.2, life: 1.8, projectiles: (z, p) => { user.statusData.parry?.onParry(p.pos); p.expire('blocked'); }, style: 'ring', color: '#3cff6a' });
+      },
+    }, {
+      id: 'purple', dmg: '15',
+      desc: 'Dash so fast it looks like a teleport. Enemies in the path take heavy damage (15), are briefly stunned and launched upward.',
+      fire(ctx) {
+        const { user, engine } = ctx;
+        const from = Vec2.clone(user.center);
+        let to = Vec2.add(from, Vec2.mul(ctx.dir, 5));
+        const wall = user.rayGround(from, 5, ctx.dir);
+        if (wall) to = Vec2.add(from, Vec2.mul(ctx.dir, Math.max(0, wall.dist - 0.6)));
+        teleport(user, to);
+        engine.slash(from, to, '#b06bff');
+        for (const foe of engine.foesOf(user)) {
+          const seg = Vec2.sub(to, from);
+          const t = Math.max(0, Math.min(1, Vec2.dot(Vec2.sub(foe.center, from), seg) / Math.max(0.01, Vec2.dot(seg, seg))));
+          if (Vec2.distance(foe.center, Vec2.add(from, Vec2.mul(seg, t))) < 1.4) {
+            engine.damage(foe, hp(15), { attacker: user, dir: v2(ctx.dir.x * 0.3, 1), push: 60, exact: true });
+            foe.addStatus('stun', 0.6);
+          }
+        }
+      },
+    }], cd: 2.7, meleeMul: 1.25, botRange: 2.8, botRecover: { use: 'special' },
+  },
   scythe: { primary: slash({ name: 'Reap', cooldown: 0.45, lunge: 4, speed: 22, sweep: 4.4, desc: 'Reap with the whole arm, the blade hooked back toward you.' }), specials: ['soul'], cd: 4, meleeMul: 2.2, botRange: 2.8 },
   shield: {
     primary: { name: 'Shield Bash', cooldown: 0.7, melee: true, anim: 'thrust', desc: 'Charge behind the shield; a hit stuns for 0.6 s.', fire(ctx) { dash(ctx, 14, 0.24); ctx.user.addStatus('bash', 0.35); ctx.user.startAct('hold', 0.3, { reach: 1.2 }); } },
     // While Enlargement is up (big shield) it sends projectiles back like a saber.
-    specials: [{ id: 'green', dmg: 'none (stuns on contact)' }, 'pink', 'red'], cd: 3, kbTaken: 0.8, meleeMul: 1.35, botRange: 1.6, reflects: (user) => user.weaponScale.l > 1.5, reflectLabel: 'REFLECTED!',
+    specials: [{ id: 'green', dmg: 'none (stuns on contact)' }, {
+      id: 'pink', dmg: '15',
+      desc: 'Throw the shield where you aim, fast and hard (15 damage, heavy knockback). It returns after hitting the enemy or reaching its range, and bounces off walls.',
+      fire(ctx) { ctx.user.startAct('throw', 0.22); throwWeapon(ctx, { speed: 34.5, spin: 18, r: 0.6, life: 3, hide: 3, returnAfter: 0.47, returnSpeed: 26, damage: hp(15), exact: true, push: 135, solid: true, bounce: 0.8, terrain: 'bounce', onHit: (p, t) => { p.o.returnAfter = 0; t.addStatus('stun', 0.4); } }); },
+    }, {
+      id: 'red', dmg: '15',
+      desc: 'Send out a wide, rumbling vibration wave (15 damage) that destroys every projectile it passes through.',
+      fire(ctx) { shoot(ctx, { speed: 14, r: 1.2, life: 1.2, damage: hp(15), exact: true, push: 70, pierce: true, style: 'wave', color: '#ff6a6a', onProjectile: (p, other) => { other.expire('blocked'); }, blockable: false }); },
+    }], cd: 3, kbTaken: 0.8, meleeMul: 1.35, botRange: 1.6, reflects: (user) => user.weaponScale.l > 1.5, reflectLabel: 'REFLECTED!',
   },
   spear: {
     primary: poke({ cooldown: 0.42, reach: 1.4, damage: 0.1, push: 65 }),
@@ -367,8 +424,8 @@ const KITS = {
   },
   football: {
     primary: {
-      name: 'Football Kick', cooldown: 1.5, anim: 'throw', dmg: '12–22',
-      desc: 'Drop the ball and kick it toward your aim; the kick charges on its own, and a fuller charge kicks harder (12 to 22 damage). The ball leaves your hands and rolls around on platforms; a new one is in your hands when the kick is ready again.',
+      name: 'Football Kick', cooldown: 1.5, anim: 'throw', dmg: '10',
+      desc: 'Drop the ball and kick it toward your aim (10 damage); the kick charges on its own, and a fuller charge kicks it faster and further. The ball leaves your hands and rolls around on platforms; a new one is in your hands when the kick is ready again.',
       fire(ctx) {
         const { user } = ctx;
         const charge = user.statusData.kickCharge ?? 0;
@@ -379,7 +436,7 @@ const KITS = {
           events: [[0.38, () => {
             if (!user.alive) return;
             shoot({ ...ctx, dir: user.aim, tip: user.endPoint('shinL') }, {
-              speed: 14 + charge * 3, r: 0.32, gravity: 1.3, solid: true, bounce: 0.7, life: 3.5, damage: hp(12 + charge * 2), exact: true, push: 55 + charge * 12, style: 'football', spin: 6, pierce: true, hitEvery: 0.5, terrain: 'bounce', minHitSpeed: 3,
+              speed: 14 + charge * 3, r: 0.32, gravity: 1.3, solid: true, bounce: 0.7, life: 3.5, damage: hp(10), exact: true, push: 55 + charge * 12, style: 'football', spin: 6, pierce: true, hitEvery: 0.5, terrain: 'bounce', minHitSpeed: 3,
             });
           }]],
         });
@@ -461,7 +518,7 @@ const KITS = {
       },
     },
     specials: [{
-      id: 'fireball', name: 'Fireball', color: '#ff6a2a', tags: ['Mobility', 'Damage', 'Stun'], cd: 5, dmg: '2 every 0.1 s',
+      id: 'fireball', name: 'Fireball', color: '#ff6a2a', tags: ['Mobility', 'Damage', 'Stun'], cd: 10, dmg: '2 every 0.1 s',
       desc: 'Ready after three throws: burst into a roaring fireball for 3 s. Steer it anywhere with the move stick (it floats and passes through fighters); anyone it touches is scorched 2 damage every 0.1 s.',
       fire: (ctx) => energyBall(ctx, 'fire'),
     }], botRange: 7,
@@ -637,7 +694,7 @@ const KITS = {
 // ---- Melee ability helpers (v10.1) ----------------------------------------------------------------
 
 // Boots: Flying Kick. Feet first in a straight line at a fixed speed (momentum dropped); the first
-// fighter, weapon or surface the feet reach explodes for 200 damage.
+// fighter, weapon or surface the feet reach explodes for 20 damage.
 function flyingKick(ctx) {
   const { user, engine } = ctx;
   const dir = unit(ctx.dir);
@@ -663,7 +720,7 @@ function flyingKick(ctx) {
   }, (w) => {
     user.clearStatus('align');
     user.clearStatus('glide');
-    if (w.data.hit && user.alive) explode(ctx, w.data.at, { r: 2.6, damage: hp(200), push: 170, color: '#ffb02e', exact: true });
+    if (w.data.hit && user.alive) explode(ctx, w.data.at, { r: 2.6, damage: hp(20), push: 170, color: '#ffb02e', exact: true });
   });
 }
 

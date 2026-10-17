@@ -19,7 +19,7 @@ export const MELEE = {
     summary: 'A double-bladed labrys. Releasing the stick launches you upward, then you plummet and explode on landing.',
     abilities: [{
       id: 'crash', name: 'Axe Crash', color: '#ff5a3c', tags: ['Burst', 'Knockback'], cooldown: 4,
-      desc: 'Drop your momentum and fly up twice as high as before, the axe raised over your head, then slam down until you touch a surface. The impact explodes for 18 damage and high knockback.',
+      desc: 'Drop your momentum and fly up twice as high as before, the axe raised over your head, then slam down until you touch a surface. The impact explodes in a huge blast (twice the old radius) for 18 damage and high knockback.',
       dmg: '18',
       fire(ctx) {
         const { user } = ctx;
@@ -29,7 +29,7 @@ export const MELEE = {
         watch(ctx, 0.4, () => false, () => {
           user.setVelocity(v2(ctx.dir.x * 4, -26));
           user.addStatus('dash', 1.2);
-          onLanding(ctx, 2.4, () => { user.clearStatus('dash'); explode(ctx, user.endPoint('shinL'), { r: 2.8, damage: 0.18, push: 95, color: '#ff8a3c', exact: true }); });
+          onLanding(ctx, 2.4, () => { user.clearStatus('dash'); explode(ctx, user.endPoint('shinL'), { r: 5.6, damage: 0.18, push: 95, color: '#ff8a3c', exact: true }); });
         });
       },
     }],
@@ -179,6 +179,7 @@ export const MELEE = {
     name: 'Flail', category: 'melee', hit: P.flail,
     // The spiked head swings on its own chain from the handle (a separate body), so it can be
     // pinned in place while you swing from the handle.
+    icon: 'flail', // menus show the whole flail (in hand it is handle + chained head)
     attach: main([{ hx: 0.065, hy: 0.42, cy: 0.42, hit: null }], { art: 'flailHandle', chain: { from: 0.84, gap: 0.42, r: 0.32, hit: P.flail, density: 3, art: 'flailHead' } }),
     summary: 'A spiked ball on a chain. Its single ability anchors the head in place with a big shockwave, leaving you hanging from the handle.',
     abilities: [{
@@ -328,7 +329,7 @@ export const MELEE = {
     name: 'Lance', category: 'melee', hit: P.lance, select: 'random',
     attach: main([{ hx: 0.06, hy: 1.3, cy: 1.0, hit: P.lanceHandle }, { hx: 0.16, hy: 0.4, cy: 2.5, hit: P.lance }]),
     summary: 'A long jousting lance that thrusts from the elbow, fires a big electric orb through anything, and parries melee hits coming from where it points.',
-    passiveDesc: 'Parry: a melee hit from the direction the lance is pointing is parried (no damage, "PARRY!"), bumping the attacker back. Ready again after 6 s.',
+    passiveDesc: 'Parry: a melee hit from the direction the lance is pointing is parried (no damage), bumping the attacker back. Ready again after 6 s.',
     abilities: [
       {
         id: 'orb', name: 'Electric Orb', color: '#3cd8ff', tags: ['Control', 'Stun'], cooldown: 4,
@@ -530,11 +531,11 @@ export const MELEE = {
     attach: main([{ hx: 0.05, hy: 1.3, cy: 1.3, hit: null }, { hx: 0.75, hy: 0.16, cy: 2.58, ox: -0.7, hit: P.scythe }]),
     summary: 'A reaper\'s scythe, held backwards, that fires big returning soul orbs.',
     abilities: [{
-      id: 'soul', name: 'Soul Orb', color: '#9a6bff', tags: ['Skill Shot', 'Damage', 'Control', 'AoE'], cooldown: 6, dmg: '2 every 0.125 s',
-      desc: 'Fire a big, fast soul orb (1.5× bigger and faster than before) that damages enemies it passes twice as often (2 damage every 0.125 s). At max distance it flies back to the Scythe, dragging caught enemies along.',
+      id: 'soul', name: 'Soul Orb', color: '#9a6bff', tags: ['Skill Shot', 'Damage', 'Control', 'AoE'], cooldown: 6, dmg: '5 every 0.125 s',
+      desc: 'Fire a big, very fast soul orb that passes through terrain and weapons, hurting enemies it touches (5 damage every 0.125 s). At max distance it flies back to the Scythe, dragging caught enemies along.',
       fire(ctx) {
         const { user } = ctx;
-        const p = shoot(ctx, { speed: 16.5, r: 0.525, life: 4, returnAfter: 0.7, returnSpeed: 18, pierce: true, hitEvery: 0.125, tick: true, damage: 0.02, exact: true, push: 8, style: 'soul', color: '#b48cff', trail: 12, blockable: false });
+        const p = shoot(ctx, { speed: 33, r: 0.525, life: 4, returnAfter: 0.7, returnSpeed: 36, pierce: true, hitEvery: 0.125, tick: true, damage: 0.05, exact: true, push: 8, style: 'soul', color: '#b48cff', trail: 12, blockable: false, reflectable: false, terrain: 'pass' });
         zone(ctx, { follow: () => p.pos, r: 1.95, life: 4, style: 'none',
           force: (z, b) => (p.age > 0.7 && p.alive ? Vec2.mul(unit(Vec2.sub(user.weaponTip, b.getPosition())), 40) : null),
           onUpdate: (z) => { if (!p.alive) z.life = 0; } });
