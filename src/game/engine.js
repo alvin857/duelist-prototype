@@ -6,6 +6,10 @@ import {
   DEFAULT_SETTINGS, FIXED_DT, GRAVITY_Y, KNOCKBACK_SCALE, MIN_HIT_SPEED, PARTY,
   POSITION_ITERATIONS, RECOLLISION_STEPS, VELOCITY_ITERATIONS,
 } from './constants.js';
+import { energyShield } from './fx.js';
+import { updateCamera } from './camera.js';
+import { ArenaRuntime, LavaRock, SUDDEN, bridgeAt, hazardAt } from './hazards.js';
+import { CREDIT_WINDOW, GUN_LADDER, RESPAWN_TIME } from './modes.js';
 import { Stickman } from './stickman.js';
 import { WEAPONS, WEAPON_KEYS } from './weapons/index.js';
 
@@ -30,9 +34,11 @@ export function rosterFor({ mode = 'bot', weapons = [], botLevel = 2, randomWeap
 
 export class Engine {
   // roster: [{ name, weapon, random, bot, level }]; controlMode 'arcade' (party rules) | 'classic'.
+  // gameMode: 'classic' | 'gunGame' (modes.js). endHold: when a match is won, stay on the final
+  // K.O. instead of starting the next match (online rematch vote).
   constructor({
     settings, roster, mode, botLevel, weapons, randomWeapons, extraBots, arena, randomArena = false,
-    controlMode = 'arcade', onEvent, record = false,
+    controlMode = 'arcade', gameMode = 'classic', endHold = false, onEvent, record = false,
   }) {
     this.roster = (roster ?? rosterFor({ mode, weapons, botLevel, randomWeapons, extraBots }))
       .map((r, i) => ({ ...r, name: r.name || TEAM_NAMES[i] }));
@@ -40,11 +46,17 @@ export class Engine {
     this.randomArena = randomArena;
     this.controlMode = controlMode;
     this.party = controlMode === 'arcade';
+    this.gameMode = gameMode === 'gunGame' ? 'gunGame' : 'classic';
+    this.gun = this.gameMode === 'gunGame';
+    this.endHold = endHold;
+    this.finished = false;
+    this.gunWinner = null;
     this.time = 0;
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
     this.onEvent = onEvent ?? (() => {});
     this.record = record; // server: keep a log of visual effects to replicate on clients
     this.fxLog = [];
+    this.sounds = []; // sound events for the client to play (drained each frame)
     this.score = this.roster.map(() => 0);
     this.particles = [];
     this.effects = [];
@@ -58,16 +70,22 @@ export class Engine {
 
   newRound() {
     if (this.randomArena && this.players) this.arena = ARENAS[randomOf(ARENA_KEYS)];
+    if (this.gun) this.roster.forEach((r, i) => { r.weapon = GUN_LADDER[Math.min(this.score[i], GUN_LADDER.length - 1)]; r.random = false; });
     for (const r of this.roster) if (r.random || !WEAPONS[r.weapon]) r.weapon = randomOf(WEAPON_KEYS);
-    this.world = new World({ gravity: new Vec2(0, this.settings.Gravity ? GRAVITY_Y : 0) });
+    this.world = new World({ gravity: new Vec2(0, this.settings.Gravity ? GRAVITY_Y * (this.arena.gravity ?? 1) : 0) });
     this.entities = [];
-    for (const p of this.arena.platforms) {
-      const b = this.world.createBody({ type: 'static', position: new Vec2(p.x, p.y) });
-      b.createFixture({ shape: new Box(p.hw, p.hh), friction: 0.9, userData: { kind: 'ground' } });
-    }
-    const spawns = this.arena.spawnPoints;
+    this.runtime = new ArenaRuntime(this.world, this.arena);
+    this.camera.span = undefined; // new round: the camera snaps to the new spawns
+    this.roundTime = 0;
+    this.hazardY = this.arena.deathY;
+    this.rockT = 2;
+    // Spawn spots are dealt out at random every round (1v1: the two main spots, sides swapped
+    // at random), so nobody keeps the best spot for a whole match.
+    const n = this.roster.length;
+    const pool = this.arena.spawnPoints.slice(0, n <= 2 ? 2 : this.arena.spawnPoints.length);
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     this.players = this.roster.map((r, id) => {
-      const s = spawns[id % spawns.length];
+      const s = pool[id % pool.length];
       return new Stickman(this.world, {
         id, name: r.name, x: s.x, groundY: s.y, color: COLORS[id], weaponKey: r.weapon, isBot: !!r.bot,
         facing: s.x <= 0 ? 1 : -1,
@@ -79,21 +97,23 @@ export class Engine {
       // Party rules: no crowd control lasts long enough to be miserable.
       if (this.party) p.statusCap = { stun: 1.2, bind: 1.5, freeze: 1.2, trip: 1, slow: 3 };
     }
-    this.bots = this.players.map((p, i) => (this.roster[i].bot ? this.makeBot(p, this.roster[i].level) : null));
+    this.bots = this.players.map((p, i) => (this.roster[i].bot ? this.makeBot(p, this.roster[i].level, this.roster[i].policy) : null));
     this.hitCooldowns = new Map();
     this.pendingHits = [];
     this.deferred = []; // ability hooks raised inside contact callbacks (world is locked there)
     this.roundOver = 0;
+    this.respawns = []; // Gun Game: { id, at }
     this.stopSteps = 0;
     this.readyTime = 1.6; // GameBegin.ready / go: players hold still until "GO!"
     this.world.on('begin-contact', (c) => this.onContact(c, true));
     this.world.on('pre-solve', (c) => this.onContact(c, false));
     this.world.on('end-contact', (c) => this.onContactEnd(c));
-    this.onEvent({ type: 'round', score: [...this.score], arena: this.arena.key, arenaName: this.arena.name, players: this.playerInfo() });
+    this.onEvent({ type: 'round', score: [...this.score], arena: this.arena.key, arenaName: this.arena.name, players: this.playerInfo(), gameMode: this.gameMode, goal: this.goal });
   }
 
-  makeBot(p, level) {
-    return this.controlMode === 'classic' ? new BotAi(p, level) : new ArcadeBot(p, level);
+  // policy: arcade bot policy override (bot training); default: the weapon's trained policy.
+  makeBot(p, level, policy) {
+    return this.controlMode === 'classic' ? new BotAi(p, level) : new ArcadeBot(p, level, policy);
   }
 
   // Hand a slot to a bot (or back to a human), e.g. when an online player disconnects.
@@ -104,6 +124,9 @@ export class Engine {
     p.isBot = on;
     this.bots[i] = on ? this.makeBot(p, level) : null;
   }
+
+  // Score needed to win the match: rounds (classic) or the ladder length (Gun Game).
+  get goal() { return this.gun ? GUN_LADDER.length : this.settings.winScore; }
 
   playerInfo() {
     return this.players.map((p, i) => ({
@@ -142,7 +165,7 @@ export class Engine {
       if (b.kind === 'proj') b.proj.contactBegin(a, fa, point());
     }
     for (const [w, v, fw, fv] of [[a, b, fa, fb], [b, a, fb, fa]]) {
-      if (w.kind !== 'weapon' || w.owner === v.owner || w.owner.weaponIsHidden) continue;
+      if (w.kind !== 'weapon' || w.owner === v.owner || w.owner.weaponIsHidden || w.owner.weaponPhased) continue;
       this.meleeContact(w, v, fw, fv, point);
     }
   }
@@ -184,9 +207,10 @@ export class Engine {
       const rel = Vec2.sub(wv, fv.getBody().getLinearVelocityFromWorldPoint(point));
       // The weapon itself must be swinging: walking into a resting blade does not count.
       const boosted = user.has('dash') || user.has('spin') || user.has('car') || user.has('swing') || user.has('strike');
+      const grind = this.party && user.weapon.kit?.grind; // Circular Saw: the blade spins on its own
       const minSpeed = boosted ? MIN_HIT_SPEED * 0.5 : MIN_HIT_SPEED;
-      if (rel.length() < minSpeed || wv.length() < minSpeed) return;
-      this.hitCooldowns.set(key, this.stepCount + RECOLLISION_STEPS);
+      if (!grind && (rel.length() < minSpeed || wv.length() < minSpeed)) return;
+      this.hitCooldowns.set(key, this.stepCount + (grind ? 8 : RECOLLISION_STEPS));
       this.pendingHits.push({ w, v, wBody: fw.getBody(), vBody: fv.getBody(), point: Vec2.clone(point), rel });
     } else if (v.barrier && v.barrier.owner !== user) {
       if (ready(cdKey(`b${v.barrier.age}`), 20)) v.barrier.hurt(1);
@@ -206,62 +230,123 @@ export class Engine {
         const imp = Vec2.mul(dir, hit.push.weapon * KNOCKBACK_SCALE * 3);
         h.vBody.applyLinearImpulse(imp, h.point, true);
         h.wBody.applyLinearImpulse(Vec2.neg(imp), h.point, true);
-        this.spark(h.point, '#ffe680', 6);
+        this.spark(h.point, '#ffe680', 10, { speed: 9, shape: 'streak' });
+        this.sound('clash', h.point);
         continue;
       }
       // Party rules: faster swings hit harder.
-      const k = this.party ? clamp(speed / PARTY.meleeRefSpeed, PARTY.meleeMinMul, PARTY.meleeMaxMul) : 1;
-      const push = (hit.push[h.v.zone] ?? hit.push.member) * k;
       const attacker = h.w.owner;
       const target = h.v.owner;
-      this.damage(target, hit.damage * k, { attacker, point: h.point, dir, push, body: h.vBody, zone: h.v.zone });
+      const grind = attacker.weapon.kit?.grind;
+      const k = !this.party ? 1 : clamp(speed / PARTY.meleeRefSpeed, grind ? 1 : PARTY.meleeMinMul, PARTY.meleeMaxMul);
+      const push = (hit.push[h.v.zone] ?? hit.push.member) * k;
+      const mul = this.party ? attacker.weapon.kit?.meleeMul ?? 1 : 1;
+      this.damage(target, hit.damage * k * mul, { attacker, point: h.point, dir, push, body: h.vBody, zone: h.v.zone });
       if (attacker.has('bash') && target.alive) target.addStatus('stun', 0.6);
     }
     this.pendingHits.length = 0;
   }
 
   // Central damage: invulnerability, size/dash multipliers, settings, knockback, stun, effects.
-  damage(target, amount, { attacker, point, dir, push = 0, body, zone } = {}) {
+  // src: what hit (projectile style, 'blast'...), for the hit sound; melee hits pass `zone`.
+  damage(target, amount, { attacker, point, dir, push = 0, body, zone, src } = {}) {
     if (!target?.alive) return;
     const p = point ?? target.center;
     if (target.has('invuln')) { this.spark(p, '#ffffff', 4); return; }
+    if (zone && this.parried(target, attacker, p)) return; // melee hits only
     const d = dir ? Vec2.clone(dir) : Vec2.sub(target.center, attacker?.center ?? p);
     if (d.length() > 1e-6) d.normalize();
     if (push) {
       const b = body ?? target.parts.torsoLower.body;
       b.applyLinearImpulse(Vec2.mul(Vec2.add(d, new Vec2(0, 0.35)), push * KNOCKBACK_SCALE), b.getWorldCenter(), true);
       if (this.party) {
-        // Smash-style launch: the whole fighter flies, further the lower their health.
+        // Smash-style launch: the whole fighter flies, further the lower their health, and is in
+        // hitstun (can't steer) for longer the harder it was sent.
         const growth = 1 + (1 - target.hp) * PARTY.knockbackGrowth;
         const launch = Vec2.add(d, new Vec2(0, 0.45));
         launch.normalize();
-        target.addVelocity(Vec2.mul(launch, push * 0.05 * growth * (target.weapon.kit?.kbTaken ?? 1)));
+        // Like Smash, projectiles launch less than melee hits (or zoning would keep melee out).
+        const kind = zone ? 1 : src === 'blast' || src === 'boom' ? PARTY.launchBlast : src ? PARTY.launchShot : 1;
+        const speed = Math.min(PARTY.launchMax, push * PARTY.launch * growth * kind * (target.weapon.kit?.kbTaken ?? 1));
+        target.addVelocity(Vec2.mul(launch, speed));
+        // Shots cause half the hitstun, so someone closing in on a ranged fighter can keep coming.
+        if (speed > PARTY.hitstunMin) target.addStatus('launched', Math.min(PARTY.hitstunMax, speed * PARTY.hitstunPerSpeed) * (zone ? 1 : 0.5));
       }
     }
+    if (attacker && attacker !== target) target.lastHit = { by: attacker, t: this.time };
     if (amount > 0) {
-      const mul = this.settings.DamageMultiplier * target.damageTakenMul * (attacker?.damageDealtMul ?? 1);
+      const power = this.party ? attacker?.weapon.kit?.power ?? 1 : 1; // per-weapon balance
+      const mul = this.settings.DamageMultiplier * target.damageTakenMul * (attacker?.damageDealtMul ?? 1) * power;
       const dealt = amount * mul;
       target.hp = this.settings.InstantKO ? 0 : Math.max(0, target.hp - dealt);
       if (zone) target.addStatus('stun', zone === 'head' ? 0.36 : 0.12); // S_PlayerStun
-      this.spark(p, target.color, 8 + Math.round(push / 10));
+      this.spark(p, target.color, 8 + Math.round(push / 10), { shape: 'streak' });
+      this.spark(p, '#ffffff', 3 + Math.round(dealt * 40), { speed: 4, shape: 'star', life: 0.5 });
       this.shake = Math.min(0.6, this.shake + (push + amount * 400) / 400);
+      this.sound('hit', p, { v: dealt, kind: hitKind(attacker, zone, src) });
+      if (dealt >= 0.08) this.addEffect({ kind: 'ring', x: p.x, y: p.y, r: 1.2 + dealt * 8, color: '#ffffff', life: 0.3, max: 0.3 });
       if (this.party) {
         this.addEffect({ kind: 'num', x: p.x, y: p.y + 0.6, text: String(Math.max(1, Math.round(dealt * 100))), color: attacker?.color ?? '#ffffff', big: dealt >= PARTY.hitStopDamage, life: 0.8, max: 0.8 });
-        if (dealt >= PARTY.hitStopDamage) this.hitStop(3);
+        if (dealt >= PARTY.hitStopDamage) {
+          this.hitStop(3);
+          // Smash-style impact: the camera punches in toward a big hit.
+          this.addEffect({ kind: 'cam', x: p.x, y: p.y, k: Math.min(0.8, 0.3 + dealt * 2.5), life: 0.3, max: 0.3 });
+        }
       }
       if (target.hp <= 0) {
         target.kill();
         this.hitStop(6);
-        this.onEvent({ type: 'elim', player: target.id, by: attacker?.id ?? null });
+        this.knockout(target, p);
+        this.eliminated(target, attacker);
       }
       this.onEvent({ type: 'hit', hp: this.players.map((q) => q.hp) });
     }
   }
 
+  // Parry passive (kit.parry, Lance): a melee hit from an enemy in front of where the weapon points is
+  // turned aside: no damage or knockback, "PARRY!" instead of a damage number, and the attacker
+  // is bumped back. Then it needs `cooldown` seconds to be ready again.
+  parried(target, attacker, p) {
+    const pr = this.party && target.weapon.kit?.parry;
+    if (!pr || !attacker || attacker === target || target.weaponIsHidden || target.has('stun')) return false;
+    if ((target.parryReadyAt ?? 0) > this.time) return false;
+    const to = Vec2.sub(attacker.center, target.center);
+    if (to.length() < 1e-6) return false;
+    to.normalize();
+    if (Vec2.dot(to, target.aim) < pr.cone) return false;
+    target.parryReadyAt = this.time + pr.cooldown;
+    attacker.addVelocity(Vec2.mul(Vec2.add(to, new Vec2(0, 0.3)), 7));
+    this.addEffect({ kind: 'num', x: p.x, y: p.y + 0.6, text: 'PARRY!', fill: '#ffe23c', big: true, life: 0.9, max: 0.9 });
+    this.spark(p, '#ffe680', 14, { speed: 9, shape: 'streak' });
+    this.addEffect({ kind: 'ring', x: p.x, y: p.y, r: 1.4, color: '#ffe23c', life: 0.25, max: 0.25 });
+    this.sound('clash', p);
+    return true;
+  }
+
   // ---- Visual effects ------------------------------------------------------------------------
-  spark(p, color, n) {
-    if (this.record) this.fxLog.push({ kind: 'spark', x: p.x, y: p.y, color, n });
-    spawnSparks(this.particles, p.x, p.y, color, n);
+  // o: { speed, life, gravity, shape: 'spark' | 'streak' | 'dot' | 'star', dir: 'up' }
+  spark(p, color, n, o) {
+    if (this.record) this.fxLog.push({ kind: 'spark', x: p.x, y: p.y, color, n, o });
+    spawnSparks(this.particles, p.x, p.y, color, n, o);
+  }
+
+  // Sound event at a world position (pan follows the camera). Online clients replay it.
+  sound(name, p, extra) {
+    const ev = { kind: 'sfx', name, x: p?.x ?? this.camera.x, ...extra };
+    if (this.record) this.fxLog.push(ev); // server: clients play it
+    else if (this.sounds.length < 64) this.sounds.push(ev);
+  }
+
+  knockout(target, p) {
+    const c = target.center;
+    this.spark(c, target.color, 40, { speed: 13, life: 1, shape: 'streak' });
+    this.spark(c, '#ffffff', 20, { speed: 8, life: 0.8, shape: 'star' });
+    this.addEffect({ kind: 'ring', x: c.x, y: c.y, r: 5, color: target.color, life: 0.5, max: 0.5 });
+    this.addEffect({ kind: 'text', x: c.x, y: c.y + 2.5, text: 'K.O.!', color: target.color, life: 1.3, max: 1.3 });
+    this.flash('#ffffff');
+    this.shake = 0.6;
+    this.addEffect({ kind: 'cam', x: c.x, y: c.y, k: 1, life: 0.55, max: 0.55 });
+    this.sound('ko', p);
   }
 
   addEffect(fx) {
@@ -271,7 +356,11 @@ export class Engine {
 
   blast(p, r, color) {
     this.addEffect({ kind: 'blast', x: p.x, y: p.y, r, color, life: 0.35, max: 0.35 });
+    this.addEffect({ kind: 'ring', x: p.x, y: p.y, r: r * 1.3, color: '#ffffff', life: 0.3, max: 0.3 });
+    this.spark(p, color ?? '#ffb02e', Math.round(8 + r * 6), { speed: 6 + r * 3, life: 0.6, shape: 'streak' });
+    this.spark(p, '#5a5560', Math.round(4 + r * 3), { speed: 2, life: 1, gravity: -0.3, shape: 'smoke' });
     this.shake = Math.min(0.6, this.shake + r * 0.06);
+    this.sound('boom', p, { v: r });
   }
 
   slash(a, b, color) {
@@ -290,6 +379,7 @@ export class Engine {
   // ---- Step ----------------------------------------------------------------------------------
   // inputs[i]: { x, y, ax, ay, jump, down, primary, special, ability, autoAim } for human slots.
   step(inputs = []) {
+    if (this.finished) { this.updateVisuals(); return; }
     this.stepCount++;
     this.time += FIXED_DT;
     const ins = this.players.map((p, i) => this.inputFor(p, i, inputs[i]));
@@ -305,16 +395,28 @@ export class Engine {
       if (this.readyTime <= 0) this.onEvent({ type: 'go' });
     }
 
+    for (const r of this.respawns.filter((x) => x.at <= this.time)) this.respawn(r.id);
+    this.respawns = this.respawns.filter((x) => x.at > this.time);
+    this.stepArena();
+
     this.players.forEach((p, i) => {
       const res = p.control(ins[i], this.settings, FIXED_DT, p.weapon.passive, this.controlMode);
       if (!p.alive) return;
       const foe = this.foeOf(p);
       const ctx = { engine: this, user: p, foe, dir: Vec2.clone(p.aim), tip: p.weaponTip, color: p.color, grounded: res.grounded };
       p.readyColor = readyAbility(p, ctx)?.color ?? null;
-      updateAbilities(p, FIXED_DT, res, ctx, (ability) => this.onEvent({
-        type: 'ability', player: p.id, name: p.name, color: p.color, weapon: p.weapon.name, weaponKey: p.weaponKey, category: p.weapon.category, ability,
-      }));
+      updateAbilities(p, FIXED_DT, res, ctx, (ability) => {
+        const c = p.center;
+        this.addEffect({ kind: 'ring', x: c.x, y: c.y, r: 3, color: ability.color ?? p.color, life: 0.45, max: 0.45 });
+        this.spark(c, ability.color ?? p.color, 18, { speed: 7, shape: 'star', life: 0.6 });
+        this.sound('special', c, { color: ability.color });
+        this.onEvent({
+          type: 'ability', player: p.id, name: p.name, color: p.color, weapon: p.weapon.name, weaponKey: p.weaponKey, category: p.weapon.category, ability,
+        });
+      });
       p.charge = abilityRatio(p);
+      p.artTint = this.party ? p.weapon.kit?.tint?.(p) ?? null : null;
+      this.motionFx(p, res.grounded);
     });
 
     this.world.step(FIXED_DT, VELOCITY_ITERATIONS, POSITION_ITERATIONS);
@@ -328,10 +430,21 @@ export class Engine {
     }
 
     for (const p of this.players) {
-      if (p.alive && p.center.y < this.arena.deathY) {
+      if (p.alive && p.center.y < this.hazardY) {
         p.kill(); // Mortelle Zone (water / lava)
-        this.spark(p.center, this.arena.theme === 'lava' ? '#ff8a1a' : '#9ff3ee', 24);
-        this.onEvent({ type: 'elim', player: p.id, by: null, ringOut: true });
+        const lava = this.arena.theme === 'volcano';
+        const c = p.center;
+        this.spark(c, lava ? '#ff8a1a' : '#9ff3ee', 30, { speed: 10, dir: 'up', gravity: 1.4, life: 0.9 });
+        this.spark(c, lava ? '#ffe23c' : '#ffffff', 14, { speed: 6, dir: 'up', shape: 'dot', life: 1.1 });
+        this.addEffect({ kind: 'ring', x: c.x, y: this.hazardY + 0.4, r: 3, color: lava ? '#ffb21a' : '#d9fffb', flat: true, life: 0.6, max: 0.6 });
+        this.addEffect({ kind: 'text', x: c.x, y: Math.max(this.hazardY, c.y) + 3, text: 'RING OUT!', color: p.color, life: 1.2, max: 1.2 });
+        this.sound('splash', c);
+        this.sound('cheer', c);
+        // K.O. blast from the screen edge nearest the fall, and a camera punch.
+        this.addEffect({ kind: 'koblast', x: c.x, y: c.y, color: p.color, life: 0.8, max: 0.8 });
+        this.addEffect({ kind: 'cam', x: c.x, y: Math.max(c.y, this.hazardY + 2), k: 0.8, life: 0.45, max: 0.45 });
+        this.shake = 0.5;
+        this.eliminated(p, null, true);
         this.onEvent({ type: 'hit', hp: this.players.map((q) => q.hp) });
       }
     }
@@ -339,15 +452,141 @@ export class Engine {
     this.updateVisuals();
 
     const alive = this.players.filter((p) => p.alive);
-    if (alive.length < 2 && !this.roundOver) {
+    if ((this.gun ? this.gunWinner !== null : alive.length < 2) && !this.roundOver) {
       this.roundOver = 75; // ~1.5 s slow ragdoll before reset (StickmanManag POLISH_TIME_*)
-      if (alive.length === 1) this.score[alive[0].id]++;
-      const winner = this.score.findIndex((s) => s >= this.settings.winScore);
-      this.onEvent({ type: 'ko', score: [...this.score], winner: alive[0]?.id ?? null, matchWinner: winner >= 0 ? winner : null });
+      if (alive.length === 1 && !this.gun) this.score[alive[0].id]++;
+      const winner = this.gun ? this.gunWinner ?? -1 : this.score.findIndex((s) => s >= this.settings.winScore);
+      const roundWinner = this.gun ? this.gunWinner ?? alive[0]?.id ?? null : alive[0]?.id ?? null;
+      this.onEvent({ type: 'ko', score: [...this.score], winner: roundWinner, matchWinner: winner >= 0 ? winner : null });
     }
     if (this.roundOver && --this.roundOver === 0) {
-      if (this.score.some((s) => s >= this.settings.winScore)) this.score = this.score.map(() => 0);
+      const matchDone = this.gun ? this.gunWinner !== null : this.score.some((s) => s >= this.settings.winScore);
+      if (matchDone && this.endHold) { this.finished = true; return; }
+      if (matchDone) { this.score = this.score.map(() => 0); this.gunWinner = null; }
       this.newRound();
+    }
+  }
+
+  // Arena mechanics for this step: platforms, wind / belts / ice, the low bridge, lava rocks and
+  // (classic rounds) the sudden-death rise.
+  stepArena() {
+    const dt = FIXED_DT, t = this.roundTime;
+    this.roundTime += dt;
+    this.runtime.step(t, dt, true);
+    for (const p of this.players) if (p.alive) this.runtime.applyTo(p, t, dt);
+    if (!this.gun) {
+      const was = this.hazardY > this.arena.deathY;
+      this.hazardY = hazardAt(this.arena, t);
+      if (!was && this.hazardY > this.arena.deathY) this.onEvent({ type: 'sudden' });
+    }
+    const br = bridgeAt(this.arena, t);
+    if (br && br.warn === 0) {
+      const b = this.arena.bridge;
+      const pass = Math.floor(t / b.period);
+      for (const p of this.players) {
+        if (!p.alive || p.bridgePass === pass) continue;
+        const hit = p.partBodies.find((q) => { const o = q.getPosition(); return o.y > b.y - 0.3 && o.x > br.x - 0.5 && o.x < br.x + b.length; });
+        if (!hit) continue;
+        p.bridgePass = pass;
+        this.damage(p, 0.07, { point: hit.getPosition(), dir: new Vec2(-1, -0.15), push: 95, body: hit, src: 'blunt' });
+        this.flash('#ffffff');
+      }
+    }
+    if (this.arena.rocks && this.readyTime <= 0) {
+      this.rockT -= dt;
+      if (this.rockT <= 0) {
+        this.rockT = this.arena.rocks.every * (0.6 + Math.random() * 0.8);
+        const span = this.arena.minSpan * 0.45;
+        this.addEntity(new LavaRock(this, this.camera.x + (Math.random() - 0.5) * span * 2, this.camera.y + span, (Math.random() - 0.5) * 6));
+      }
+    }
+  }
+
+  // Platform positions / states for drawing.
+  get platformView() { return this.runtime?.view(); }
+
+  // A fighter is out (K.O. or ring-out). A ring-out credits whoever hit them last (shortly before).
+  // Gun Game: the credited fighter moves up the ladder at once; a K.O. with the last weapon wins.
+  eliminated(target, attacker, ringOut = false) {
+    let by = attacker && attacker !== target ? attacker : null;
+    if (!by && target.lastHit && this.time - target.lastHit.t < CREDIT_WINDOW && target.lastHit.by !== target) by = target.lastHit.by;
+    this.onEvent({ type: 'elim', player: target.id, by: by?.id ?? null, ringOut });
+    if (!this.gun || this.gunWinner !== null) return;
+    this.respawns.push({ id: target.id, at: this.time + RESPAWN_TIME });
+    if (!by) return;
+    const level = ++this.score[by.id];
+    if (level >= GUN_LADDER.length) { this.gunWinner = by.id; return; }
+    const key = GUN_LADDER[level];
+    this.roster[by.id].weapon = key;
+    this.onEvent({ type: 'gun', player: by.id, name: by.name, color: by.color, weaponKey: key, weapon: WEAPONS[key].name, level, of: GUN_LADDER.length, score: [...this.score] });
+    // Swapped after the physics step (this can run while bodies are being stepped through).
+    this.deferred.push(() => { if (by.alive) this.swapWeapon(by, key); });
+  }
+
+  // Gun Game: bring a K.O.'d fighter back at the spawn point furthest from the others,
+  // briefly invulnerable.
+  respawn(id) {
+    const old = this.players[id];
+    old.shield?.expire();
+    old.destroy();
+    const foes = this.players.filter((q) => q !== old && q.alive).map((q) => q.center);
+    const far = (sp) => Math.min(...foes.map((c) => Math.hypot(c.x - sp.x, c.y - sp.y)), 99);
+    const s = [...this.arena.spawnPoints].sort((a, b) => far(b) - far(a))[0];
+    const r = this.roster[id];
+    const p = new Stickman(this.world, {
+      id, name: r.name, x: s.x, groundY: s.y, color: COLORS[id], weaponKey: r.weapon, isBot: !!r.bot, facing: s.x <= 0 ? 1 : -1,
+    });
+    initAbilities(p, this.party);
+    p.charge = 0;
+    if (this.party) p.statusCap = { stun: 1.2, bind: 1.5, freeze: 1.2, trip: 1, slow: 3 };
+    p.addStatus('invuln', 1.5);
+    this.players[id] = p;
+    if (this.bots[id]) this.bots[id] = this.makeBot(p, r.level, r.policy);
+    const c = p.center;
+    this.addEffect({ kind: 'ring', x: c.x, y: c.y, r: 3, color: p.color, life: 0.5, max: 0.5 });
+    this.spark(c, '#ffffff', 16, { speed: 6, shape: 'star', life: 0.6 });
+    this.onEvent({ type: 'spawn', player: id, info: this.playerInfo()[id] });
+  }
+
+  swapWeapon(p, key) {
+    p.setWeapon(key);
+    initAbilities(p, this.party);
+    p.charge = 0;
+    if (this.bots[p.id]) this.bots[p.id] = this.makeBot(p, this.roster[p.id].level, this.roster[p.id].policy);
+    const c = p.center;
+    this.addEffect({ kind: 'ring', x: c.x, y: c.y, r: 3, color: '#ffe23c', life: 0.45, max: 0.45 });
+    this.addEffect({ kind: 'text', x: c.x, y: c.y + 2.6, text: WEAPONS[key].name.toUpperCase(), color: p.color, life: 1.1, max: 1.1 });
+    this.spark(c, '#ffe23c', 16, { speed: 6, shape: 'star', life: 0.6 });
+    this.sound('special', c, { color: '#ffe23c' });
+  }
+
+  // Jump puffs, landing dust and weapon whooshes, from the fighter's motion this step.
+  motionFx(p, grounded) {
+    for (const f of p.fx.splice(0)) {
+      if (f === 'shield') { energyShield(this, p); continue; }
+      const foot = p.endPoint('shinL');
+      this.spark(foot, f === 'jump2' ? '#ffffff' : '#d8d2c4', f === 'jump2' ? 10 : 8, { speed: 3, life: 0.4, shape: 'smoke', gravity: 0 });
+      if (f === 'jump2') this.addEffect({ kind: 'ring', x: foot.x, y: foot.y, r: 1.2, color: '#ffffff', flat: true, life: 0.25, max: 0.25 });
+      this.sound(f, foot);
+    }
+    const v = p.parts.torsoLower.body.getLinearVelocity();
+    const vy = v.y;
+    // Launch smoke: a fighter sent flying by a recent hit trails puffs of smoke.
+    if (p.alive && p.lastHit && this.time - p.lastHit.t < 1.2 && this.stepCount % 2 === 0 && v.length() > 15) {
+      this.spark(p.center, '#e8e4ec', 1, { speed: 0.6, life: 0.7, shape: 'smoke', gravity: 0 });
+    }
+    if (grounded && !p.wasGrounded && p.fallSpeed < -7) {
+      const foot = p.endPoint('shinL');
+      this.spark(foot, '#d8d2c4', 6 + Math.round(-p.fallSpeed / 2), { speed: 4, life: 0.45, shape: 'smoke', gravity: 0 });
+      this.sound('land', foot, { v: -p.fallSpeed / 15 });
+    }
+    p.wasGrounded = grounded;
+    p.fallSpeed = vy;
+    const w = p.mainWeaponBody;
+    p.whooshCd = Math.max(0, (p.whooshCd ?? 0) - FIXED_DT);
+    if (w && !p.weaponIsHidden && p.whooshCd <= 0) {
+      const spin = Math.abs(w.getAngularVelocity());
+      if (spin > 13) { this.sound('whoosh', p.weaponTip, { v: spin / 20 }); p.whooshCd = 0.22; }
     }
   }
 
@@ -371,36 +610,41 @@ export class Engine {
   }
 
   updateVisuals() {
-    for (const pt of this.particles) {
-      pt.x += pt.vx * FIXED_DT; pt.y += pt.vy * FIXED_DT; pt.vy -= 12 * FIXED_DT; pt.life -= FIXED_DT;
-    }
+    for (const pt of this.particles) stepParticle(pt, FIXED_DT);
     this.particles = this.particles.filter((pt) => pt.life > 0);
     for (const fx of this.effects) fx.life -= FIXED_DT;
     this.effects = this.effects.filter((fx) => fx.life > 0);
     this.shake *= 0.9;
-    followCamera(this.camera, this.players, this.arena);
+    updateCamera(this.camera, this, FIXED_DT);
   }
 }
 
-export function spawnSparks(list, x, y, color, n) {
+// Hit sound family: melee by weapon type, projectiles by their style.
+const BLADE = new Set(['sword', 'katana', 'axe', 'battleAxe', 'scythe', 'dagger', 'rapier', 'spear', 'lance', 'trident', 'kunai', 'shuriken', 'pickaxe', 'circularSaw', 'shovel', 'snowflake', 'blades']);
+const ENERGY = new Set(['laserSword', 'dualSaber', 'plasmaGuns', 'ironHand', 'armCannon', 'thunderbolt', 'atom', 'lantern', 'scepter', 'laptop', 'flashlight', 'magnet']);
+const PROJ_KIND = { bullet: 'bullet', arrow: 'pierce', kunai: 'pierce', card: 'pierce', shuriken: 'pierce', icespike: 'pierce', weapon: 'pierce', rocket: 'boom', bomb: 'boom', megabomb: 'boom', blast: 'boom', boom: 'boom', orb: 'zap', lightning: 'zap', lightningball: 'zap', soul: 'zap', meteor: 'zap', note: 'zap', flame: 'zap', blunt: 'blunt' };
+function hitKind(attacker, zone, src) {
+  if (src) return PROJ_KIND[src] ?? 'thud';
+  if (zone && attacker) return BLADE.has(attacker.weaponKey) ? 'blade' : ENERGY.has(attacker.weaponKey) ? 'energy' : 'blunt';
+  return 'thud';
+}
+
+export function spawnSparks(list, x, y, color, n, o = {}) {
+  const speed = o.speed ?? 7;
   for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const s = 2 + Math.random() * 7;
-    list.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.4 + Math.random() * 0.3, color });
+    const a = o.dir === 'up' ? Math.PI / 2 + (Math.random() - 0.5) * 1.4 : Math.random() * Math.PI * 2;
+    const s = speed * (0.3 + Math.random() * 0.8);
+    const life = (o.life ?? 0.55) * (0.7 + Math.random() * 0.6);
+    list.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life, max: life, color, shape: o.shape ?? 'spark', g: o.gravity ?? 1, spin: Math.random() * 6, seed: Math.random() });
   }
+  if (list.length > 900) list.splice(0, list.length - 900);
 }
 
-// Frames every living fighter (everyone, if the round is over).
-export function followCamera(cam, players, arena) {
-  const live = players.filter((p) => p.alive);
-  const pts = (live.length ? live : players).map((p) => p.center);
-  if (!pts.length) return;
-  const minX = Math.min(...pts.map((p) => p.x)), maxX = Math.max(...pts.map((p) => p.x));
-  const minY = Math.min(...pts.map((p) => p.y)), maxY = Math.max(...pts.map((p) => p.y));
-  const tx = (minX + maxX) / 2;
-  const ty = Math.max(arena.deathY + 6, (minY + maxY) / 2 + 1.5);
-  const span = Math.max(maxX - minX + 12, (maxY - minY + 10) * 1.6, arena.minSpan);
-  cam.x += (tx - cam.x) * 0.08;
-  cam.y += (ty - cam.y) * 0.08;
-  cam.span = cam.span ? cam.span + (span - cam.span) * 0.05 : span;
+export function stepParticle(pt, dt) {
+  pt.x += pt.vx * dt;
+  pt.y += pt.vy * dt;
+  pt.vy -= 12 * (pt.g ?? 1) * dt;
+  if (pt.shape === 'smoke') { pt.vx *= 1 - 2.5 * dt; pt.vy *= 1 - 2.5 * dt; }
+  pt.life -= dt;
 }
+

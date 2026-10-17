@@ -4,18 +4,19 @@ const svg = (size, children, vb = '0 0 64 64') => (
   <svg width={size} height={size} viewBox={vb} aria-hidden="true" strokeLinejoin="round" strokeLinecap="round">{children}</svg>
 );
 
-const Blade = ({ rot = 0, x = 32 }) => (
+// A cartoon sword along the vertical axis of the 64 box (point up), optionally rotated.
+const Blade = ({ rot = 0, w = 6 }) => (
   <g transform={`rotate(${rot} 32 32)`}>
-    <path d={`M${x - 5} 40 V12 L${x} 4 L${x + 5} 12 V40 Z`} fill="#eef2f6" stroke={O} strokeWidth="3" />
-    <path d={`M${x} 10 V38`} stroke="#b9c4cf" strokeWidth="2" />
-    <rect x={x - 11} y="39" width="22" height="6" rx="3" fill="#f2b632" stroke={O} strokeWidth="3" />
-    <rect x={x - 3.5} y="45" width="7" height="11" fill="#c97a1d" stroke={O} strokeWidth="3" />
-    <circle cx={x} cy="58" r="3.5" fill="#f2b632" stroke={O} strokeWidth="2.5" />
+    <path d={`M${32 - w} 40 V12 L32 3 L${32 + w} 12 V40 Z`} fill="#eef2f6" stroke={O} strokeWidth="3" />
+    <path d="M32 10 V38" stroke="#b9c4cf" strokeWidth="2.5" />
+    <rect x="19" y="39" width="26" height="7" rx="3.5" fill="#f2b632" stroke={O} strokeWidth="3" />
+    <rect x="28" y="46" width="8" height="10" fill="#c97a1d" stroke={O} strokeWidth="3" />
+    <circle cx="32" cy="58" r="4" fill="#f2b632" stroke={O} strokeWidth="2.5" />
   </g>
 );
 
-export const SwordIcon = ({ size = 40 }) => svg(size, <Blade />);
-export const CrossedSwordsIcon = ({ size = 40 }) => svg(size, <><Blade rot={-35} /><Blade rot={35} /></>);
+export const SwordIcon = ({ size = 40 }) => svg(size, <Blade rot={40} w={7} />);
+export const CrossedSwordsIcon = ({ size = 40 }) => svg(size, <><Blade rot={-40} w={6} /><Blade rot={40} w={6} /></>);
 
 export const DiceIcon = ({ size = 40 }) => svg(size, (
   <>
@@ -83,26 +84,41 @@ export const MapIcon = ({ size = 40 }) => svg(size, (
 
 export const KeyboardIcon = ({ size = 40 }) => svg(size, (
   <>
-    <rect x="4" y="16" width="56" height="34" rx="6" fill="#dfe4ec" stroke={O} strokeWidth="3" />
-    {[0, 1, 2].flatMap((r) => [0, 1, 2, 3, 4].map((c) => (
-      <rect key={`${r}${c}`} x={10 + c * 9.5} y={21 + r * 9} width="7" height="6" rx="1.5" fill="#7d8798" />
+    <rect x="3" y="14" width="58" height="38" rx="7" fill="#dfe4ec" stroke={O} strokeWidth="3.5" />
+    {[0, 1].flatMap((r) => [0, 1, 2, 3, 4].map((c) => (
+      <rect key={`${r}${c}`} x={9 + c * 10} y={20 + r * 10} width="7.5" height="7" rx="1.8" fill="#7d8798" />
     )))}
+    <rect x="17" y="40" width="30" height="6.5" rx="2" fill="#7d8798" />
   </>
 ));
 
+// Weapons: an open olive ammo box with brass rounds sticking out of it.
 export const WeaponsIcon = ({ size = 40 }) => svg(size, (
   <>
-    <g transform="rotate(-30 32 32)"><Blade /></g>
-    <circle cx="44" cy="40" r="13" fill="#2fb4ff" stroke={O} strokeWidth="3" />
-    <circle cx="44" cy="40" r="5" fill="#eef2f6" stroke={O} strokeWidth="2.5" />
+    {[17, 27.5, 38].map((x, i) => (
+      <g key={x} transform={`rotate(${(i - 1) * 8} ${x + 4.5} 30)`}>
+        <rect x={x} y="12" width="9" height="20" rx="1.5" fill="#f2b632" stroke={O} strokeWidth="2.5" />
+        <path d={`M${x} 13 Q${x + 4.5} 1 ${x + 9} 13 Z`} fill="#d9783a" stroke={O} strokeWidth="2.5" />
+        <path d={`M${x + 2.5} 16 V29`} stroke="#ffe08a" strokeWidth="2" />
+      </g>
+    ))}
+    <rect x="6" y="28" width="52" height="29" rx="4" fill="#6b8a3a" stroke={O} strokeWidth="3.5" />
+    <rect x="3" y="25" width="58" height="8" rx="2.5" fill="#56702e" stroke={O} strokeWidth="3" />
+    <path d="M10 37 H54" stroke="#8aa85a" strokeWidth="2" />
+    <rect x="27" y="31" width="10" height="9" rx="1.5" fill="#c8ced8" stroke={O} strokeWidth="2.5" />
+    <text x="32" y="53" textAnchor="middle" fontFamily="Arial Black, Arial, sans-serif" fontWeight="900" fontSize="9.5" fill="#e8e2b0">AMMO</text>
   </>
 ));
 
+// Online: a globe with simple filled continents and a meridian / equator grid.
 export const GlobeIcon = ({ size = 40 }) => svg(size, (
   <>
-    <circle cx="32" cy="32" r="24" fill="#5cc8ff" stroke={O} strokeWidth="3.5" />
-    <path d="M18 18 Q26 22 24 30 Q20 36 26 42 L24 52 M40 12 Q36 20 42 24 Q50 26 54 34 M38 54 Q40 44 48 42" fill="none" stroke="#3a9a3a" strokeWidth="6" strokeLinecap="round" />
-    <ellipse cx="32" cy="32" rx="11" ry="24" fill="none" stroke={O} strokeWidth="2" opacity="0.5" />
-    <path d="M8 32 H56" stroke={O} strokeWidth="2" opacity="0.5" />
+    <circle cx="32" cy="32" r="26" fill="#5cc8ff" stroke={O} strokeWidth="3.5" />
+    <path d="M14 20 Q22 14 30 18 Q32 26 24 28 Q26 36 20 40 Q14 36 12 28 Z" fill="#58c24a" stroke={O} strokeWidth="2" />
+    <path d="M36 14 Q46 14 52 22 Q50 30 42 28 Q38 22 36 14 Z" fill="#58c24a" stroke={O} strokeWidth="2" />
+    <path d="M34 36 Q44 34 50 40 Q46 52 36 54 Q38 46 34 36 Z" fill="#58c24a" stroke={O} strokeWidth="2" />
+    <ellipse cx="32" cy="32" rx="12" ry="26" fill="none" stroke={O} strokeWidth="1.8" opacity="0.35" />
+    <path d="M6 32 H58" stroke={O} strokeWidth="1.8" opacity="0.35" />
+    <path d="M18 14 Q14 20 15 26" stroke="#ffffff" strokeWidth="3" fill="none" opacity="0.6" />
   </>
 ));

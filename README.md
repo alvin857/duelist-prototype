@@ -14,13 +14,18 @@ npm run dev          # local play at http://localhost:5173
 |---|---|---|
 | Move | A / D | ← / → |
 | Jump (double jump) | W or Space | ↑ |
-| Drop | S | ↓ |
+| Energy shield (hold) | S | ↓ |
 | Aim | mouse | auto-aims at the nearest foe (↑ / ↓ tilt) |
 | Primary attack | left click, F or J | `/` |
 | Special | right click, E, G or K | `.` |
 
 - Your weapon points where you aim, so flicking the mouse swings it, and faster swings hit harder.
 - Hold an attack button to keep attacking; a tap during a cooldown is remembered for a moment.
+- Hold down for 0.9 s while on (or just off) the ground to raise an energy shield, as in the
+  original's EnergyShield setting. The bubble moves with you and blocks enemy bodies, weapons and
+  shots (your own attacks pass through). It shrinks with every hit, pops after about five, and
+  breaks on its own after 3 s; the next one can be charged 3 s later.
+  Settings → **Shield (hold down)** off brings back the original drop-to-crouch instead.
 - On touch screens, the left stick moves (push up to jump) and the right stick aims and attacks.
   Tapping the right stick attacks the nearest foe, and ★ is the special.
 - Settings → **Arcade controls** off switches to the classic decompiled controller. In that mode,
@@ -35,11 +40,17 @@ npm run host         # builds the game, then serves it + the game server on port
 PORT=3000 npm run host
 ```
 
-Open the address, go to **online**, enter a name and press **create room**. Then share the
-4-letter code, or use **copy link**, which opens straight into the room. The host picks the arena,
-rounds, controls and CPU fighters, then presses **START**. Everyone picks their own weapon, and
-changing it mid-match applies from the next round. If someone disconnects, a CPU takes over their
-fighter.
+Open the address, go to **online** and enter a name. Then either:
+- **Quick match:** puts you in an open public room (or opens one). It starts by itself 5 s after a
+  second player arrives, and whoever got there first can also add CPUs and start early.
+- **Create room:** share the 4-letter code, or use **copy link**, which opens straight into the
+  room. The host picks the mode, arena, rounds, controls and CPU fighters, then presses **START**.
+
+Everyone picks their own weapon, and changing it mid-match applies from the next round. If someone
+disconnects, a CPU takes over their fighter. When a match is won, everyone gets a **rematch** vote:
+once every player has voted the next match starts; after 30 s without that the room goes back to
+the lobby (the host can also go straight there). Each player's ping shows in the lobby, and yours
+in the top-right corner during a match.
 
 How your friends reach the server:
 - **Same Wi-Fi / LAN:** give them `http://<your-computer's-LAN-IP>:8787`. On macOS, find the IP in
@@ -59,18 +70,24 @@ proxies `/ws` to port 8787.
 The server (`server/server.js`):
 - It runs each room's match authoritatively at 50 Hz and sends snapshots at 25 Hz, about 1.3 KB
   each before compression.
-- Browsers draw about 100 ms behind the newest snapshot and interpolate between snapshots
-  (`src/net/client.js`); `src/net/protocol.js` defines the snapshot format.
+- Browsers draw other fighters about 100 ms behind the newest snapshot and interpolate between
+  snapshots (`src/net/client.js`); `src/net/protocol.js` defines the snapshot format.
+- **Client-side prediction** (`src/net/predict.js`): your own fighter runs in a private physics
+  world in the browser, so moving, jumping, aiming and melee swings respond instantly. Each input
+  carries the prediction step it started on, each snapshot says which step the server has reached
+  for you, and the difference is blended out (or snapped, after a teleport or a big launch). Hits,
+  knockback and specials still come from the server. Add `?nopredict` to the address to compare.
 - Names are sanitised, weapon, arena and setting values are validated, and clients that flood
   messages are disconnected.
 
 ## Weapons
-All 67 weapons from the wiki's Weapons page (23 melee, 21 ranged, 23 special) are playable. Each
+All 67 weapons from the wiki's Weapons page (22 melee, 22 ranged, 23 special; Iron Hand is listed with the ranged weapons) are playable. Held weapons are drawn and collide 1.5× their prefab size (`WEAPON_SCALE`). Each
 has two setups:
 - **Arcade kit** (`src/game/weapons/arcade.js`), used by default:
   - A quick primary attack: a slash, thrust, jab, kick, lunge or the weapon's own normal shot.
-  - The weapon's own wiki abilities on the special button. They fire in a fixed rotation, with the
-    next one shown in the bottom-left panel, instead of at random.
+  - The weapon's own wiki abilities on the special button. The next one is picked at random
+    and shown in the bottom-left panel. Weapons the original fires in order (Portal Gun, Shovel,
+    Dagger) keep their order, and Basketball still picks its move from the situation.
   - A few weapons with no ability got a special built from their own mechanics: Bomb (Mega Bomb),
     Kunai (Kunai Fan), Sniper (Recoil Blast) and Snowball (Snowman).
   - Some kits add traits: Laser Sword and Dual Saber deflect projectiles, Hammer and Shield take
@@ -91,15 +108,103 @@ added after 4.0.5 (Nunchucks, Kunai, Snowball, Laptop, Football, Basketball, Thu
 use tuned defaults. Ability timings come from the wiki where it states them. Iron Hand and Battle
 Axe use the APK's `WeaponData` frame counts instead.
 
+## Arenas
+Nine arenas. Dojo follows the original game; the other eight have hazards
+(`src/game/hazards.js`, art in `src/game/mapArt.js`). Every map is 40% wider than its base layout
+(`WIDEN` in `arenas.js`; only sideways, since upper platforms sit near the top of a double jump),
+so four fighters have room. Spawn spots are dealt out at random each round, so nobody keeps the
+best spot for a whole match.
+
+| Arena | Hazards |
+|---|---|
+| Space Station | very low gravity (30%), satellites drifting up and down, a sliding solar panel, open space below |
+| Desert Ruins | sandstorm gusts that push everyone sideways, crumbling sandstone, quicksand |
+| Moving Train | fight on the carriage roofs; a headwind catches you mid-air and a low bridge sweeps over the train every 14 s (a warning sign flashes first) |
+| Volcano | burning rocks rain down, crumbling ledges, lava |
+| Sky Islands | floating islands bobbing up and down, a drifting cloud, a long fall |
+| Frozen Peak | slippery ice everywhere, cracked ledges, freezing water |
+| Factory | conveyor belts carrying you toward the middle, a piston lift, a crane hook, an acid vat |
+| Graveyard | a rickety plank bridge over an open grave, lightning, fog |
+
+Crumbling platforms shake once someone stands on them, drop away, and come back 6 s later.
+**Sudden death** (Classic mode, every arena): from 60 s into a round the water / lava / void
+rises, flooding the stage by 90 s, so long rounds always end.
+
+## Game modes
+Pick the mode on the match setup screen (or in the online lobby). **Classic** is the default.
+- **Classic:** last one standing wins the round; first to the round target wins the match.
+- **Gun Game:** everyone starts with the Gun and climbs a 10-weapon ladder (Gun, Bazooka,
+  Crossbow, Bow, Plasma Guns, Kunai, Boomerang, Spear, Katana, Dagger). Every K.O. you score swaps
+  you to the next weapon on the spot; knocking someone into the water within 5 s of hitting them
+  counts. K.O.'d fighters respawn after 2 s, briefly invulnerable. A K.O. with the Dagger wins.
+
+## Bots
+The arcade bot (`src/game/ai.js`) keeps its weapon's range, weaves its aim so melee weapons swing,
+climbs and drops between platforms, recovers to the stage, dodges incoming shots, leads moving
+targets and raises the energy shield against ranged foes. How it fights with each weapon is a
+13-number policy (preferred range, retreat distance, attack and special eagerness, aim weave,
+jump-ins, dodging, aim lead and so on). Those policies are trained by self-play:
+
+```
+node tools/train-bots.mjs                      # all weapons, ~45 min on 8 cores
+node tools/train-bots.mjs --weapons sword,bow   # just some
+```
+
+For each weapon it plays the current best policy and a handful of mutations against random
+opponents on identical seeded matches, keeps whichever does better, and repeats. At the end the
+result has to beat the untrained policy over a fresh set of matches to be kept. Results go to
+`src/game/botPolicy.js` (with a report in `tools/train-bots.last.json`). Difficulty levels still
+add reaction time, aim error and hesitation on top.
+
+The current policies were kept for 56 of 67 weapons. In 400 fresh matches each, trained bots beat
+untrained ones 64% of the time with random weapons and 65% with the same weapon on both sides.
+Because trained bots kite well with ranged weapons, a per-weapon damage multiplier (`POWER` in
+`weapons/arcade.js`) evens out bot-vs-bot win rates again.
+
 ## Party rules (arcade)
 - **2–4 fighters**, free-for-all. In 1-player mode you choose 1–3 CPU opponents; online, rooms
   mix friends and CPUs.
-- **Knockback grows as health drops** (× 1 + 1.2 × missing health), so most fights end with
-  someone knocked into the water or lava.
+- **Knockback grows as health drops** (launch × 1 + 3.5 × missing health), so early hits nudge
+  and late hits send fighters flying; about half of all K.O.s are ring-outs.
+- **Hitstun:** a launched fighter can't run, steer or jump for a moment (longer the harder the
+  hit, up to 0.85 s), so launches carry instead of being braked away.
+- Like Smash, projectiles launch less than melee hits (explosions 75%, other shots 42%) and cause
+  half the hitstun, so ranged weapons can't simply keep melee fighters away.
 - Melee damage scales with how fast the weapon is moving (× 0.5 to × 1.7).
 - **Hit-stop:** big hits and knockouts freeze the action for a few frames.
 - **Damage numbers** float up from each hit.
 - **Crowd control is capped:** stuns last at most 1.2 s and binds 1.5 s.
+
+## Sound, music and effects
+- **Sounds:** every sound is synthesized live with the Web Audio API, so there are no audio files
+  (`src/audio/sound.js`). Sounds are panned by where they happen on screen.
+  - Fights: whooshes from fast weapon swings, weapon clashes, a sound for each type of shot,
+    explosions, jumps and double jumps, landings, special-move chimes pitched to the ability's
+    colour, K.O.s, ring-out splashes and a crowd cheer on every ring-out.
+  - Hits scale with damage and sound different by what landed them: blades ring, blunt weapons
+    thud, energy weapons buzz, bullets crack, arrows / kunai / cards thwack, magic zaps.
+  - Menus: hover and click blips, plus READY / GO / round stings.
+- **Music:** a chiptune sequencer (`src/audio/music.js`) with twelve tracks: menu,
+  selection/lobby, one for each of the nine arenas and a victory jingle. Settings has Music and
+  Sound effects switches plus a volume for each.
+- **Effects:**
+  - Weapon swing trails, and sparkles on a weapon whose special is ready.
+  - Streak, star and smoke particles, plus shockwave rings on big hits, specials and explosions.
+  - Pop-up K.O.! and RING OUT! callouts, and a red pulse on low-health fighters.
+  - Ambient particles in each arena: petals, stardust, blowing sand, train smoke, embers, clouds,
+    snow, welding sparks and graveyard wisps.
+  - Online, the server sends the same sound and particle events, so everyone sees and hears them.
+- **Camera** (`src/game/camera.js`, in the spirit of Super Smash Bros.):
+  - Frames every fighter plus where they're heading, zooming out fast when they spread apart and
+    easing back in slowly; it stays inside the stage and snaps to the new spawns each round.
+  - Big hits and K.O.s punch the zoom in toward the impact for a moment.
+  - A ring-out fires a burst of the fighter's colour in from the nearest screen edge.
+  - Fighters knocked out of view appear in a bubble at the screen edge, pointing toward them.
+  - When one fighter is left, the camera eases in on the winner.
+  - Fighters launched by a hard hit trail smoke.
+- **Screens:** screen fade-ins, drifting menu stripes, sparring menu silhouettes, staggered tile
+  and card entrances, a pulsing GO / START button, score pops and GG confetti. Motion is turned
+  off when the system asks for reduced motion.
 
 ## UI
 Screens are redrawn after reference images on the Supreme Duelist community wiki
@@ -107,8 +212,9 @@ Screens are redrawn after reference images on the Supreme Duelist community wiki
 the in-game HUD and the "GG" end screen. Everything is drawn with SVG, CSS and canvas, and no wiki
 or game images are bundled. Where a screen matched a class recovered from the APK, it follows that
 class's fields: `MenuManager` (weaponGchild/Dchild, dice, toggleCheck, mapRandButton, boutonGo),
-`ParamManager` (settings cards), `GameBegin`/`ReadyGo` (READY → GO!) and `StickmanManag`
-(win streak).
+`ParamManager` (settings cards) and `GameBegin`/`ReadyGo` (READY → GO!). The main menu plays a
+live CPU-vs-CPU match (random weapons and arenas, muted) behind its buttons; Settings →
+**Classic menu** brings back the sparring silhouettes instead.
 
 ## Physics
 Movement is ported from the game's own code (see `docs/physics-decompiled.md`):
@@ -116,7 +222,9 @@ Movement is ported from the game's own code (see `docs/physics-decompiled.md`):
 - The torso is held upright by a rotation-setting balancer.
 - Thighs scissor at 700°/s against their hip limits, and grounded feet push up.
 - Jumps charge while you hold up (0.6 s by default), then fire a 175 impulse.
-- Pulling down drops into a loose crouch.
+- Pulling down drops into a loose crouch (with the shield setting off), or charges the energy
+  shield (`PlayerAbility`: 45 steps below −0.8 while `ColTime` ≥ 46, `sizeMax` 4.4; the original
+  bubble stays where it was cast for 400 steps, the arcade one follows you for 3 s).
 
 Fighters run at the game's own physics scale, and they look half size because arenas and the
 camera use `ARENA_SCALE = 2`. The scripts that recovered all this are in `tools/il2cpp`.
@@ -145,11 +253,17 @@ Every constant in `src/game/constants.js` and the weapon files is tagged:
 - `src/game/stickman.js`: ragdoll construction, balance, legs, both control modes, statuses
 - `src/game/engine.js`: world, contacts and damage, party rules, rounds for 2–4 fighters, camera
 - `src/game/ai.js`: classic bot (rebuilt from BotAi field names) and the arcade bot
+- `src/game/botPolicy.js`: trained per-weapon arcade bot policies (`tools/train-bots.mjs`)
+- `src/game/modes.js`: game modes (Classic, Gun Game) and the Gun Game ladder
 - `src/game/input.js`: keyboard, mouse and touch input
 - `src/game/render.js`: canvas drawing
 - `src/GameCanvas.jsx`: fixed-timestep loop (physics at 50 Hz, rendering at display rate)
-- `src/game/arenas.js`: Dojo, Seaport, Neon and Training layouts, with 4 spawn points each
-- `src/net/`: snapshot protocol and browser client for online play
+- `src/game/arenas.js`: the nine arena layouts, with 4 spawn points each
+- `src/game/hazards.js`: arena mechanics (moving / crumbling platforms, belts, ice, wind, the low
+  bridge, lava rocks, sudden death), shared by the engine, online clients and prediction
+- `src/game/mapArt.js`: art for the eight hazard arenas
+- `src/audio/`: synthesized sound effects and the music sequencer
+- `src/net/`: snapshot protocol, browser client and client-side prediction for online play
 - `server/server.js`: static file server, rooms and the authoritative match loop
 - `src/ui/`: MainMenu, Setup, Settings, Online (lobby), Hud, Joystick, Catalog, icons, previews
 - `src/App.jsx`: screen flow and saved preferences

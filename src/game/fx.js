@@ -1,5 +1,5 @@
 import { Box, Circle, Polygon, Vec2 } from 'planck';
-import { BODY_GRAVITY_SCALE, CHAR_SCALE } from './constants.js';
+import { BODY_GRAVITY_SCALE, CHAR_SCALE, CONTROL, WEAPON_SCALE } from './constants.js';
 
 // Ability sizes (radii, widths, blast ranges) are authored for full-size fighters and scaled
 // with them; speeds and travel distances stay in arena units.
@@ -8,6 +8,15 @@ export const S = CHAR_SCALE;
 // Ability toolkit: entities (projectiles, zones, barriers, tethers, summons) and the verbs
 // weapon abilities are written with. Everything here is a prototype reimplementation of the
 // behaviour described on the community wiki; the original code was not recovered.
+
+// Arcade mode draws projectiles (and their hitboxes) bigger so they read clearly; thrown weapons
+// and melee thrust hitboxes keep their size. Damage is trimmed to compensate for easier hits.
+export const PROJ_SCALE = 1.4;
+// Collision category of the world (platforms, blocks, walls): phased fighters skip category 1
+// (fighters, weapons, shots) but keep colliding with this.
+export const WORLD_CATEGORY = 2;
+const PROJ_DAMAGE = 0.85;
+const UNSCALED = new Set(['weapon', 'thrust']);
 
 export const DMG = { min: 0.02, low: 0.035, med: 0.06, high: 0.1, vhigh: 0.16, burst: 0.26 };
 const v2 = (x, y) => new Vec2(x, y);
@@ -34,7 +43,7 @@ class Entity {
 // 'explode'|'stick'|'die'|'bounce'), pierce, hitEvery, homing, returnAfter, blockable ('destroy'|
 // 'deflect'|false), hitsProjectiles, style, color, spin, onHit, onTerrain, onExpire, onUpdate,
 // blast ({ r, damage, push, ... } explosion on expiry, credited to whoever owns it then),
-// reflectable (false: reflectors cannot take it over).
+// reflectable (false: reflectors cannot take it over), minHitSpeed (no damage when slower).
 export class Projectile extends Entity {
   constructor(engine, owner, o) {
     super(engine, owner);
@@ -49,6 +58,8 @@ export class Projectile extends Entity {
     this.stuck = null;
     this.trail = [];
     this.scale = 1;
+    // size multiplier: thrown weapon copies match the held weapon size
+    this.ps = this.style === 'weapon' ? WEAPON_SCALE : engine.party && !UNSCALED.has(this.style) ? PROJ_SCALE : 1;
     this.body = engine.world.createBody({
       type: 'dynamic',
       position: Vec2.clone(o.pos),
@@ -59,7 +70,8 @@ export class Projectile extends Entity {
       linearDamping: o.drag ?? 0,
       userData: { owner, part: 'proj' },
     });
-    const shape = o.w ? new Box((o.w / 2) * S, ((o.h ?? 0.1) / 2) * S) : new Circle(this.r * S);
+    const k = S * this.ps;
+    const shape = o.w ? new Box((o.w / 2) * k, ((o.h ?? 0.1) / 2) * k) : new Circle(this.r * k);
     this.fixture = this.body.createFixture({
       shape,
       density: o.density ?? 1,
@@ -72,6 +84,7 @@ export class Projectile extends Entity {
     this.body.setLinearVelocity(Vec2.clone(o.vel));
     if (o.spin) this.body.setAngularVelocity(o.spin);
     engine.addEntity(this);
+    if (!o.silent) engine.sound?.('shot', o.pos, { style: this.style, color: this.color });
   }
 
   get pos() { return this.body.getPosition(); }
@@ -91,8 +104,9 @@ export class Projectile extends Entity {
     if ((this.lastHit.get(target) ?? -9) > now - (this.o.hitEvery ?? 0.35)) return false;
     this.lastHit.set(target, now);
     const dir = unit(this.vel.length() > 0.5 ? this.vel : Vec2.sub(target.center, this.pos));
-    const dmg = (this.o.damage ?? DMG.med) * (this.o.damageScale?.(this) ?? 1);
-    this.engine.damage(target, dmg, { attacker: this.owner, point, dir, push: (this.o.push ?? 30) * this.scale, body });
+    const kitMul = this.engine.party ? this.owner.weapon.kit?.projMul ?? 1 : 1; // per-weapon tuning
+    const dmg = (this.o.damage ?? DMG.med) * (this.o.damageScale?.(this) ?? 1) * (this.ps > 1 ? PROJ_DAMAGE : 1) * kitMul;
+    this.engine.damage(target, dmg, { attacker: this.owner, point, dir, push: (this.o.push ?? 30) * this.scale, body, src: this.style });
     this.o.onHit?.(this, target, point, body);
     return true;
   }
@@ -104,14 +118,25 @@ export class Projectile extends Entity {
     for (const ev of this.events.splice(0)) {
       if (!this.alive) break;
       const { ud, fixture, point } = ev;
+      // A fixture rebuilt since the contact (a growing / shrinking shield) has no body any more.
+      if (!fixture.getBody()) {
+        const bar = ud?.barrier;
+        if (bar?.alive && bar.owner !== this.owner) {
+          bar.hurt(1);
+          if (!bar.passable(this)) this.onTerrain(point ?? this.pos, bar.fixture);
+        }
+        continue;
+      }
       const p = point ?? this.pos;
       if (ud?.kind === 'part' && ud.owner !== this.owner) {
         if (o.targetsFoeOnly !== false && !ud.owner.alive) continue;
+        if (o.minHitSpeed && this.vel.length() < o.minHitSpeed) continue; // resting balls / bombs are harmless
         const hit = this.hitTarget(ud.owner, p, fixture.getBody());
         if (hit && o.stick && !this.stuck) this.stickTo(fixture.getBody(), p);
         else if (hit && !o.pierce && !o.stick) { this.expire('hit'); }
       } else if (ud?.kind === 'weapon' && ud.owner !== this.owner && !ud.owner.weaponIsHidden) {
-        if (this.engine.party && ud.owner.weapon.kit?.reflects && o.reflectable !== false) {
+        const refl = ud.owner.weapon.kit?.reflects;
+        if (this.engine.party && (typeof refl === 'function' ? refl(ud.owner) : refl) && o.reflectable !== false) {
           // Arcade deflector blades (Laser Sword, Dual Saber) send the shot back as their own.
           this.body.setLinearVelocity(Vec2.mul(this.vel, -1.1));
           this.claimBy(ud.owner);
@@ -303,6 +328,9 @@ export class Zone extends Entity {
 
 // ---------------------------------------------------------------------------------------------
 // Barrier: a solid body players can stand on (walls, blocks, prisons, platforms). Optional hp.
+// o.r makes it a circle (resizable with resize()); o.ownerPass lets the owner through;
+// o.onHurt(barrier, n) replaces the hp countdown; o.follow() makes it a kinematic body that
+// tracks that point every step.
 export class Barrier extends Entity {
   constructor(engine, owner, o) {
     super(engine, owner);
@@ -315,22 +343,38 @@ export class Barrier extends Entity {
     this.w = o.w ?? 1;
     this.h = o.h ?? 1;
     this.body = engine.world.createBody({
-      type: o.type ?? 'static', position: Vec2.clone(o.pos), angle: o.angle ?? 0,
+      type: o.type ?? (o.follow ? 'kinematic' : 'static'), position: Vec2.clone(o.pos), angle: o.angle ?? 0,
       gravityScale: BODY_GRAVITY_SCALE, userData: { owner, part: 'barrier' },
     });
-    const shape = o.poly ? new Polygon(o.poly.map(([x, y]) => v2(x * S, y * S))) : new Box((this.w / 2) * S, (this.h / 2) * S);
-    this.body.createFixture({
-      shape, density: o.density ?? 2, friction: 0.8, restitution: o.bounce ?? 0,
-      isSensor: !!o.sensor,
-      userData: { kind: o.platform === false ? 'barrier' : 'ground', barrier: this, owner },
-    });
+    this.r = o.r;
+    this.makeFixture();
     if (o.vel) this.body.setLinearVelocity(o.vel);
     engine.addEntity(this);
+  }
+
+  makeFixture() {
+    const o = this.o;
+    const shape = this.r ? new Circle(this.r * S) : o.poly ? new Polygon(o.poly.map(([x, y]) => v2(x * S, y * S))) : new Box((this.w / 2) * S, (this.h / 2) * S);
+    this.fixture = this.body.createFixture({
+      shape, density: o.density ?? 2, friction: 0.8, restitution: o.bounce ?? 0,
+      isSensor: !!o.sensor,
+      filterGroupIndex: o.ownerPass ? this.owner.group : 0,
+      filterCategoryBits: WORLD_CATEGORY, // phased fighters still collide with the world
+      userData: { kind: o.platform === false ? 'barrier' : 'ground', barrier: this, owner: this.owner },
+    });
+  }
+
+  // Circle barriers: change the radius (rebuilds the fixture).
+  resize(r) {
+    this.r = r;
+    this.body.destroyFixture(this.fixture);
+    this.makeFixture();
   }
 
   get pos() { return this.body.getPosition(); }
 
   hurt(n) {
+    if (this.o.onHurt) { this.o.onHurt(this, n); return; }
     this.hp -= n;
     if (this.hp <= 0) this.expire();
   }
@@ -340,6 +384,11 @@ export class Barrier extends Entity {
   update(dt) {
     this.age += dt;
     this.life -= dt;
+    if (this.o.follow) {
+      // Kinematic: reach the target point over the next step (and push whatever is in the way).
+      const to = this.o.follow();
+      this.body.setLinearVelocity(Vec2.mul(Vec2.sub(to, this.body.getPosition()), 1 / dt));
+    }
     this.o.onUpdate?.(this, dt);
     if (this.life <= 0) this.expire();
   }
@@ -479,10 +528,51 @@ export function explode(ctx, pos, { r = 2, damage = DMG.med, push = 60, color, h
       if (selfStatus) for (const [s, sec] of Object.entries(selfStatus)) p.addStatus(s, sec);
       continue;
     }
-    engine.damage(p, damage, { attacker: user, point: near[0].getPosition(), dir, push, body: near[0] });
+    engine.damage(p, damage, { attacker: user, point: near[0].getPosition(), dir, push, body: near[0], src: 'blast' });
     for (const b of near.slice(1)) b.applyLinearImpulse(Vec2.mul(dir, push * 0.03), b.getWorldCenter(), true);
     if (status) for (const [s, sec] of Object.entries(status)) p.addStatus(s, sec);
   }
+}
+
+// Energy shield (PlayerAbility / BouclierAbility, newShield): a bubble raised around the fighter
+// at the original's size. It grows to full size (pushing enemies out), then travels with its
+// owner, blocking enemy bodies, weapons and projectiles (the owner's own attacks pass through).
+// It shrinks with every hit and pops once it is half size, and otherwise breaks on its own after
+// CONTROL.shieldLife s; the next one can be charged CONTROL.shieldCooldown s later [TUNED: the
+// original's shield stays put for 8 s].
+export function energyShield(engine, user) {
+  const full = CONTROL.shieldRadius;
+  const b = new Barrier(engine, user, {
+    pos: Vec2.clone(user.center), follow: () => user.center, r: full * 0.3, life: CONTROL.shieldLife, platform: false, ownerPass: true,
+    style: 'energyshield', color: user.color, bounce: 0.4,
+    onUpdate: (bb, dt) => {
+      bb.flash = Math.max(0, bb.flash - dt);
+      // Resized here, not in onHurt: melee hits arrive inside contact callbacks (world locked).
+      if (bb.r < bb.size - 0.01) bb.resize(Math.min(bb.size, bb.r + full * 4 * dt)); // forms in ~0.2 s
+      else if (bb.r > bb.size + 0.01) bb.resize(bb.size);
+    },
+    onHurt: (bb) => {
+      bb.size *= 0.85;
+      bb.flash = 0.15;
+      engine.spark(bb.pos, user.color, 5, { speed: 4, shape: 'star', life: 0.4 });
+      if (bb.size < full * 0.5) { bb.expire(); return; }
+      engine.sound('shieldHit', bb.pos);
+    },
+    onExpire: (bb) => {
+      user.shieldCd = CONTROL.shieldCooldown;
+      const p = bb.pos;
+      engine.spark(p, user.color, 18, { speed: 7, shape: 'streak', life: 0.5 });
+      engine.spark(p, '#ffffff', 10, { speed: 5, shape: 'star', life: 0.5 });
+      engine.addEffect({ kind: 'ring', x: p.x, y: p.y, r: bb.r * S * 1.2, color: user.color, life: 0.3, max: 0.3 });
+      engine.sound('shieldPop', p);
+    },
+  });
+  b.size = full;
+  b.flash = 0;
+  user.shield = b;
+  engine.addEffect({ kind: 'ring', x: b.pos.x, y: b.pos.y, r: full * S, color: user.color, life: 0.35, max: 0.35 });
+  engine.sound('shieldUp', b.pos);
+  return b;
 }
 
 // Launch the user along dir (Rocket Impulse, Thrust, lunges). Melee damage is boosted meanwhile.

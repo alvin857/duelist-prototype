@@ -1,13 +1,15 @@
 import { ARENAS, ARENA_KEYS } from '../game/arenas.js';
 import { COLORS } from '../game/engine.js';
 import { WEAPONS, WEAPON_KEYS } from '../game/weapons/index.js';
+import { GAME_MODES, GAME_MODE_KEYS, GUN_LADDER } from '../game/modes.js';
 import { MAX_PLAYERS } from '../game/engine.js';
 import { useState } from 'react';
 import { WeaponDetail } from './Catalog.jsx';
 import WeaponPicker from './WeaponPicker.jsx';
 import { HomeIcon } from './icons.jsx';
-import { ArenaPreview, WeaponPreview } from './Previews.jsx';
+import { ArenaPreview, RandomPreview, WeaponPreview } from './Previews.jsx';
 import SelectCard from './SelectCard.jsx';
+import StageMount from './stage/StageMount.jsx';
 
 // Pre-fight screen. Mirrors MenuManager's recovered fields: weaponGchild / weaponDchild
 // (left / right player weapon), dice, toggleCheck, screenMapSelect, mapRandButton, boutonGo.
@@ -18,7 +20,8 @@ const pick = (list, not) => {
 };
 
 export default function Setup({ setup, setSetup, onBack, onGo }) {
-  const { mode, weapons, lockWeapon, arena, lockArena, botLevel, cpus } = setup;
+  const { mode, weapons, lockWeapon, arena, lockArena, botLevel, cpus, gameMode = 'classic' } = setup;
+  const gun = gameMode === 'gunGame';
   const [info, setInfo] = useState(null);
   const [picking, setPicking] = useState(null);
   const update = (patch) => setSetup((s) => ({ ...s, ...patch }));
@@ -26,12 +29,15 @@ export default function Setup({ setup, setSetup, onBack, onGo }) {
   const setLock = (i, v) => update({ lockWeapon: lockWeapon.map((w, j) => (j === i ? v : w)) });
 
   const weaponCard = (i) => (
-    <div className="setup-col">
+    <div className={`setup-col ${gun ? 'muted' : ''}`}>
       <SelectCard
         variant="weapon"
         header={
           <div className="player-header" style={{ '--team': COLORS[i] }}>
-            {i === 0 ? 'Player 1' : mode === 'bot' ? 'CPU' : 'Player 2'}
+            <span className="player-name">
+              <b className="player-tag">{i === 0 ? 'P1' : mode === 'bot' ? 'CPU' : 'P2'}</b>
+              {i === 0 ? 'Player 1' : mode === 'bot' ? 'Computer' : 'Player 2'}
+            </span>
             <button className="info-btn" onClick={() => setInfo(i)} aria-label="Weapon abilities">i</button>
             {i === 1 && mode === 'bot' && (
               <span className="chips">
@@ -53,15 +59,15 @@ export default function Setup({ setup, setSetup, onBack, onGo }) {
             )}
           </div>
         }
-        name={WEAPONS[weapons[i]].name}
+        name={lockWeapon[i] ? WEAPONS[weapons[i]].name : 'Random'}
         onOpen={() => setPicking(i)}
         onRandom={() => setWeapon(i, pick(WEAPON_KEYS, weapons[i]))}
         ok={lockWeapon[i]}
         onToggle={() => setLock(i, !lockWeapon[i])}
       >
-        <WeaponPreview weaponKey={weapons[i]} color={COLORS[i]} />
+        {lockWeapon[i] ? <WeaponPreview weaponKey={weapons[i]} color={COLORS[i]} /> : <RandomPreview />}
       </SelectCard>
-      <p className="caption">{lockWeapon[i] ? 'Weapon locked' : 'Random weapon each round'}</p>
+      <p className="caption">{gun ? 'Gun Game picks the weapons' : lockWeapon[i] ? 'Weapon locked' : 'Random weapon each round'}</p>
       <div className="ready-dots">
         {WEAPONS[weapons[i]].kit.specials.map((a) => <span key={a.id} title={a.name} style={{ background: a.color }} />)}
       </div>
@@ -70,6 +76,10 @@ export default function Setup({ setup, setSetup, onBack, onGo }) {
 
   return (
     <div className="screen setup-screen">
+      <StageMount backdrop={{
+        kind: 'select', accent: '#ff7a3a',
+        slots: [{ side: 'left', color: COLORS[0], label: 'P1' }, { side: 'right', color: COLORS[1], label: mode === 'bot' ? 'CPU' : 'P2' }],
+      }} />
       <header className="topbar">
         <button className="icon-btn home" onClick={onBack} aria-label="Back to menu"><HomeIcon /></button>
         <div className="screen-title">{mode === 'bot' ? '1 player' : '2 player'}</div>
@@ -89,16 +99,33 @@ export default function Setup({ setup, setSetup, onBack, onGo }) {
             <ArenaPreview arenaKey={arena} weapons={weapons} />
           </SelectCard>
           <p className="caption">{lockArena ? 'Map locked' : 'Random map each round'}</p>
-          <button className="go-btn" onClick={onGo}>GO!</button>
+          <div className="mode-pick">
+            <span className="chips">
+              {GAME_MODE_KEYS.map((k) => (
+                <button key={k} className={`chip ${gameMode === k ? 'on' : ''}`} onClick={() => update({ gameMode: k })}>{GAME_MODES[k].name}</button>
+              ))}
+            </span>
+            <p className="mode-desc">{GAME_MODES[gameMode].desc}</p>
+            {gun && (
+              <div className="ladder" title="Gun Game ladder">
+                {GUN_LADDER.map((k, n) => <span key={k} className="ladder-step"><WeaponPreview weaponKey={k} color="#ffffff" /><i>{n + 1}</i></span>)}
+              </div>
+            )}
+          </div>
         </div>
         {weaponCard(1)}
       </div>
+      <button className="ready-band" onClick={onGo} aria-label="Start the match">
+        <span className="ready-text">READY TO FIGHT!</span>
+      </button>
       {picking !== null && (
         <WeaponPicker
           title={`${picking === 0 ? 'Player 1' : mode === 'bot' ? 'CPU' : 'Player 2'} weapon`}
           current={weapons[picking]}
           color={COLORS[picking]}
-          onPick={(k) => { setWeapon(picking, k); setPicking(null); }}
+          onPick={(k) => { update({ weapons: weapons.map((w, j) => (j === picking ? k : w)), lockWeapon: lockWeapon.map((l, j) => (j === picking ? true : l)) }); setPicking(null); }}
+          onRandom={() => { setLock(picking, false); setPicking(null); }}
+          randomOn={!lockWeapon[picking]}
           onClose={() => setPicking(null)}
         />
       )}

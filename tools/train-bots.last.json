@@ -1,0 +1,1342 @@
+{
+ "axe": {
+  "keep": true,
+  "trained": 0.583,
+  "base": 0.437,
+  "policy": {
+   "rangeMul": 1.14,
+   "backoff": 0.858,
+   "reach": 0.929,
+   "pAtk": 0.961,
+   "spDist": 2.178,
+   "pSp": 1.95,
+   "weave": 1.038,
+   "strafe": 0.602,
+   "jumpIn": 0.373,
+   "dodge": 0.154,
+   "lead": 0.069,
+   "aimUp": -0.325,
+   "shield": 0.437
+  }
+ },
+ "hammer": {
+  "keep": true,
+  "trained": -0.684,
+  "base": -0.882,
+  "policy": {
+   "rangeMul": 0.818,
+   "backoff": 0.695,
+   "reach": 0.746,
+   "pAtk": 1,
+   "spDist": 1.227,
+   "pSp": 0.811,
+   "weave": 2,
+   "strafe": 0.619,
+   "jumpIn": 0.532,
+   "dodge": 0.072,
+   "lead": 0,
+   "aimUp": -0.139,
+   "shield": 1.033
+  }
+ },
+ "nunchucks": {
+  "keep": false,
+  "trained": 0.202,
+  "base": 0.326,
+  "policy": {
+   "rangeMul": 1.153,
+   "backoff": 0.788,
+   "reach": 0.659,
+   "pAtk": 0.666,
+   "spDist": 1.603,
+   "pSp": 0.762,
+   "weave": 1.29,
+   "strafe": 0.3,
+   "jumpIn": 0.05,
+   "dodge": 0.049,
+   "lead": 0.097,
+   "aimUp": -0.175,
+   "shield": 1.887
+  }
+ },
+ "sword": {
+  "keep": true,
+  "trained": 0.43,
+  "base": 0.269,
+  "policy": {
+   "rangeMul": 1.557,
+   "backoff": 0.628,
+   "reach": 2,
+   "pAtk": 0.559,
+   "spDist": 1.815,
+   "pSp": 1.638,
+   "weave": 1.434,
+   "strafe": 0.565,
+   "jumpIn": 0.007,
+   "dodge": 0.284,
+   "lead": 1.341,
+   "aimUp": -0.03,
+   "shield": 0.097
+  }
+ },
+ "bow": {
+  "keep": true,
+  "trained": 1.108,
+  "base": 0.739,
+  "policy": {
+   "rangeMul": 0.974,
+   "backoff": 0.66,
+   "reach": 1.982,
+   "pAtk": 0.87,
+   "spDist": 2.008,
+   "pSp": 1.585,
+   "weave": 1.827,
+   "strafe": 0,
+   "jumpIn": 0.237,
+   "dodge": 0.058,
+   "lead": 0,
+   "aimUp": -0.35,
+   "shield": 1.138
+  }
+ },
+ "kunai": {
+  "keep": true,
+  "trained": 1.243,
+  "base": 0.638,
+  "policy": {
+   "rangeMul": 1.209,
+   "backoff": 0.809,
+   "reach": 0.3,
+   "pAtk": 0.968,
+   "spDist": 0.655,
+   "pSp": 2.452,
+   "weave": 0.248,
+   "strafe": 0.766,
+   "jumpIn": 0.183,
+   "dodge": 0,
+   "lead": 0.126,
+   "aimUp": -0.283,
+   "shield": 0.588
+  }
+ },
+ "snowball": {
+  "keep": true,
+  "trained": 0.226,
+  "base": 0.033,
+  "policy": {
+   "rangeMul": 0.641,
+   "backoff": 0.188,
+   "reach": 1.291,
+   "pAtk": 1.6,
+   "spDist": 2.143,
+   "pSp": 2.31,
+   "weave": 0.024,
+   "strafe": 0.486,
+   "jumpIn": 0.084,
+   "dodge": 0.136,
+   "lead": 0.239,
+   "aimUp": -0.35,
+   "shield": 1.602
+  }
+ },
+ "gauntlet": {
+  "keep": false,
+  "trained": -0.191,
+  "base": -0.157,
+  "policy": {
+   "rangeMul": 1.736,
+   "backoff": 0.9,
+   "reach": 1.829,
+   "pAtk": 1.444,
+   "spDist": 3.262,
+   "pSp": 1.298,
+   "weave": 1.297,
+   "strafe": 0.539,
+   "jumpIn": 0,
+   "dodge": 0.055,
+   "lead": 0.993,
+   "aimUp": -0.095,
+   "shield": 2.329
+  }
+ },
+ "paintBrush": {
+  "keep": false,
+  "trained": -0.227,
+  "base": -0.138,
+  "policy": {
+   "rangeMul": 1.451,
+   "backoff": 0.514,
+   "reach": 0.561,
+   "pAtk": 1.6,
+   "spDist": 0.812,
+   "pSp": 2.432,
+   "weave": 1.737,
+   "strafe": 0.504,
+   "jumpIn": 0.034,
+   "dodge": 0.891,
+   "lead": 0,
+   "aimUp": -0.271,
+   "shield": 1.599
+  }
+ },
+ "spring": {
+  "keep": false,
+  "trained": -1.061,
+  "base": -0.837,
+  "policy": {
+   "rangeMul": 0.75,
+   "backoff": 0.756,
+   "reach": 1.129,
+   "pAtk": 0.971,
+   "spDist": 2.535,
+   "pSp": 0.912,
+   "weave": 1.445,
+   "strafe": 0.033,
+   "jumpIn": 0,
+   "dodge": 0.106,
+   "lead": 0.486,
+   "aimUp": 0.25,
+   "shield": 2.014
+  }
+ },
+ "boots": {
+  "keep": true,
+  "trained": 0.205,
+  "base": -0.157,
+  "policy": {
+   "rangeMul": 1.733,
+   "backoff": 0.758,
+   "reach": 0.3,
+   "pAtk": 1.187,
+   "spDist": 2.497,
+   "pSp": 2.24,
+   "weave": 0.987,
+   "strafe": 0.056,
+   "jumpIn": 0.304,
+   "dodge": 0,
+   "lead": 0.517,
+   "aimUp": 0.214,
+   "shield": 0
+  }
+ },
+ "iceCream": {
+  "keep": true,
+  "trained": 0.527,
+  "base": -0.236,
+  "policy": {
+   "rangeMul": 0.921,
+   "backoff": 0.588,
+   "reach": 0.3,
+   "pAtk": 1.078,
+   "spDist": 2.855,
+   "pSp": 2.407,
+   "weave": 0,
+   "strafe": 0.22,
+   "jumpIn": 0.046,
+   "dodge": 0.086,
+   "lead": 0,
+   "aimUp": -0.053,
+   "shield": 1.017
+  }
+ },
+ "pickaxe": {
+  "keep": false,
+  "trained": -0.696,
+  "base": -0.662,
+  "policy": {
+   "rangeMul": 1.331,
+   "backoff": 0.15,
+   "reach": 1.227,
+   "pAtk": 1.359,
+   "spDist": 2.171,
+   "pSp": 1.189,
+   "weave": 0.075,
+   "strafe": 0,
+   "jumpIn": 0.05,
+   "dodge": 0.047,
+   "lead": 0,
+   "aimUp": -0.06,
+   "shield": 0.609
+  }
+ },
+ "yoyo": {
+  "keep": true,
+  "trained": 0.32,
+  "base": -0.106,
+  "policy": {
+   "rangeMul": 0.914,
+   "backoff": 0.9,
+   "reach": 0.685,
+   "pAtk": 0.771,
+   "spDist": 2.056,
+   "pSp": 0.781,
+   "weave": 1.35,
+   "strafe": 0.133,
+   "jumpIn": 0.508,
+   "dodge": 0.025,
+   "lead": 0.278,
+   "aimUp": -0.35,
+   "shield": 1.501
+  }
+ },
+ "cards": {
+  "keep": true,
+  "trained": -0.503,
+  "base": -0.999,
+  "policy": {
+   "rangeMul": 1.8,
+   "backoff": 0.893,
+   "reach": 1.504,
+   "pAtk": 1.6,
+   "spDist": 1.072,
+   "pSp": 0.359,
+   "weave": 1.969,
+   "strafe": 0.43,
+   "jumpIn": 0.148,
+   "dodge": 0.161,
+   "lead": 0.854,
+   "aimUp": -0.35,
+   "shield": 0.735
+  }
+ },
+ "laptop": {
+  "keep": true,
+  "trained": 0.094,
+  "base": -0.168,
+  "policy": {
+   "rangeMul": 0.5,
+   "backoff": 0.9,
+   "reach": 1.343,
+   "pAtk": 0.568,
+   "spDist": 2.166,
+   "pSp": 1.001,
+   "weave": 0.488,
+   "strafe": 0.115,
+   "jumpIn": 0.135,
+   "dodge": 0,
+   "lead": 0.079,
+   "aimUp": -0.257,
+   "shield": 1.467
+  }
+ },
+ "thunderbolt": {
+  "keep": true,
+  "trained": 0.881,
+  "base": 0.271,
+  "policy": {
+   "rangeMul": 1.159,
+   "backoff": 0.859,
+   "reach": 1.283,
+   "pAtk": 1.459,
+   "spDist": 3.5,
+   "pSp": 1.189,
+   "weave": 1.088,
+   "strafe": 0.268,
+   "jumpIn": 0.068,
+   "dodge": 0.196,
+   "lead": 0.448,
+   "aimUp": -0.303,
+   "shield": 2.253
+  }
+ },
+ "guitar": {
+  "keep": true,
+  "trained": -0.1,
+  "base": -0.414,
+  "policy": {
+   "rangeMul": 0.782,
+   "backoff": 0.301,
+   "reach": 0.3,
+   "pAtk": 1.145,
+   "spDist": 2.576,
+   "pSp": 1.579,
+   "weave": 1.365,
+   "strafe": 0,
+   "jumpIn": 0,
+   "dodge": 0,
+   "lead": 0.831,
+   "aimUp": -0.161,
+   "shield": 3
+  }
+ },
+ "portalGun": {
+  "keep": false,
+  "trained": -0.152,
+  "base": -0.044,
+  "policy": {
+   "rangeMul": 1.6,
+   "backoff": 0.384,
+   "reach": 0.3,
+   "pAtk": 1.388,
+   "spDist": 2.207,
+   "pSp": 1.645,
+   "weave": 1.129,
+   "strafe": 0.607,
+   "jumpIn": 0.106,
+   "dodge": 0.276,
+   "lead": 0.385,
+   "aimUp": -0.119,
+   "shield": 1
+  }
+ },
+ "trident": {
+  "keep": true,
+  "trained": 0.31,
+  "base": 0.305,
+  "policy": {
+   "rangeMul": 0.726,
+   "backoff": 0.49,
+   "reach": 1.327,
+   "pAtk": 0.638,
+   "spDist": 0.6,
+   "pSp": 1.738,
+   "weave": 1.598,
+   "strafe": 1,
+   "jumpIn": 0,
+   "dodge": 0,
+   "lead": 0.11,
+   "aimUp": -0.109,
+   "shield": 1
+  }
+ },
+ "boxingGloves": {
+  "keep": true,
+  "trained": 0.204,
+  "base": -0.125,
+  "policy": {
+   "rangeMul": 1.672,
+   "backoff": 0.354,
+   "reach": 1.293,
+   "pAtk": 0.884,
+   "spDist": 2.595,
+   "pSp": 1.205,
+   "weave": 1.392,
+   "strafe": 0.553,
+   "jumpIn": 0,
+   "dodge": 0,
+   "lead": 0,
+   "aimUp": -0.048,
+   "shield": 0.394
+  }
+ },
+ "ironHand": {
+  "keep": true,
+  "trained": 0.135,
+  "base": -0.216,
+  "policy": {
+   "rangeMul": 0.928,
+   "backoff": 0.332,
+   "reach": 1.164,
+   "pAtk": 0.727,
+   "spDist": 2.412,
+   "pSp": 0.831,
+   "weave": 1.972,
+   "strafe": 0.403,
+   "jumpIn": 0.139,
+   "dodge": 0,
+   "lead": 0.973,
+   "aimUp": -0.335,
+   "shield": 0.333
+  }
+ },
+ "rapier": {
+  "keep": true,
+  "trained": 0.43,
+  "base": 0.337,
+  "policy": {
+   "rangeMul": 1.382,
+   "backoff": 0.801,
+   "reach": 1.488,
+   "pAtk": 1.523,
+   "spDist": 2.504,
+   "pSp": 0.3,
+   "weave": 1.258,
+   "strafe": 0.027,
+   "jumpIn": 0,
+   "dodge": 0.274,
+   "lead": 1.28,
+   "aimUp": -0.001,
+   "shield": 1.897
+  }
+ },
+ "armCannon": {
+  "keep": true,
+  "trained": -0.022,
+  "base": -0.919,
+  "policy": {
+   "rangeMul": 1.55,
+   "backoff": 0.219,
+   "reach": 1.329,
+   "pAtk": 1.395,
+   "spDist": 1.904,
+   "pSp": 1.813,
+   "weave": 0.517,
+   "strafe": 0,
+   "jumpIn": 0.258,
+   "dodge": 0.301,
+   "lead": 0.215,
+   "aimUp": -0.233,
+   "shield": 0.993
+  }
+ },
+ "crossbow": {
+  "keep": true,
+  "trained": 0.558,
+  "base": -0.012,
+  "policy": {
+   "rangeMul": 1.661,
+   "backoff": 0.684,
+   "reach": 0.3,
+   "pAtk": 1.107,
+   "spDist": 0.613,
+   "pSp": 1.096,
+   "weave": 1.472,
+   "strafe": 0.3,
+   "jumpIn": 0,
+   "dodge": 0.174,
+   "lead": 0.321,
+   "aimUp": -0.259,
+   "shield": 0.984
+  }
+ },
+ "plasmaGuns": {
+  "keep": true,
+  "trained": 0.429,
+  "base": -0.083,
+  "policy": {
+   "rangeMul": 1.649,
+   "backoff": 0.566,
+   "reach": 1.071,
+   "pAtk": 0.774,
+   "spDist": 0.827,
+   "pSp": 1.445,
+   "weave": 1.785,
+   "strafe": 0.553,
+   "jumpIn": 0.471,
+   "dodge": 0,
+   "lead": 0.17,
+   "aimUp": -0.067,
+   "shield": 0
+  }
+ },
+ "anchor": {
+  "keep": true,
+  "trained": 0.129,
+  "base": 0.073,
+  "policy": {
+   "rangeMul": 1.373,
+   "backoff": 0.897,
+   "reach": 0.921,
+   "pAtk": 1.117,
+   "spDist": 3.398,
+   "pSp": 0.795,
+   "weave": 1.843,
+   "strafe": 0.593,
+   "jumpIn": 0.014,
+   "dodge": 0,
+   "lead": 0.188,
+   "aimUp": -0.199,
+   "shield": 0
+  }
+ },
+ "harp": {
+  "keep": true,
+  "trained": 0.565,
+  "base": -0.07,
+  "policy": {
+   "rangeMul": 1.095,
+   "backoff": 0.666,
+   "reach": 0.3,
+   "pAtk": 0.507,
+   "spDist": 1.161,
+   "pSp": 0.763,
+   "weave": 1.521,
+   "strafe": 0.639,
+   "jumpIn": 0.25,
+   "dodge": 0,
+   "lead": 0.167,
+   "aimUp": -0.306,
+   "shield": 3
+  }
+ },
+ "potion": {
+  "keep": true,
+  "trained": 0.759,
+  "base": 0.481,
+  "policy": {
+   "rangeMul": 1.057,
+   "backoff": 0.745,
+   "reach": 0.841,
+   "pAtk": 0.85,
+   "spDist": 0.99,
+   "pSp": 1.367,
+   "weave": 1.282,
+   "strafe": 0.564,
+   "jumpIn": 0.542,
+   "dodge": 0,
+   "lead": 0.371,
+   "aimUp": -0.35,
+   "shield": 0
+  }
+ },
+ "umbrella": {
+  "keep": true,
+  "trained": 0.109,
+  "base": -0.096,
+  "policy": {
+   "rangeMul": 1.708,
+   "backoff": 0.251,
+   "reach": 0.959,
+   "pAtk": 0.995,
+   "spDist": 2.579,
+   "pSp": 2.345,
+   "weave": 0.151,
+   "strafe": 0.284,
+   "jumpIn": 0.037,
+   "dodge": 0,
+   "lead": 0.665,
+   "aimUp": -0.35,
+   "shield": 1
+  }
+ },
+ "circularSaw": {
+  "keep": true,
+  "trained": 0.178,
+  "base": -0.097,
+  "policy": {
+   "rangeMul": 0.5,
+   "backoff": 0.383,
+   "reach": 1.611,
+   "pAtk": 1.107,
+   "spDist": 1.513,
+   "pSp": 1.523,
+   "weave": 0.507,
+   "strafe": 0.47,
+   "jumpIn": 0,
+   "dodge": 0.217,
+   "lead": 0,
+   "aimUp": -0.35,
+   "shield": 1.544
+  }
+ },
+ "katana": {
+  "keep": true,
+  "trained": 0.172,
+  "base": -0.196,
+  "policy": {
+   "rangeMul": 0.623,
+   "backoff": 0.344,
+   "reach": 1.422,
+   "pAtk": 0.5,
+   "spDist": 2.064,
+   "pSp": 2.042,
+   "weave": 2,
+   "strafe": 0,
+   "jumpIn": 0,
+   "dodge": 0.451,
+   "lead": 0.808,
+   "aimUp": -0.175,
+   "shield": 0.401
+  }
+ },
+ "scythe": {
+  "keep": true,
+  "trained": 0.316,
+  "base": -0.062,
+  "policy": {
+   "rangeMul": 1.8,
+   "backoff": 0.594,
+   "reach": 1.24,
+   "pAtk": 1.6,
+   "spDist": 2.879,
+   "pSp": 1.163,
+   "weave": 1.372,
+   "strafe": 0.879,
+   "jumpIn": 0.032,
+   "dodge": 0.421,
+   "lead": 0.976,
+   "aimUp": -0.076,
+   "shield": 2.575
+  }
+ },
+ "bazooka": {
+  "keep": true,
+  "trained": 0.641,
+  "base": 0.184,
+  "policy": {
+   "rangeMul": 1.252,
+   "backoff": 0.9,
+   "reach": 1.426,
+   "pAtk": 1.069,
+   "spDist": 2.08,
+   "pSp": 0.746,
+   "weave": 1.427,
+   "strafe": 0,
+   "jumpIn": 0.088,
+   "dodge": 0.239,
+   "lead": 0,
+   "aimUp": -0.237,
+   "shield": 2.474
+  }
+ },
+ "fan": {
+  "keep": false,
+  "trained": 0.566,
+  "base": 0.683,
+  "policy": {
+   "rangeMul": 1.71,
+   "backoff": 0.433,
+   "reach": 0.714,
+   "pAtk": 1.194,
+   "spDist": 3.297,
+   "pSp": 0.457,
+   "weave": 1,
+   "strafe": 0.3,
+   "jumpIn": 0.057,
+   "dodge": 0.028,
+   "lead": 0,
+   "aimUp": 0.071,
+   "shield": 0
+  }
+ },
+ "shell": {
+  "keep": true,
+  "trained": 0.905,
+  "base": 0.27,
+  "policy": {
+   "rangeMul": 1.725,
+   "backoff": 0.9,
+   "reach": 0.838,
+   "pAtk": 0.973,
+   "spDist": 3.246,
+   "pSp": 1.787,
+   "weave": 0.618,
+   "strafe": 0.319,
+   "jumpIn": 0,
+   "dodge": 0.252,
+   "lead": 0,
+   "aimUp": -0.185,
+   "shield": 0.938
+  }
+ },
+ "atom": {
+  "keep": true,
+  "trained": 0.929,
+  "base": 0.264,
+  "policy": {
+   "rangeMul": 1.207,
+   "backoff": 0.433,
+   "reach": 2,
+   "pAtk": 1.15,
+   "spDist": 1.484,
+   "pSp": 0.579,
+   "weave": 1.101,
+   "strafe": 1,
+   "jumpIn": 0.065,
+   "dodge": 0.612,
+   "lead": 1.264,
+   "aimUp": -0.35,
+   "shield": 0.475
+  }
+ },
+ "hoverboard": {
+  "keep": false,
+  "trained": -0.182,
+  "base": 0.275,
+  "policy": {
+   "rangeMul": 1.051,
+   "backoff": 0.499,
+   "reach": 1.436,
+   "pAtk": 0.4,
+   "spDist": 1.844,
+   "pSp": 2.362,
+   "weave": 1.124,
+   "strafe": 0.174,
+   "jumpIn": 0.084,
+   "dodge": 0,
+   "lead": 0.121,
+   "aimUp": 0.099,
+   "shield": 0.452
+  }
+ },
+ "scepter": {
+  "keep": true,
+  "trained": 0.57,
+  "base": -0.233,
+  "policy": {
+   "rangeMul": 1.567,
+   "backoff": 0.744,
+   "reach": 0.302,
+   "pAtk": 1.526,
+   "spDist": 0.6,
+   "pSp": 1.311,
+   "weave": 0.377,
+   "strafe": 0.674,
+   "jumpIn": 0,
+   "dodge": 0,
+   "lead": 0.426,
+   "aimUp": -0.273,
+   "shield": 3
+  }
+ },
+ "wrench": {
+  "keep": true,
+  "trained": -0.078,
+  "base": -0.328,
+  "policy": {
+   "rangeMul": 0.521,
+   "backoff": 0.502,
+   "reach": 1.329,
+   "pAtk": 1.077,
+   "spDist": 2.353,
+   "pSp": 0.762,
+   "weave": 1.261,
+   "strafe": 0.846,
+   "jumpIn": 0.087,
+   "dodge": 0.132,
+   "lead": 0.201,
+   "aimUp": -0.246,
+   "shield": 0
+  }
+ },
+ "dagger": {
+  "keep": true,
+  "trained": 0.565,
+  "base": 0.201,
+  "policy": {
+   "rangeMul": 1.574,
+   "backoff": 0.368,
+   "reach": 0.354,
+   "pAtk": 0.613,
+   "spDist": 2.988,
+   "pSp": 1.761,
+   "weave": 1.889,
+   "strafe": 0.688,
+   "jumpIn": 0,
+   "dodge": 0.125,
+   "lead": 0.791,
+   "aimUp": -0.01,
+   "shield": 0.474
+  }
+ },
+ "lance": {
+  "keep": true,
+  "trained": 0.589,
+  "base": 0.312,
+  "policy": {
+   "rangeMul": 1.162,
+   "backoff": 0.739,
+   "reach": 1.025,
+   "pAtk": 0.928,
+   "spDist": 1.977,
+   "pSp": 1.361,
+   "weave": 0.733,
+   "strafe": 0.785,
+   "jumpIn": 0,
+   "dodge": 0.035,
+   "lead": 0.547,
+   "aimUp": -0.245,
+   "shield": 1.059
+  }
+ },
+ "shield": {
+  "keep": true,
+  "trained": 0.654,
+  "base": 0.482,
+  "policy": {
+   "rangeMul": 1,
+   "backoff": 0.544,
+   "reach": 1.636,
+   "pAtk": 0.948,
+   "spDist": 3.171,
+   "pSp": 1.811,
+   "weave": 2,
+   "strafe": 0.11,
+   "jumpIn": 0,
+   "dodge": 0.02,
+   "lead": 0.31,
+   "aimUp": -0.158,
+   "shield": 0.872
+  }
+ },
+ "blades": {
+  "keep": true,
+  "trained": 0.698,
+  "base": 0.128,
+  "policy": {
+   "rangeMul": 0.586,
+   "backoff": 0.274,
+   "reach": 1.921,
+   "pAtk": 0.4,
+   "spDist": 2.637,
+   "pSp": 1.269,
+   "weave": 0.244,
+   "strafe": 0.914,
+   "jumpIn": 0.34,
+   "dodge": 0,
+   "lead": 0.583,
+   "aimUp": -0.35,
+   "shield": 0.41
+  }
+ },
+ "flashlight": {
+  "keep": true,
+  "trained": 0.396,
+  "base": -0.227,
+  "policy": {
+   "rangeMul": 0.784,
+   "backoff": 0.523,
+   "reach": 1.182,
+   "pAtk": 1.261,
+   "spDist": 2.157,
+   "pSp": 0.468,
+   "weave": 2,
+   "strafe": 0.682,
+   "jumpIn": 0.173,
+   "dodge": 0,
+   "lead": 0.112,
+   "aimUp": -0.168,
+   "shield": 2.371
+  }
+ },
+ "shuriken": {
+  "keep": true,
+  "trained": 1.348,
+  "base": 0.769,
+  "policy": {
+   "rangeMul": 1.633,
+   "backoff": 0.434,
+   "reach": 2,
+   "pAtk": 1.6,
+   "spDist": 1.075,
+   "pSp": 0.708,
+   "weave": 0.802,
+   "strafe": 0.484,
+   "jumpIn": 0.005,
+   "dodge": 0,
+   "lead": 0,
+   "aimUp": -0.163,
+   "shield": 2.441
+  }
+ },
+ "battleAxe": {
+  "keep": true,
+  "trained": -0.101,
+  "base": -0.192,
+  "policy": {
+   "rangeMul": 0.5,
+   "backoff": 0.57,
+   "reach": 0.595,
+   "pAtk": 1.6,
+   "spDist": 3.5,
+   "pSp": 0.821,
+   "weave": 1.88,
+   "strafe": 0.311,
+   "jumpIn": 0.04,
+   "dodge": 0.222,
+   "lead": 1.4,
+   "aimUp": 0.004,
+   "shield": 0.437
+  }
+ },
+ "lantern": {
+  "keep": true,
+  "trained": 0.556,
+  "base": -0.372,
+  "policy": {
+   "rangeMul": 1.354,
+   "backoff": 0.489,
+   "reach": 1.733,
+   "pAtk": 1.6,
+   "spDist": 1.456,
+   "pSp": 0.965,
+   "weave": 0.387,
+   "strafe": 0.454,
+   "jumpIn": 0.407,
+   "dodge": 0.022,
+   "lead": 0,
+   "aimUp": -0.35,
+   "shield": 1.943
+  }
+ },
+ "shovel": {
+  "keep": true,
+  "trained": 0.388,
+  "base": -0.112,
+  "policy": {
+   "rangeMul": 1.039,
+   "backoff": 0.546,
+   "reach": 0.553,
+   "pAtk": 0.953,
+   "spDist": 2.976,
+   "pSp": 1.404,
+   "weave": 0,
+   "strafe": 0.403,
+   "jumpIn": 0,
+   "dodge": 0.078,
+   "lead": 0.553,
+   "aimUp": -0.331,
+   "shield": 0.697
+  }
+ },
+ "dualSaber": {
+  "keep": true,
+  "trained": 0.215,
+  "base": 0.106,
+  "policy": {
+   "rangeMul": 0.5,
+   "backoff": 0.64,
+   "reach": 1.65,
+   "pAtk": 0.684,
+   "spDist": 2.942,
+   "pSp": 1.111,
+   "weave": 0.992,
+   "strafe": 0.023,
+   "jumpIn": 0.024,
+   "dodge": 0.056,
+   "lead": 0,
+   "aimUp": -0.35,
+   "shield": 1.276
+  }
+ },
+ "laserSword": {
+  "keep": true,
+  "trained": 0.135,
+  "base": -0.003,
+  "policy": {
+   "rangeMul": 1.017,
+   "backoff": 0.749,
+   "reach": 0.732,
+   "pAtk": 1.322,
+   "spDist": 1.937,
+   "pSp": 0.858,
+   "weave": 1.714,
+   "strafe": 0,
+   "jumpIn": 0.51,
+   "dodge": 0.677,
+   "lead": 0.153,
+   "aimUp": -0.169,
+   "shield": 0.114
+  }
+ },
+ "spear": {
+  "keep": true,
+  "trained": 1.07,
+  "base": -0.095,
+  "policy": {
+   "rangeMul": 1.735,
+   "backoff": 0.401,
+   "reach": 1.156,
+   "pAtk": 0.812,
+   "spDist": 1.331,
+   "pSp": 0.791,
+   "weave": 1.213,
+   "strafe": 0.179,
+   "jumpIn": 0,
+   "dodge": 0.23,
+   "lead": 0.149,
+   "aimUp": -0.35,
+   "shield": 0.661
+  }
+ },
+ "bomb": {
+  "keep": true,
+  "trained": -0.061,
+  "base": -0.115,
+  "policy": {
+   "rangeMul": 0.969,
+   "backoff": 0.894,
+   "reach": 1.419,
+   "pAtk": 0.776,
+   "spDist": 0.636,
+   "pSp": 1.531,
+   "weave": 0.104,
+   "strafe": 0.699,
+   "jumpIn": 0.253,
+   "dodge": 0.072,
+   "lead": 0.493,
+   "aimUp": -0.06,
+   "shield": 2.033
+  }
+ },
+ "football": {
+  "keep": true,
+  "trained": -0.418,
+  "base": -0.491,
+  "policy": {
+   "rangeMul": 1.006,
+   "backoff": 0.405,
+   "reach": 1.798,
+   "pAtk": 0.904,
+   "spDist": 0.846,
+   "pSp": 1.922,
+   "weave": 1.13,
+   "strafe": 0.438,
+   "jumpIn": 0.096,
+   "dodge": 0,
+   "lead": 0.312,
+   "aimUp": -0.168,
+   "shield": 0.675
+  }
+ },
+ "slingshot": {
+  "keep": true,
+  "trained": 0.71,
+  "base": -0.127,
+  "policy": {
+   "rangeMul": 1.476,
+   "backoff": 0.728,
+   "reach": 1.266,
+   "pAtk": 1.147,
+   "spDist": 2.357,
+   "pSp": 2.286,
+   "weave": 1.562,
+   "strafe": 0,
+   "jumpIn": 0.27,
+   "dodge": 0,
+   "lead": 0.292,
+   "aimUp": -0.347,
+   "shield": 1.078
+  }
+ },
+ "basketball": {
+  "keep": true,
+  "trained": 0.007,
+  "base": -0.216,
+  "policy": {
+   "rangeMul": 0.709,
+   "backoff": 0.663,
+   "reach": 1.171,
+   "pAtk": 0.69,
+   "spDist": 1.619,
+   "pSp": 1.445,
+   "weave": 0.178,
+   "strafe": 0.173,
+   "jumpIn": 0,
+   "dodge": 0,
+   "lead": 0.493,
+   "aimUp": -0.187,
+   "shield": 1.915
+  }
+ },
+ "lightWheels": {
+  "keep": true,
+  "trained": 0.213,
+  "base": -0.254,
+  "policy": {
+   "rangeMul": 1.079,
+   "backoff": 0.816,
+   "reach": 1.603,
+   "pAtk": 0.78,
+   "spDist": 2.21,
+   "pSp": 1.122,
+   "weave": 0.757,
+   "strafe": 0.593,
+   "jumpIn": 0.207,
+   "dodge": 0.195,
+   "lead": 0.633,
+   "aimUp": 0.325,
+   "shield": 0.551
+  }
+ },
+ "snowflake": {
+  "keep": true,
+  "trained": 0.896,
+  "base": 0.293,
+  "policy": {
+   "rangeMul": 0.5,
+   "backoff": 0.306,
+   "reach": 2,
+   "pAtk": 0.873,
+   "spDist": 2.408,
+   "pSp": 1.623,
+   "weave": 1.139,
+   "strafe": 0.252,
+   "jumpIn": 0.186,
+   "dodge": 0.164,
+   "lead": 0.11,
+   "aimUp": -0.229,
+   "shield": 1.088
+  }
+ },
+ "flail": {
+  "keep": true,
+  "trained": -0.17,
+  "base": -0.287,
+  "policy": {
+   "rangeMul": 0.602,
+   "backoff": 0.505,
+   "reach": 1.891,
+   "pAtk": 1.116,
+   "spDist": 1.525,
+   "pSp": 0.3,
+   "weave": 0.035,
+   "strafe": 0.237,
+   "jumpIn": 0,
+   "dodge": 0,
+   "lead": 0,
+   "aimUp": -0.193,
+   "shield": 1.898
+  }
+ },
+ "lollipop": {
+  "keep": false,
+  "trained": 0.288,
+  "base": 0.333,
+  "policy": {
+   "rangeMul": 0.542,
+   "backoff": 0.618,
+   "reach": 1.064,
+   "pAtk": 1.46,
+   "spDist": 3.5,
+   "pSp": 1.558,
+   "weave": 2,
+   "strafe": 0.291,
+   "jumpIn": 0,
+   "dodge": 0.076,
+   "lead": 0,
+   "aimUp": 0.047,
+   "shield": 0
+  }
+ },
+ "staff": {
+  "keep": true,
+  "trained": 0.666,
+  "base": 0.547,
+  "policy": {
+   "rangeMul": 1.319,
+   "backoff": 0.67,
+   "reach": 0.946,
+   "pAtk": 1.125,
+   "spDist": 3.138,
+   "pSp": 0.3,
+   "weave": 0.602,
+   "strafe": 0,
+   "jumpIn": 0.077,
+   "dodge": 0.056,
+   "lead": 0.106,
+   "aimUp": -0.285,
+   "shield": 1.381
+  }
+ },
+ "boomerang": {
+  "keep": true,
+  "trained": 0.367,
+  "base": -0.188,
+  "policy": {
+   "rangeMul": 1.07,
+   "backoff": 0.629,
+   "reach": 2,
+   "pAtk": 1.019,
+   "spDist": 1.403,
+   "pSp": 1.18,
+   "weave": 1.714,
+   "strafe": 0.979,
+   "jumpIn": 0.273,
+   "dodge": 0.121,
+   "lead": 0.493,
+   "aimUp": -0.35,
+   "shield": 1.066
+  }
+ },
+ "gun": {
+  "keep": true,
+  "trained": 0.777,
+  "base": -0.44,
+  "policy": {
+   "rangeMul": 1.8,
+   "backoff": 0.15,
+   "reach": 1.631,
+   "pAtk": 0.685,
+   "spDist": 0.877,
+   "pSp": 1.719,
+   "weave": 1.106,
+   "strafe": 0.964,
+   "jumpIn": 0,
+   "dodge": 0.138,
+   "lead": 0,
+   "aimUp": -0.21,
+   "shield": 0.115
+  }
+ },
+ "sniper": {
+  "keep": true,
+  "trained": 0.522,
+  "base": 0.019,
+  "policy": {
+   "rangeMul": 0.947,
+   "backoff": 0.616,
+   "reach": 0.601,
+   "pAtk": 0.69,
+   "spDist": 1.858,
+   "pSp": 1.291,
+   "weave": 1.476,
+   "strafe": 0.037,
+   "jumpIn": 0.119,
+   "dodge": 0.505,
+   "lead": 0,
+   "aimUp": -0.138,
+   "shield": 0.124
+  }
+ },
+ "grapple": {
+  "keep": true,
+  "trained": 1.06,
+  "base": 0.62,
+  "policy": {
+   "rangeMul": 1.5,
+   "backoff": 0.567,
+   "reach": 1.711,
+   "pAtk": 1.549,
+   "spDist": 1.725,
+   "pSp": 1.962,
+   "weave": 0,
+   "strafe": 0.3,
+   "jumpIn": 0.365,
+   "dodge": 0.049,
+   "lead": 0.893,
+   "aimUp": -0.324,
+   "shield": 3
+  }
+ },
+ "magnet": {
+  "keep": false,
+  "trained": 0.103,
+  "base": 0.227,
+  "policy": {
+   "rangeMul": 1.322,
+   "backoff": 0.757,
+   "reach": 0.698,
+   "pAtk": 1.156,
+   "spDist": 2.288,
+   "pSp": 1.17,
+   "weave": 1.251,
+   "strafe": 0.154,
+   "jumpIn": 0,
+   "dodge": 0,
+   "lead": 0.11,
+   "aimUp": -0.314,
+   "shield": 1.11
+  }
+ },
+ "soap": {
+  "keep": false,
+  "trained": 0.119,
+  "base": 0.3,
+  "policy": {
+   "rangeMul": 1,
+   "backoff": 0.679,
+   "reach": 0.469,
+   "pAtk": 0.853,
+   "spDist": 1.014,
+   "pSp": 1.724,
+   "weave": 1.968,
+   "strafe": 0,
+   "jumpIn": 0.029,
+   "dodge": 0.476,
+   "lead": 0.282,
+   "aimUp": -0.093,
+   "shield": 0.338
+  }
+ }
+}

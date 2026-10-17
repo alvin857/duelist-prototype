@@ -213,23 +213,21 @@ export const RANGED = {
     passive(user) { if (!user.isGrounded() && user.center && user.parts.torsoLower.body.getLinearVelocity().y < 0) user.addStatus('float', 0.05); },
     abilities: [
       {
-        id: 'red', name: 'Tornado', color: '#ff3c3c', tags: ['Control', 'Zoning'], cooldown: 4,
-        desc: 'Charge a tornado you can steer before it forms, then summon it; it lifts anyone caught upward.',
+        id: 'red', name: 'Tornado', color: '#ff3c3c', tags: ['Control', 'Zoning', 'Homing'], cooldown: 4,
+        desc: 'Summon a tornado that drifts through walls toward the nearest enemy at a steady pace, lifting anyone it catches. Lasts 4 s.',
         fire(ctx) {
-          const { user } = ctx;
-          const z = zone(ctx, { pos: Vec2.add(user.center, Vec2.mul(ctx.dir, 3)), r: 1.6, life: 3, delay: 0.6, every: 0.3, damage: DMG.min, style: 'tornado', color: '#e8f4ff', force: (zz, b) => v2((zz.pos.x - b.getPosition().x) * 6, 38) });
-          watch(ctx, 0.6, () => { z.p = Vec2.add(z.p, Vec2.mul(user.aim, 0.12)); return false; });
-        },
-      },
-      {
-        id: 'blue', name: 'Straight Wind', color: '#3c8cff', tags: ['Control', 'Push'], cooldown: 4,
-        desc: 'Charge, then fire a straight wind projectile with a lingering trail. Players and objects touching the trail are propelled.',
-        fire(ctx) {
-          const dir = Vec2.clone(ctx.dir);
-          watch(ctx, 0.4, () => false, () => {
-            const start = Vec2.clone(ctx.user.weaponTip);
-            const p = shoot({ ...ctx, tip: start, dir }, { speed: 18, r: 0.3, life: 1, damage: DMG.low, push: 50, pierce: true, style: 'wind', color: '#bfe9ff' });
-            zone(ctx, { seg: [start, () => p.pos], width: 0.6, life: 2.2, affects: 'all', style: 'windtrail', color: '#bfe9ff', force: () => Vec2.mul(dir, 45) });
+          const { user, engine } = ctx;
+          // 0.4 s spin-up where it forms, then 3.6 s chasing: 4 s in all.
+          zone(ctx, {
+            pos: Vec2.add(user.center, Vec2.mul(ctx.dir, 3)), r: 1.6, life: 3.6, delay: 0.4, every: 0.3, damage: DMG.min, style: 'tornado', color: '#e8f4ff',
+            force: (zz, b) => v2((zz.pos.x - b.getPosition().x) * 6, 38),
+            onUpdate: (zz, dt) => {
+              const foe = engine.foeOf(user, zz.p);
+              if (!foe?.alive) return;
+              const d = Vec2.sub(foe.center, zz.p);
+              const step = Math.min(d.length(), 3.6 * dt); // moderate: about half running speed
+              if (step > 1e-4) zz.p = Vec2.add(zz.p, Vec2.mul(d, step / d.length()));
+            },
           });
         },
       },

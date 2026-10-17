@@ -1,5 +1,6 @@
 import { Vec2 } from 'planck';
-import { CHAR_SCALE } from './constants.js';
+import { TRAINED } from './botPolicy.js';
+import { CHAR_SCALE, WEAPON_SCALE } from './constants.js';
 
 // [INFERRED] structure from BotAi / S_AIController field names:
 //   target, Distance, decallage (offset), ScanRate, SolDroite/SolGauche (ground rays left/right),
@@ -107,51 +108,99 @@ export class BotAi {
   }
 }
 
-// ---- Arcade bot [TUNED] -------------------------------------------------------------------------
+// ---- Arcade bot [TUNED + trained] ----------------------------------------------------------------
 // Bot for the responsive control mode: aims continuously at the nearest foe (weaving the aim when
 // close so melee weapons swing), keeps its weapon's preferred range, avoids walking off ledges,
 // climbs with jump + air jump, recovers toward the nearest platform and uses primary / special.
+// How it fights with each weapon comes from a policy (POLICY_SPACE below): defaults reproduce the
+// hand-tuned bot, and tools/train-bots.mjs searches better values per weapon by self-play and
+// writes them to botPolicy.js. Levels then add reaction time, aim error and hesitation on top.
 const ARCADE_LEVELS = {
-  1: { think: 12, aimError: 0.45, attack: 0.35, special: 0.15, weave: 0.6 },
-  2: { think: 7, aimError: 0.22, attack: 0.7, special: 0.3, weave: 0.85 },
-  3: { think: 3, aimError: 0.08, attack: 0.95, special: 0.5, weave: 1 },
+  1: { think: 12, aimError: 0.45, attack: 0.35, special: 0.15, weave: 0.6, react: 0.25 },
+  2: { think: 7, aimError: 0.22, attack: 0.7, special: 0.3, weave: 0.85, react: 0.6 },
+  3: { think: 3, aimError: 0.08, attack: 0.95, special: 0.5, weave: 1, react: 1 },
 };
 const RANGE_BY_CATEGORY = { melee: 2.3, ranged: 7, magic: 6, special: 3 };
 const G = 9.81 * 1.5;
 
+// Policy parameters: [default, min, max].
+export const POLICY_SPACE = {
+  rangeMul: [1, 0.5, 1.8], // preferred fighting distance × the kit's botRange
+  backoff: [0.55, 0.15, 0.9], // ranged: retreat when closer than range × backoff
+  reach: [1, 0.3, 2], // how far past the preferred range the primary is still used
+  pAtk: [1, 0.4, 1.6], // primary eagerness (× level attack rate)
+  spDist: [1.8, 0.6, 3.5], // specials when closer than range × spDist + 1
+  pSp: [1, 0.3, 2.5], // special eagerness (× level special rate)
+  weave: [1, 0, 2], // aim weave amplitude up close (swings melee weapons)
+  strafe: [0.3, 0, 1], // melee: chance to keep pressing in while already in range
+  jumpIn: [0, 0, 0.6], // melee: chance per decision to jump at a close foe
+  dodge: [0, 0, 1], // chance to jump over an incoming projectile
+  lead: [0, 0, 1.4], // ranged: aim ahead of a moving foe
+  aimUp: [0, -0.35, 0.35], // extra upward aim (radians)
+  shield: [1, 0, 3], // energy-shield use against ranged foes
+};
+export const DEFAULT_POLICY = Object.fromEntries(Object.entries(POLICY_SPACE).map(([k, [d]]) => [k, d]));
+
 export class ArcadeBot {
-  constructor(self, level = 2) {
+  // policy: overrides for this bot (training); otherwise the trained values for the weapon.
+  constructor(self, level = 2, policy = null) {
     this.self = self;
     this.cfg = ARCADE_LEVELS[level] ?? ARCADE_LEVELS[2];
     this.kit = self.weapon.kit ?? {};
-    this.range = this.kit.botRange ?? RANGE_BY_CATEGORY[self.weapon.category] ?? 2.5;
-    this.melee = this.range < 4;
+    this.P = { ...DEFAULT_POLICY, ...(policy ?? TRAINED[self.weaponKey] ?? {}) };
+    const kitRange = this.kit.botRange ?? RANGE_BY_CATEGORY[self.weapon.category] ?? 2.5;
+    this.melee = kitRange < 4;
+    // Melee reach grows with the weapon size (the arm doesn't), so about half of WEAPON_SCALE.
+    const base = this.melee ? kitRange * (1 + (WEAPON_SCALE - 1) * 0.5) : kitRange;
+    this.range = base * this.P.rangeMul;
     this.tick = Math.floor(Math.random() * this.cfg.think);
     this.out = { x: 0, y: 0, ax: self.facing, ay: 0, jump: false, down: false, primary: false, special: false };
     this.aimOffset = 0;
     this.jumpCd = 0;
     this.climb = 0;
     this.t = Math.random() * 10;
+    this.seen = new WeakSet(); // projectiles already judged for a dodge
   }
 
   ground(x, y, len = 9) {
     return this.self.rayGround(new Vec2(x, y), len);
   }
 
-  // Closest point on a platform top the bot could land on.
-  homeX(engine, p) {
+  // Closest point on a platform top the bot could land on; platforms back away from the foe
+  // count as further, so a bot dropping across a gap keeps going instead of turning back.
+  homeX(engine, p, foeX = p.x) {
     let best = null;
     for (const pl of engine.arena.platforms) {
       const x = Math.max(pl.x - pl.hw + 1, Math.min(pl.x + pl.hw - 1, p.x));
-      const d = Math.abs(x - p.x) + Math.max(0, pl.y + pl.hh - p.y) * 2;
+      const away = Math.sign(x - p.x) === -Math.sign(foeX - p.x) && Math.abs(x - p.x) > 0.5;
+      const d = Math.abs(x - p.x) + Math.max(0, pl.y + pl.hh - p.y) * 2 + (away ? 3 : 0);
       if (!best || d < best.d) best = { x, y: pl.y + pl.hh, d };
     }
     return best ?? { x: 0, y: 0 };
   }
 
+  // An enemy projectile that will pass close to us within half a second (decided once per shot).
+  incoming(engine) {
+    const me = this.self;
+    const c = me.center;
+    for (const e of engine.entities) {
+      if (!e.alive || !e.o || !e.vel || e.owner === me || this.seen.has(e)) continue;
+      const v = e.vel;
+      const v2 = v.x * v.x + v.y * v.y;
+      if (v2 < 16) continue;
+      const dx = c.x - e.pos.x, dy = c.y - e.pos.y;
+      const t = (dx * v.x + dy * v.y) / v2;
+      if (t <= 0 || t > 0.5) continue;
+      this.seen.add(e);
+      if (Math.hypot(dx - v.x * t, dy - v.y * t) < 1.8) return e;
+    }
+    return null;
+  }
+
   update(engine) {
     const me = this.self;
     const o = this.out;
+    const P = this.P;
     o.jump = false; o.primary = false; o.special = false;
     this.t += 0.02;
     this.jumpCd -= 0.02;
@@ -164,22 +213,29 @@ export class ArcadeBot {
     const side = Math.sign(dx) || 1;
     const vel = me.parts.torsoLower.body.getLinearVelocity();
 
-    // Aim: at the head, with lob / arc compensation for gravity weapons and a weave up close.
-    const h = foe.headPos;
-    let a = Math.atan2(h.y - p.y, h.x - p.x) + this.aimOffset;
+    // Aim: at the head (ahead of it when leading), with lob / arc compensation for gravity
+    // weapons and a weave up close.
+    let h = foe.headPos;
+    if (P.lead > 0 && !this.melee) {
+      const fv = foe.parts.torsoLower.body.getLinearVelocity();
+      const k = P.lead * Math.min(0.6, dist / 22);
+      h = new Vec2(h.x + fv.x * k, h.y + fv.y * k * 0.5);
+    }
+    let a = Math.atan2(h.y - p.y, h.x - p.x) + this.aimOffset + (side > 0 ? P.aimUp : -P.aimUp);
     const lob = this.kit.botLob;
     if (lob) {
       const k = Math.min(1, (Math.abs(h.x - p.x) * lob.g) / (lob.speed * lob.speed));
       const up = 0.5 * Math.asin(k);
       a = side > 0 ? Math.max(a, up) : Math.min(a, Math.PI - up);
     }
-    if (this.melee && dist < this.range + 1.8) a += Math.sin(this.t * 10) * this.cfg.weave;
+    if (this.melee && dist < this.range + 1.8) a += Math.sin(this.t * 10) * this.cfg.weave * P.weave;
     o.ax = Math.cos(a); o.ay = Math.sin(a);
 
-    // Off stage: head for the nearest platform; jump while falling; use a recovery move.
-    const below = this.ground(p.x, p.y, 12);
+    // Off stage (nothing underneath at all, not just a drop to a lower platform): head for the
+    // nearest platform; jump while falling; use a recovery move.
+    const below = this.ground(p.x, p.y, 40);
     if (!below) {
-      const home = this.homeX(engine, p);
+      const home = this.homeX(engine, p, t.x);
       o.x = Math.sign(home.x - p.x) || side;
       if (vel.y < -1 && this.jumpCd <= 0) { o.jump = true; this.jumpCd = 0.35; }
       const rec = this.kit.botRecover;
@@ -193,10 +249,24 @@ export class ArcadeBot {
       return o;
     }
 
+    // Energy shield: now and then, plant a shield against a ranged foe at a distance.
+    if (this.shieldHold > 0) {
+      this.shieldHold -= 0.02;
+      o.down = this.shieldHold > 0 && !me.shield?.alive;
+      if (o.down) { o.x = 0; return o; }
+    }
+    o.down = false;
+
+    // Dodge: hop over a shot that is about to hit.
+    if (P.dodge > 0 && me.footing && this.jumpCd <= 0) {
+      const shot = this.incoming(engine);
+      if (shot && Math.random() < P.dodge * this.cfg.react) { o.jump = true; this.jumpCd = 0.4; }
+    }
+
     // Climbing: second jump near the top of the first.
     if (this.climb > 0) {
       this.climb -= 0.02;
-      if (vel.y < 1.5 && !me.isGrounded() && this.jumpCd <= 0) { o.jump = true; this.climb = 0; this.jumpCd = 0.4; }
+      if (vel.y < 1.5 && !me.footing && this.jumpCd <= 0) { o.jump = true; this.climb = 0; this.jumpCd = 0.4; }
     }
 
     if (this.tick-- > 0) return o;
@@ -206,23 +276,37 @@ export class ArcadeBot {
     // Spacing.
     let x = 0;
     if (dist > this.range + 0.4) x = side;
-    else if (!this.melee && dist < this.range * 0.55) x = -side;
-    else if (this.melee && Math.random() < 0.3) x = side * 0.5;
+    else if (!this.melee && dist < this.range * P.backoff) x = -side;
+    else if (this.melee && Math.random() < P.strafe) x = side * 0.5;
     if (Math.abs(dx) < 1 && dy < -2) x = side || 1;
-    // Ledges: only step off toward a lower foe or a reachable platform.
+    // Ledges: only step off toward a lower foe or a platform we can reach (level or below:
+    // dropping down to cross the arena is fine). Held back at a ledge for long, go anyway if
+    // there is any floor ahead to land on.
     if (x !== 0 && !this.ground(p.x + Math.sign(x) * 1.6, p.y, 12)) {
-      const across = this.ground(p.x + Math.sign(x) * 5, p.y + 4, 9);
+      const across = this.ground(p.x + Math.sign(x) * 5, p.y + 4, 18);
       if (dy < -2 && Math.abs(dx) < 8) { /* drop down toward the foe */ }
-      else if (across && me.isGrounded() && this.jumpCd <= 0) { o.jump = true; this.climb = 0.6; this.jumpCd = 0.4; }
-      else x = 0;
+      else if (across && across.point.y < p.y - 3.5) { /* a lower platform ahead: walk off onto it */ }
+      else if (across && me.footing && this.jumpCd <= 0) { o.jump = true; this.climb = 0.6; this.jumpCd = 0.4; }
+      else if ((this.ledgeT = (this.ledgeT ?? 0) + this.cfg.think * 0.02) > 1.5 && this.ground(p.x + Math.sign(x) * 4, p.y + 4, 30)) {
+        if (me.footing && this.jumpCd <= 0) { o.jump = true; this.climb = 0.6; this.jumpCd = 0.4; }
+      } else x = 0;
+    } else this.ledgeT = 0;
+    if (dy > 2.4 && Math.abs(dx) < 7 && me.footing && this.jumpCd <= 0) { o.jump = true; this.climb = 0.7; this.jumpCd = 0.4; }
+    if (this.melee && P.jumpIn > 0 && dist < this.range + 1.5 && me.footing && this.jumpCd <= 0 && Math.random() < P.jumpIn) {
+      o.jump = true; this.jumpCd = 0.6;
     }
-    if (dy > 2.4 && Math.abs(dx) < 7 && me.isGrounded() && this.jumpCd <= 0) { o.jump = true; this.climb = 0.7; this.jumpCd = 0.4; }
     o.x = x;
 
+    const foeRange = foe.weapon.kit?.botRange ?? 2.5;
+    if (engine.settings.EnergyShield !== false && foeRange >= 5 && dist > 5 && me.footing && !me.shield?.alive && !(me.shieldCd > 0)
+      && Math.random() < this.cfg.think * 0.0025 * (this.cfg.special / 0.5) * P.shield) { // ~once per 8 s at level 3
+      this.shieldHold = 1.1;
+    }
+
     // Attacks.
-    const inRange = dist < this.range + (this.melee ? 0.8 : this.range * 0.6);
-    if (inRange && Math.random() < this.cfg.attack) o.primary = true;
-    if (me.ab.cd <= 0 && dist < this.range * 1.8 + 1 && Math.random() < this.cfg.special) o.special = true;
+    const margin = (this.melee ? 0.8 : this.range * 0.6) * P.reach;
+    if (dist < this.range + margin && Math.random() < Math.min(1, this.cfg.attack * P.pAtk)) o.primary = true;
+    if (me.ab.cd <= 0 && dist < this.range * P.spDist + 1 && Math.random() < Math.min(1, this.cfg.special * P.pSp)) o.special = true;
     return o;
   }
 }

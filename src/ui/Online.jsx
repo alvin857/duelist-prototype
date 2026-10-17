@@ -3,16 +3,22 @@ import { ARENAS, ARENA_KEYS } from '../game/arenas.js';
 import { MAX_PLAYERS } from '../game/engine.js';
 import { createInput } from '../game/input.js';
 import { render, worldToScreen } from '../game/render.js';
+import { drainSounds } from '../audio/play.js';
+import { playMusic } from '../audio/sound.js';
 import { WEAPONS } from '../game/weapons/index.js';
+import { GAME_MODES } from '../game/modes.js';
 import { NetClient } from '../net/client.js';
-import { MAX_NAME } from '../net/protocol.js';
-import { MoveBanner, MoveDialog } from './AbilityBanner.jsx';
+import { Predictor } from '../net/predict.js';
+import { MAX_NAME, TICK } from '../net/protocol.js';
+import { MoveBanner } from './AbilityBanner.jsx';
 import { WeaponDetail } from './Catalog.jsx';
 import Hud from './Hud.jsx';
 import TouchControls from './Joystick.jsx';
 import { ArrowIcon, HomeIcon } from './icons.jsx';
-import { ArenaPreview, WeaponPreview } from './Previews.jsx';
+import { ArenaPreview, RandomPreview, WeaponPreview } from './Previews.jsx';
 import useMatchEvents from './useMatchEvents.js';
+import { setHudSource, stageReady } from './stage/stage.js';
+import StageMount from './stage/StageMount.jsx';
 import WeaponPicker from './WeaponPicker.jsx';
 
 const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
@@ -28,11 +34,14 @@ export default function Online({ onBack, touch }) {
   const [start, setStart] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [ping, setPing] = useState(null);
   const clientRef = useRef(null);
   const match = useMatchEvents();
   const touchRef = useRef([]);
 
   useEffect(() => () => clientRef.current?.close(), []);
+  const inGame = !!(room && start && room.state === 'game');
+  useEffect(() => { if (!inGame) playMusic('select'); }, [inGame]);
 
   const connect = () => {
     clientRef.current?.close();
@@ -47,6 +56,7 @@ export default function Online({ onBack, touch }) {
       onStart: (m) => { match.reset(); touchRef.current = []; setStart(m); },
       onEvent: match.onEvent,
       onError: (msg) => { setBusy(false); setError(msg); },
+      onPing: (ms) => setPing(Math.round(ms)),
       onClose: () => { setBusy(false); setRoom(null); setStart(null); setError('Disconnected from the server.'); },
     });
     return clientRef.current;
@@ -67,8 +77,8 @@ export default function Online({ onBack, touch }) {
   if (room && start && room.state === 'game') {
     return (
       <NetGame
-        client={net} start={start} room={room} match={match} touch={touch} touchRef={touchRef}
-        onLeave={leave} onLobby={() => net.send({ t: 'lobby' })}
+        client={net} start={start} room={room} match={match} touch={touch} touchRef={touchRef} ping={ping}
+        onLeave={leave} onLobby={() => net.send({ t: 'lobby' })} onRematch={() => net.send({ t: 'rematch' })}
       />
     );
   }
@@ -85,6 +95,7 @@ export default function Online({ onBack, touch }) {
 
   return (
     <div className="screen online-screen">
+      <StageMount backdrop={{ kind: 'select', accent: '#f2763a' }} />
       <header className="topbar">
         <button className="icon-btn home" onClick={onBack} aria-label="Back to menu"><HomeIcon /></button>
         <div className="screen-title">online</div>
@@ -94,6 +105,10 @@ export default function Online({ onBack, touch }) {
           <span>Your name</span>
           <input value={name} maxLength={MAX_NAME} placeholder="Player" onChange={(e) => setName(e.target.value)} />
         </label>
+        <button className="tile tile-orange quick-btn" disabled={busy} onClick={() => connect().send({ t: 'quick', name: who(), weapon })}>
+          <span className="tile-label">quick match</span>
+        </button>
+        <p className="online-note center">Jump into an open public room; it starts by itself once a second player joins.</p>
         <button className="tile tile-blue" disabled={busy} onClick={() => connect().send({ t: 'create', name: who(), weapon })}>
           <span className="tile-label">create room</span>
         </button>
@@ -117,9 +132,34 @@ export default function Online({ onBack, touch }) {
   );
 }
 
+// Re-render every `ms` while `on` (countdowns).
+function useTicker(on, ms = 250) {
+  const [, setT] = useState(0);
+  useEffect(() => {
+    if (!on) return undefined;
+    const id = setInterval(() => setT((t) => t + 1), ms);
+    return () => clearInterval(id);
+  }, [on, ms]);
+}
+
+// Deadline (Date.now() based) for a "ms left" value that arrived with a message.
+function useDeadline(msLeft, stamp) {
+  const ref = useRef({ stamp: null, at: null });
+  if (ref.current.stamp !== stamp) ref.current = { stamp, at: msLeft === null || msLeft === undefined ? null : Date.now() + msLeft };
+  useTicker(ref.current.at !== null);
+  return ref.current.at === null ? null : Math.max(0, Math.ceil((ref.current.at - Date.now()) / 1000));
+}
+
+const pingColor = (ms) => (ms === null || ms === undefined ? '#9fb6d9' : ms < 80 ? '#58d23a' : ms < 160 ? '#ffc23c' : '#ff5a5a');
+export function PingTag({ ms }) {
+  if (ms === null || ms === undefined) return null;
+  return <span className="ping-tag" style={{ color: pingColor(ms) }}>{Math.round(ms)} ms</span>;
+}
+
 function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
   const [picking, setPicking] = useState(null); // 'me' | slot index of a bot
   const [info, setInfo] = useState(null);
+  const startsIn = useDeadline(room.countdown, room);
   const isHost = room.players[room.you]?.host;
   const { config } = room;
   const send = (m) => net.send(m);
@@ -129,9 +169,10 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
 
   return (
     <div className="screen lobby-screen">
+      <StageMount backdrop={{ kind: 'select', accent: '#f2763a', slots: me ? [{ side: 'left', color: me.color, label: 'YOU' }] : [] }} />
       <header className="topbar">
         <button className="icon-btn home" onClick={onLeave} aria-label="Leave room"><HomeIcon /></button>
-        <div className="screen-title">room <span className="room-code">{room.code}</span></div>
+        <div className="screen-title">{room.public ? 'quick match' : 'room'} <span className="room-code">{room.code}</span></div>
       </header>
       <div className="lobby-grid">
         <section className="lobby-col">
@@ -140,10 +181,10 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
             {room.players.map((p) => (
               <li key={p.slot} className="slot" style={{ '--team': p.color }}>
                 <span className="slot-dot" />
-                <div className="slot-art"><WeaponPreview weaponKey={p.weapon} color={p.color} /></div>
+                <div className="slot-art">{p.random ? <RandomPreview /> : <WeaponPreview weaponKey={p.weapon} color={p.color} />}</div>
                 <div className="slot-text">
                   <div className="slot-name">
-                    {p.name}{p.slot === room.you && ' (you)'}{p.host && <span className="badge">host</span>}{p.bot && <span className="badge">CPU</span>}
+                    {p.name}{p.slot === room.you && ' (you)'}{p.host && <span className="badge">host</span>}{p.bot && <span className="badge">CPU</span>}<PingTag ms={p.ping} />
                   </div>
                   <div className="slot-weapon">{p.random ? 'Random each round' : WEAPONS[p.weapon]?.name}</div>
                 </div>
@@ -173,7 +214,7 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
         <section className="lobby-col">
           <h3>Your weapon</h3>
           <button className="lobby-weapon" onClick={() => setPicking('me')} style={{ '--team': me?.color }}>
-            <div className="slot-art big"><WeaponPreview weaponKey={me?.weapon ?? weapon} color={me?.color ?? '#2fb4ff'} /></div>
+            <div className="slot-art big">{me?.random ? <RandomPreview /> : <WeaponPreview weaponKey={me?.weapon ?? weapon} color={me?.color ?? '#2fb4ff'} />}</div>
             <span>{me?.random ? 'Random' : WEAPONS[me?.weapon ?? weapon]?.name}</span>
             <span className="change-hint">tap to change</span>
           </button>
@@ -191,15 +232,20 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
             {isHost && <button className="icon-btn" onClick={() => setConfig({ arena: cycle(ARENA_KEYS, config.arena, 1) })} aria-label="Next arena"><ArrowIcon dir={1} size={34} /></button>}
           </div>
           <div className="match-opts">
+            <Opt label="Mode" value={GAME_MODES[config.gameMode ?? 'classic'].name} disabled={!isHost} onClick={() => setConfig({ gameMode: config.gameMode === 'gunGame' ? 'classic' : 'gunGame' })} />
             <Opt label="Controls" value={config.controlMode === 'arcade' ? 'Arcade' : 'Classic'} disabled={!isHost} onClick={() => setConfig({ controlMode: config.controlMode === 'arcade' ? 'classic' : 'arcade' })} />
-            <Opt label="Rounds to win" value={config.settings.winScore} disabled={!isHost} onClick={() => setConfig({ settings: { winScore: (config.settings.winScore % 10) + 1 } })} />
+            {config.gameMode !== 'gunGame' && <Opt label="Rounds to win" value={config.settings.winScore} disabled={!isHost} onClick={() => setConfig({ settings: { winScore: (config.settings.winScore % 10) + 1 } })} />}
             <Opt label="Damage" value={`×${config.settings.DamageMultiplier}`} disabled={!isHost} onClick={() => setConfig({ settings: { DamageMultiplier: config.settings.DamageMultiplier >= 2 ? 0.5 : config.settings.DamageMultiplier + 0.25 } })} />
             <Opt label="Random arena" value={config.randomArena ? 'On' : 'Off'} disabled={!isHost} onClick={() => setConfig({ randomArena: !config.randomArena })} />
+            <Opt label="Shield (hold down)" value={config.settings.EnergyShield !== false ? 'On' : 'Off'} disabled={!isHost} onClick={() => setConfig({ settings: { EnergyShield: config.settings.EnergyShield === false } })} />
           </div>
+          <p className="online-note">{GAME_MODES[config.gameMode ?? 'classic'].desc}</p>
+          {startsIn !== null && <p className="countdown">Starting in {startsIn}…</p>}
+          {room.public && startsIn === null && room.players.filter((p) => p.human).length < 2 && <p className="online-note">Waiting for another player to join… (or add a CPU and start)</p>}
           {isHost ? (
             <button className="go-btn" disabled={room.players.length < 2} onClick={() => send({ t: 'start' })}>START</button>
           ) : (
-            <p className="online-note">Waiting for the host to start…</p>
+            !room.public && <p className="online-note">Waiting for the host to start…</p>
           )}
           {isHost && room.players.length < 2 && <p className="online-note">Need at least 2 fighters: add a CPU or wait for a friend.</p>}
           {error && <p className="online-error">{error}</p>}
@@ -212,6 +258,7 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
           color={picking === 'me' ? me?.color : room.players[picking]?.color}
           onPick={(k) => { if (picking === 'me') onWeapon(k); else send({ t: 'bot', slot: picking, weapon: k }); setPicking(null); }}
           onRandom={() => { send(picking === 'me' ? { t: 'pick', random: true } : { t: 'bot', slot: picking, random: true }); setPicking(null); }}
+          randomOn={picking === 'me' ? !!me?.random : !!room.players[picking]?.random}
           onClose={() => setPicking(null)}
         />
       )}
@@ -230,10 +277,12 @@ function Opt({ label, value, onClick, disabled }) {
 }
 
 // Networked match: draws the interpolated server world and streams this player's input.
-function NetGame({ client, start, room, match, touch, touchRef, onLeave, onLobby }) {
+function NetGame({ client, start, room, match, touch, touchRef, ping, onLeave, onLobby, onRematch }) {
   const canvasRef = useRef(null);
   const you = start.you;
   const { hud, moves } = match;
+  const goalRef = useRef(0);
+  goalRef.current = hud.goal ?? start.settings?.winScore ?? 0;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -244,7 +293,7 @@ function NetGame({ client, start, room, match, touch, touchRef, onLeave, onLobby
       if (!p) return null;
       const s = worldToScreen(w, p.center);
       const r = canvas.getBoundingClientRect();
-      return s && { x: s.x + r.left, y: s.y + r.top };
+      return s && { x: s.x + r.left, y: s.y + r.top, scale: w.screen?.scale };
     };
     const input = createInput({ touch: touchRef, screenPos, target: canvas });
     const prev = { primary: false, special: false, jump: false };
@@ -253,6 +302,32 @@ function NetGame({ client, start, room, match, touch, touchRef, onLeave, onLobby
     let lastMsg = '';
     let raf = 0;
 
+    // Client-side prediction of your own fighter (add ?nopredict to the URL to compare without).
+    const predictOn = !new URLSearchParams(location.search).has('nopredict');
+    let pred = null;
+    const makePred = (arena, info, readyTime) => {
+      if (!predictOn || !info) return;
+      // Steps continue from the old predictor so input sequence numbers keep increasing.
+      const seq = pred?.seq ?? 0;
+      pred = new Predictor({ arena, controlMode: start.controlMode, settings: start.settings, info, readyTime });
+      pred.seq = seq;
+    };
+    makePred(start.arena, start.players[you], 0);
+    client.onSnap = (s) => {
+      for (const e of s.ev ?? []) {
+        // A round starts with everyone frozen for READY / GO (1.6 s on the server, which started
+        // counting about half a round trip before this arrived).
+        if (e.type === 'round') makePred(e.arena, e.players[you], 1.6 - (client.rtt ?? 0) / 2000);
+        if (e.type === 'spawn' && e.player === you) makePred(client.world?.arena?.key ?? start.arena, e.info, 0);
+      }
+      const mine = s.p?.[you];
+      if (pred && mine) { pred.syncArena(s, mine); pred.reconcile(mine); }
+    };
+    let acc = 0;
+    let lastNow = null;
+    let inputKey = '';
+    let inputSq = 0;
+
     const resize = () => {
       const dpr = window.devicePixelRatio || 1;
       canvas.width = canvas.clientWidth * dpr;
@@ -260,47 +335,74 @@ function NetGame({ client, start, room, match, touch, touchRef, onLeave, onLobby
     };
     resize();
     window.addEventListener('resize', resize);
+    setHudSource({ world: () => (client.world?.ready ? client.world : null), goal: () => goalRef.current, local: [you], top: touch });
 
     const frame = (now) => {
+      raf = requestAnimationFrame(frame); // first, so one failed frame can't stop the loop
       const i = input.read(1)[0];
       let edge = false;
       for (const k of ['primary', 'special', 'jump']) {
         if (i[k] && !prev[k]) { counts[k]++; edge = true; }
         prev[k] = i[k];
       }
-      const msg = {
-        t: 'input', x: i.x, y: i.y, j: i.jump, d: i.down, p: i.primary, s: i.special, aa: i.autoAim,
-        pc: counts.primary, sc: counts.special, jc: counts.jump,
+      const fields = {
+        x: i.x, y: i.y, j: i.jump, d: i.down, p: i.primary, s: i.special, aa: i.autoAim,
         ...(i.ax !== undefined ? { ax: Math.round(i.ax * 100) / 100, ay: Math.round(i.ay * 100) / 100 } : {}),
+        ...(i.ad !== undefined ? { ad: Math.round(i.ad * 10) / 10 } : {}),
       };
+      // sq: the prediction step this input first applies to (the next one).
+      const key = JSON.stringify(fields);
+      const seqBefore = pred?.seq ?? 0;
+      if (key !== inputKey) { inputKey = key; inputSq = seqBefore + 1; }
+      // Predict: fixed 50 Hz steps of your own fighter with this input.
+      const dt = lastNow === null ? 0 : Math.min(0.1, (now - lastNow) / 1000);
+      lastNow = now;
+      acc += dt;
+      while (acc >= TICK) { acc -= TICK; pred?.step(i); }
+      const msg = { t: 'input', ...fields, pc: counts.primary, sc: counts.special, jc: counts.jump, ...(pred ? { sq: inputSq } : {}) };
       const body = JSON.stringify(msg);
-      // ~30 Hz, immediately on a press, and not at all while nothing changes (beyond a 4 Hz heartbeat).
-      if (edge || (now - lastSend > 33 && body !== lastMsg) || now - lastSend > 250) {
+      // Movement / button changes go out at once; aim-only changes at most ~30 Hz; a 4 Hz heartbeat.
+      const moved = lastMsg && JSON.stringify({ ...JSON.parse(lastMsg), ax: 0, ay: 0, ad: 0 }) !== JSON.stringify({ ...msg, ax: 0, ay: 0, ad: 0 });
+      if (edge || moved || (now - lastSend > 33 && body !== lastMsg) || now - lastSend > 250) {
         client.send(msg);
         lastSend = now;
         lastMsg = body;
       }
       const w = client.world;
-      if (w?.frame(now)) render(ctx, w, canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio || 1, { local: [you], names: true, panelTop: touch });
-      raf = requestAnimationFrame(frame);
+      if (w?.frame(now)) drainSounds(w);
+      if (w?.ready && pred && w.players[you]) pred.applyTo(w.players[you]);
+      if (w?.ready) render(ctx, w, canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio || 1, { local: [you], names: true, panelTop: touch, plates: stageReady() });
     };
     raf = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       input.dispose();
+      client.onSnap = null;
+      setHudSource(null);
     };
   }, [client, start, you, touchRef, touch]);
 
+  // Everyone else's ping (the server sends the list about once a second).
+  const [pings, setPings] = useState([]);
+  useEffect(() => {
+    const id = setInterval(() => setPings(client.world?.pings ?? []), 1000);
+    return () => clearInterval(id);
+  }, [client]);
+  const others = pings.map((ms, i) => [i, ms]).filter(([i, ms]) => i !== you && ms !== null && ms !== undefined);
   const isHost = room.players[room.you]?.host;
   const color = start.players[you]?.color;
   return (
     <div className="game">
       <canvas ref={canvasRef} className="game-canvas" />
+      <StageMount backdrop={{ kind: 'none' }} />
       {moves.banners.map((b) => b && <MoveBanner key={b.key} event={b} />)}
-      {moves.dialog && <MoveDialog key={moves.dialog.key} event={moves.dialog} />}
-      <Hud hud={hud} onHome={onLeave} online={{ code: room.code, isHost, onLobby }} />
+      <Hud hud={hud} onHome={onLeave} online={{ code: room.code, isHost, onLobby, onRematch, vote: room.vote, voteStamp: room, you: room.you }} />
       {isHost && !hud.gg && <button className="chip hud-lobby" onClick={onLobby}>lobby</button>}
+      <div className="hud-ping">
+        <span className="ping-row">you<PingTag ms={ping} /></span>
+        {others.map(([i, ms]) => <span key={i} className="ping-row" style={{ color: start.players[i]?.color }}>{start.players[i]?.name}<PingTag ms={ms} /></span>)}
+      </div>
       {touch && <TouchControls player={0} color={color} mode={start.controlMode} touchRef={touchRef} />}
     </div>
   );

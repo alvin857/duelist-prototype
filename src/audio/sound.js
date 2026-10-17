@@ -1,0 +1,314 @@
+// Procedural audio: every sound effect is synthesized with the Web Audio API (no audio files).
+// The context starts on the first user gesture (browser autoplay rules). Volumes are 0..1.
+import { Music } from './music.js';
+
+let ctx = null;
+let sfxBus = null;
+let musicBus = null;
+let noiseBuf = null;
+let music = null;
+const vol = { music: 0.55, sfx: 0.8 };
+let pendingTrack = null;
+const lastPlayed = new Map();
+
+export function initAudio() {
+  if (typeof window === 'undefined') return null;
+  if (ctx) {
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  ctx = new AC();
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -14;
+  comp.ratio.value = 6;
+  comp.connect(ctx.destination);
+  sfxBus = ctx.createGain();
+  sfxBus.gain.value = vol.sfx;
+  sfxBus.connect(comp);
+  musicBus = ctx.createGain();
+  musicBus.gain.value = vol.music;
+  musicBus.connect(comp);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  music = new Music(ctx, musicBus, noiseBuf);
+  if (pendingTrack) music.play(pendingTrack);
+  return ctx;
+}
+
+// Unlock on the first interaction anywhere; UI buttons also get a click sound.
+if (typeof window !== 'undefined') {
+  const unlock = () => initAudio();
+  window.addEventListener('pointerdown', unlock);
+  window.addEventListener('keydown', unlock);
+  window.addEventListener('click', (e) => {
+    const b = e.target.closest?.('button');
+    if (b && !b.closest('.game-canvas')) ui(b.classList.contains('go-btn') ? 'confirm' : 'click');
+  }, true);
+  window.addEventListener('pointerover', (e) => {
+    const b = e.target.closest?.('button.tile, button.catalog-card, button.go-btn');
+    if (b && e.relatedTarget && !b.contains(e.relatedTarget)) ui('hover');
+  }, true);
+}
+
+export function setVolumes({ music: m, sfx: s }) {
+  if (m !== undefined) vol.music = m;
+  if (s !== undefined) vol.sfx = s;
+  if (ctx) {
+    musicBus.gain.setTargetAtTime(vol.music, ctx.currentTime, 0.05);
+    sfxBus.gain.setTargetAtTime(vol.sfx, ctx.currentTime, 0.05);
+  }
+}
+
+export function playMusic(track) {
+  pendingTrack = track;
+  if (music) music.play(track);
+}
+
+// ---- Synth helpers ------------------------------------------------------------------------------
+
+function out(pan = 0) {
+  const p = ctx.createStereoPanner();
+  p.pan.value = Math.max(-1, Math.min(1, pan));
+  p.connect(sfxBus);
+  return p;
+}
+
+function env(g, t, a, peak, dur) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + a);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+}
+
+function tone(dest, { type = 'square', f0, f1 = f0, dur = 0.15, v = 0.2, a = 0.004, t = ctx.currentTime }) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  env(g, t, a, v, dur);
+  o.connect(g).connect(dest);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+function noise(dest, { dur = 0.2, v = 0.2, type = 'bandpass', f0 = 1000, f1 = f0, q = 1, a = 0.003, t = ctx.currentTime }) {
+  const s = ctx.createBufferSource();
+  s.buffer = noiseBuf;
+  s.loop = true;
+  const f = ctx.createBiquadFilter();
+  f.type = type;
+  f.Q.value = q;
+  f.frequency.setValueAtTime(f0, t);
+  if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  const g = ctx.createGain();
+  env(g, t, a, v, dur);
+  s.connect(f).connect(g).connect(dest);
+  s.start(t, Math.random() * 0.5);
+  s.stop(t + dur + 0.02);
+}
+
+const hue = (color) => {
+  const n = parseInt((color ?? '#888888').slice(1), 16) || 0;
+  return ((n >> 16) * 3 + ((n >> 8) & 255) * 5 + (n & 255) * 7) % 12;
+};
+const semis = (base, k) => base * 2 ** (k / 12);
+
+// ---- Sound effects ------------------------------------------------------------------------------
+
+const MIN_GAP = { cheer: 1.2, hit: 0.03, shot: 0.045, whoosh: 0.06, boom: 0.06, clash: 0.05, step: 0.08, shieldHit: 0.06 };
+
+// ev: { name, x, v (intensity), style, color } as emitted by the engine. pan: -1..1.
+export function sfx(ev, pan = 0) {
+  if (!ctx || ctx.state !== 'running' || vol.sfx <= 0) return;
+  const now = ctx.currentTime;
+  const gap = MIN_GAP[ev.name] ?? 0.02;
+  if (now - (lastPlayed.get(ev.name) ?? -1) < gap) return;
+  lastPlayed.set(ev.name, now);
+  const o = out(pan);
+  const v = ev.v ?? 1;
+  switch (ev.name) {
+    case 'whoosh': {
+      const k = Math.min(1.4, v);
+      noise(o, { dur: 0.16, v: 0.16 * k, type: 'bandpass', f0: 500 + 600 * k, f1: 2600 + 1500 * k, q: 1.6 });
+      break;
+    }
+    case 'hit': {
+      const k = Math.min(1, v / 0.12); // damage dealt
+      // A body thump under every hit, then a layer by what hit: blade, blunt, energy, bullet,
+      // piercing (arrows, kunai, cards), magic zap, explosion.
+      tone(o, { type: 'sine', f0: 170 + 50 * k, f1: 50, dur: 0.12 + 0.08 * k, v: 0.3 + 0.3 * k });
+      switch (ev.kind) {
+        case 'blade':
+          noise(o, { dur: 0.09 + 0.04 * k, v: 0.3 + 0.15 * k, type: 'highpass', f0: 3500, f1: 6000, q: 0.8 });
+          tone(o, { type: 'triangle', f0: 2400 + 400 * k, f1: 1700, dur: 0.16, v: 0.07 });
+          tone(o, { type: 'sine', f0: 3600, f1: 3300, dur: 0.22, v: 0.04 });
+          break;
+        case 'blunt':
+          tone(o, { type: 'square', f0: 110 + 30 * k, f1: 45, dur: 0.18 + 0.06 * k, v: 0.16 + 0.1 * k });
+          noise(o, { dur: 0.14, v: 0.3 + 0.15 * k, type: 'lowpass', f0: 900, f1: 200, q: 0.9 });
+          break;
+        case 'energy':
+          tone(o, { type: 'sawtooth', f0: 880, f1: 220, dur: 0.14, v: 0.09 });
+          tone(o, { type: 'sawtooth', f0: 900, f1: 230, dur: 0.14, v: 0.07 });
+          noise(o, { dur: 0.1, v: 0.18, type: 'bandpass', f0: 2500, q: 2 });
+          break;
+        case 'bullet':
+          noise(o, { dur: 0.05, v: 0.35, type: 'highpass', f0: 2500, q: 0.6 });
+          tone(o, { type: 'square', f0: 600, f1: 140, dur: 0.06, v: 0.1 });
+          break;
+        case 'pierce':
+          noise(o, { dur: 0.07, v: 0.28, type: 'bandpass', f0: 1800, f1: 900, q: 2.5 });
+          tone(o, { type: 'triangle', f0: 400, f1: 150, dur: 0.1, v: 0.12 });
+          break;
+        case 'zap':
+          tone(o, { type: 'square', f0: 1320, f1: 2640, dur: 0.08, v: 0.06 });
+          tone(o, { type: 'triangle', f0: 660, f1: 1320, dur: 0.12, v: 0.08 });
+          noise(o, { dur: 0.08, v: 0.15, type: 'highpass', f0: 4000, q: 0.5 });
+          break;
+        case 'boom':
+          noise(o, { dur: 0.25, v: 0.3, type: 'lowpass', f0: 1500, f1: 120, q: 0.7 });
+          break;
+        default:
+          noise(o, { dur: 0.06 + 0.05 * k, v: 0.25 + 0.2 * k, type: 'highpass', f0: 1800, q: 0.7 });
+      }
+      if (k > 0.6) {
+        tone(o, { type: 'square', f0: 120, f1: 40, dur: 0.22, v: 0.16 });
+        noise(o, { dur: 0.25, v: 0.22, type: 'lowpass', f0: 1200, f1: 150, q: 0.8 });
+      }
+      break;
+    }
+    // Crowd roar for a ring-out: a swell of filtered noise (many voices) with whistles and
+    // whoops on top.
+    case 'cheer': {
+      noise(o, { dur: 1.8, v: 0.22, type: 'bandpass', f0: 700, f1: 1100, q: 0.6, a: 0.25 });
+      noise(o, { dur: 1.6, v: 0.14, type: 'bandpass', f0: 1800, f1: 2400, q: 1.2, a: 0.2 });
+      noise(o, { dur: 1.2, v: 0.12, type: 'lowpass', f0: 500, q: 0.5, a: 0.15 });
+      for (let i = 0; i < 6; i++) {
+        const t0 = now + 0.1 + Math.random() * 0.8;
+        const f = 500 + Math.random() * 500;
+        tone(o, { type: 'triangle', f0: f, f1: f * (1.4 + Math.random() * 0.6), dur: 0.25 + Math.random() * 0.25, v: 0.03, a: 0.05, t: t0 });
+      }
+      tone(o, { type: 'sine', f0: 2200, f1: 2800, dur: 0.35, v: 0.035, t: now + 0.3 });
+      tone(o, { type: 'sine', f0: 2800, f1: 2100, dur: 0.3, v: 0.035, t: now + 0.68 });
+      break;
+    }
+    case 'clash':
+      tone(o, { type: 'square', f0: 1320, f1: 1180, dur: 0.18, v: 0.1 });
+      tone(o, { type: 'triangle', f0: 1980, f1: 1760, dur: 0.25, v: 0.1 });
+      noise(o, { dur: 0.05, v: 0.25, type: 'highpass', f0: 4000 });
+      break;
+    case 'shot': {
+      const st = ev.style;
+      if (st === 'bullet') {
+        noise(o, { dur: 0.08, v: 0.35, type: 'bandpass', f0: 2500, f1: 600, q: 0.8 });
+        tone(o, { type: 'square', f0: 820, f1: 160, dur: 0.07, v: 0.12 });
+      } else if (st === 'arrow' || st === 'kunai' || st === 'card' || st === 'thrust') {
+        noise(o, { dur: 0.12, v: 0.18, type: 'bandpass', f0: 1400, f1: 3800, q: 2 });
+      } else if (st === 'rocket' || st === 'megabomb' || st === 'bomb' || st === 'boulder') {
+        noise(o, { dur: 0.3, v: 0.25, type: 'lowpass', f0: 900, f1: 300, q: 1 });
+        tone(o, { type: 'sawtooth', f0: 180, f1: 90, dur: 0.25, v: 0.08 });
+      } else if (st === 'flame' || st === 'water') {
+        noise(o, { dur: 0.1, v: 0.08, type: 'bandpass', f0: 700, q: 0.6 });
+      } else if (st === 'lightning' || st === 'lightningball') {
+        noise(o, { dur: 0.18, v: 0.22, type: 'highpass', f0: 3000, q: 0.5 });
+        tone(o, { type: 'sawtooth', f0: 1400, f1: 300, dur: 0.12, v: 0.08 });
+      } else if (st === 'note') {
+        tone(o, { type: 'triangle', f0: semis(523, hue(ev.color)), dur: 0.18, v: 0.16 });
+      } else if (st === 'weapon' || st === 'chakram' || st === 'shuriken' || st === 'football' || st === 'shell') {
+        noise(o, { dur: 0.2, v: 0.14, type: 'bandpass', f0: 900, f1: 2400, q: 3 });
+      } else {
+        // magic orbs, bubbles, ice, paint...
+        tone(o, { type: 'sine', f0: semis(440, hue(ev.color)), f1: semis(990, hue(ev.color)), dur: 0.12, v: 0.13 });
+        tone(o, { type: 'square', f0: semis(880, hue(ev.color)), f1: semis(1760, hue(ev.color)), dur: 0.06, v: 0.04 });
+      }
+      break;
+    }
+    case 'boom': {
+      const k = Math.min(1.6, (v || 2) / 2.4);
+      noise(o, { dur: 0.45 + 0.3 * k, v: 0.45 * k, type: 'lowpass', f0: 2400, f1: 80, q: 0.7 });
+      tone(o, { type: 'sine', f0: 110, f1: 28, dur: 0.5 + 0.2 * k, v: 0.5 * k });
+      break;
+    }
+    case 'jump':
+      tone(o, { type: 'square', f0: 280, f1: 560, dur: 0.1, v: 0.07 });
+      noise(o, { dur: 0.08, v: 0.08, type: 'lowpass', f0: 600 });
+      break;
+    case 'jump2':
+      tone(o, { type: 'square', f0: 420, f1: 980, dur: 0.12, v: 0.07 });
+      tone(o, { type: 'triangle', f0: 840, f1: 1960, dur: 0.12, v: 0.05 });
+      break;
+    case 'land':
+      noise(o, { dur: 0.1, v: 0.12 * Math.min(1, v), type: 'lowpass', f0: 500, f1: 120 });
+      break;
+    case 'special': {
+      const base = semis(392, hue(ev.color));
+      [0, 4, 7, 12].forEach((s, i) => tone(o, { type: i % 2 ? 'triangle' : 'square', f0: semis(base, s), dur: 0.16, v: 0.09, t: now + i * 0.045 }));
+      noise(o, { dur: 0.35, v: 0.12, type: 'bandpass', f0: 600, f1: 5000, q: 1.5 });
+      break;
+    }
+    case 'ko':
+      tone(o, { type: 'sawtooth', f0: 900, f1: 70, dur: 0.6, v: 0.18 });
+      tone(o, { type: 'sine', f0: 90, f1: 25, dur: 0.7, v: 0.6 });
+      noise(o, { dur: 0.6, v: 0.4, type: 'lowpass', f0: 3000, f1: 100 });
+      break;
+    case 'splash':
+      noise(o, { dur: 0.7, v: 0.4, type: 'lowpass', f0: 3500, f1: 200, q: 0.5 });
+      tone(o, { type: 'sine', f0: 600, f1: 120, dur: 0.3, v: 0.15 });
+      break;
+    case 'heal':
+      tone(o, { type: 'sine', f0: 660, f1: 990, dur: 0.15, v: 0.08 });
+      break;
+    // Energy shield (PlayerAbility PowerBlock): a rising shimmer as it forms, a ping when it
+    // blocks, a glassy pop when it breaks.
+    case 'shieldUp':
+      tone(o, { type: 'sine', f0: 220, f1: 880, dur: 0.3, v: 0.14 });
+      tone(o, { type: 'triangle', f0: 440, f1: 1760, dur: 0.3, v: 0.06 });
+      noise(o, { dur: 0.3, v: 0.08, type: 'bandpass', f0: 800, f1: 4000, q: 2 });
+      break;
+    case 'shieldHit':
+      tone(o, { type: 'sine', f0: 1500, f1: 1100, dur: 0.16, v: 0.12 });
+      tone(o, { type: 'triangle', f0: 750, f1: 600, dur: 0.12, v: 0.08 });
+      break;
+    case 'shieldPop':
+      noise(o, { dur: 0.3, v: 0.25, type: 'highpass', f0: 2500, f1: 6000, q: 0.7 });
+      tone(o, { type: 'triangle', f0: 1800, f1: 400, dur: 0.25, v: 0.1 });
+      break;
+    case 'gust':
+      noise(o, { dur: 0.35, v: 0.2, type: 'bandpass', f0: 400, f1: 1600, q: 1.2 });
+      break;
+    default:
+  }
+}
+
+// UI and announcer stings (not positional).
+export function ui(name) {
+  if (!ctx || ctx.state !== 'running' || vol.sfx <= 0) return;
+  const o = out(0);
+  const now = ctx.currentTime;
+  switch (name) {
+    case 'hover': tone(o, { type: 'square', f0: 1320, dur: 0.03, v: 0.025 }); break;
+    case 'click':
+      tone(o, { type: 'square', f0: 660, f1: 990, dur: 0.06, v: 0.07 });
+      tone(o, { type: 'triangle', f0: 1320, dur: 0.05, v: 0.05, t: now + 0.03 });
+      break;
+    case 'confirm':
+      [0, 4, 7, 12].forEach((s, i) => tone(o, { type: 'square', f0: semis(523, s), dur: 0.12, v: 0.08, t: now + i * 0.06 }));
+      break;
+    case 'ready':
+      tone(o, { type: 'square', f0: 440, dur: 0.14, v: 0.12 });
+      tone(o, { type: 'square', f0: 440, dur: 0.14, v: 0.12, t: now + 0.35 });
+      break;
+    case 'go':
+      [523, 659, 784, 1047].forEach((f) => tone(o, { type: 'square', f0: f, dur: 0.45, v: 0.07 }));
+      noise(o, { dur: 0.5, v: 0.15, type: 'highpass', f0: 2000, f1: 8000 });
+      break;
+    case 'round':
+      [784, 659, 523].forEach((f, i) => tone(o, { type: 'triangle', f0: f, dur: 0.18, v: 0.12, t: now + i * 0.1 }));
+      break;
+    case 'ability': tone(o, { type: 'triangle', f0: 880, f1: 1320, dur: 0.12, v: 0.06 }); break;
+    default:
+  }
+}

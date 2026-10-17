@@ -11,6 +11,7 @@
     "host": "vite build && node server/server.js"
   },
   "dependencies": {
+    "pixi.js": "8.22.0",
     "planck": "1.4.3",
     "react": "18.3.1",
     "react-dom": "18.3.1",

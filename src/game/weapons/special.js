@@ -503,7 +503,7 @@ export const SPECIAL = {
 
   shovel: {
     name: 'Shovel', category: 'special', hit: D.special, select: 'cycle',
-    attach: main([{ hx: 0.05, hy: 0.9, cy: 0.9, hit: null }, { hx: 0.25, hy: 0.3, cy: 2.0, hit: hit(0.06, 8, 40, 40, 35) }]),
+    attach: main([{ hx: 0.05, hy: 0.75, cy: 0.75, hit: null }, { hx: 0.34, hy: 0.52, cy: 2.04, hit: hit(0.06, 8, 40, 40, 35) }]),
     summary: 'A Shovel Knight homage whose abilities cycle in a fixed order.',
     abilities: [
       {
@@ -729,6 +729,10 @@ function prison(ctx, pos) {
   zone(ctx, { pos: Vec2.add(pos, v2(0, 0.4)), r: 1.9, life: 5, every: 0.5, damage: PP.cage, style: 'none' });
 }
 
+// Portal sizes [TUNED]: the oval is about a fighter tall; `enter` is how close a fighter's centre
+// must come to be sent through, `field` the push / pull radius of a lone portal.
+const PORTAL = { r: 1.6, enter: 2, field: 4.5 };
+
 function portalShot(ctx, kind) {
   const { user, engine } = ctx;
   shoot(ctx, {
@@ -737,7 +741,7 @@ function portalShot(ctx, kind) {
       const portals = (user.statusData.portals ??= {});
       portals[kind]?.kill();
       const z = zone(ctx, {
-        pos, r: 0.8, life: 9, style: 'portal', color: kind === 'green' ? '#3cff6a' : '#3c8cff', affects: 'foe',
+        pos, r: PORTAL.r, life: 9, style: 'portal', color: kind === 'green' ? '#3cff6a' : '#3c8cff', affects: 'foe',
         force: (zz, b) => {
           const other = portals[kind === 'green' ? 'blue' : 'green'];
           if (other?.alive) return null;
@@ -747,25 +751,28 @@ function portalShot(ctx, kind) {
         onUpdate: (zz) => {
           const other = portals[kind === 'green' ? 'blue' : 'green'];
           zz.linked = !!other?.alive;
-          zz.r = zz.linked ? 0.8 : 3;
+          zz.r = zz.linked ? PORTAL.r : PORTAL.field;
           if (!zz.linked) return;
-          zz.cool = (zz.cool ?? 0) - 0.02;
-          if (zz.cool > 0) return;
           for (const t of engine.players) {
-            if (t === user || !t.alive || Vec2.distance(t.center, zz.pos) > 1.1) continue;
+            if (t === user || !t.alive) continue;
+            const sd = t.statusData;
+            const near = Vec2.distance(t.center, zz.pos) <= PORTAL.enter;
+            // Someone who just came out of this portal must step out of it before it takes them back.
+            if (sd.portalExit === zz) { if (!near) sd.portalExit = null; continue; }
+            if (!near) continue;
             teleport(t, Vec2.add(other.pos, v2(0, 0.2)));
             engine.damage(t, DMG.low, { attacker: user, push: 0 });
-            zz.cool = other.cool = 1;
+            sd.portalExit = other;
           }
           for (const e of engine.entities) {
-            if (e.body && e.style && e.vel && e.owner !== user && e.alive && Vec2.distance(e.pos, zz.pos) < 0.9 && !e.teleported) {
+            if (e.body && e.style && e.vel && e.owner !== user && e.alive && Vec2.distance(e.pos, zz.pos) < PORTAL.enter * 0.85 && !e.teleported) {
               e.teleported = true;
-              e.body.setTransform(Vec2.add(other.pos, Vec2.mul(unit(e.vel), 1)), e.body.getAngle());
+              e.body.setTransform(Vec2.add(other.pos, Vec2.mul(unit(e.vel), PORTAL.enter)), e.body.getAngle());
             }
           }
         },
       });
-      z.o.r = () => z.r ?? 3;
+      z.o.r = () => z.r ?? PORTAL.field;
       portals[kind] = z;
     },
   });

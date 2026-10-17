@@ -4,6 +4,13 @@
 // Each room runs the Engine authoritatively at 50 Hz and sends snapshots at 25 Hz; players send
 // their inputs. Up to 4 fighters per room (players + bots); a player who disconnects mid-match
 // is replaced by a bot.
+//   Quick match: public rooms anyone can be matched into without a code; they start on their own
+//   a few seconds after a second player arrives.
+//   Rematch vote: when a match is won the room holds on the final K.O.; once every player has
+//   voted the next match starts, otherwise everyone goes back to the lobby after VOTE_TIME.
+//   Ping: clients ping every few seconds and report their round-trip time, shown to everyone.
+//   Prediction: inputs carry the client's step number (sq); snapshots echo, per player, the last
+//   sq applied and how many ticks ago, so the client can reconcile its predicted fighter.
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, sep } from 'node:path';
@@ -19,6 +26,8 @@ const PORT = Number(process.env.PORT) || 8787;
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const MAX_ROOMS = 50;
 const MSG_PER_SEC = 90; // inputs arrive at ~30 Hz; leave headroom for lobby clicks
+const QUICK_START = 5000; // ms after a quick-match room has 2+ players
+const VOTE_TIME = 30000; // ms to vote for a rematch
 
 // ---- Static files ------------------------------------------------------------------------------
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
@@ -52,13 +61,14 @@ function newCode() {
 const clampNum = (v, lo, hi, fallback) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback);
 const validWeapon = (k) => (typeof k === 'string' && WEAPONS[k] ? k : null);
 
-function createRoom(host) {
+function createRoom(host, isPublic = false) {
   const room = {
     code: newCode(),
+    public: isPublic,
     hostId: host.id,
     clients: new Map(),
     slots: [], // { name, weapon, random, clientId | null, bot, level }
-    config: { arena: 'dojo', randomArena: false, controlMode: 'arcade', settings: { ...DEFAULT_SETTINGS } },
+    config: { arena: 'dojo', randomArena: isPublic, controlMode: 'arcade', gameMode: 'classic', settings: { ...DEFAULT_SETTINGS } },
     state: 'lobby',
     engine: null,
     events: [],
@@ -68,11 +78,44 @@ function createRoom(host) {
   return room;
 }
 
+const humansOf = (room) => room.slots.filter((s) => s.clientId !== null);
+const pingOf = (room, s) => (s.clientId !== null ? room.clients.get(s.clientId)?.rtt ?? null : null);
+
 function roomInfo(room, you) {
   return {
-    t: 'room', code: room.code, you, host: room.hostId, state: room.state, config: room.config,
-    players: room.slots.map((s, i) => ({ slot: i, name: s.name, weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, human: s.clientId !== null, color: COLORS[i], host: s.clientId === room.hostId })),
+    t: 'room', code: room.code, you, host: room.hostId, state: room.state, config: room.config, public: room.public,
+    countdown: room.autoAt ? Math.max(0, room.autoAt - Date.now()) : null,
+    vote: room.vote ? { yes: room.slots.map((s, i) => (room.vote.yes.has(s.clientId) ? i : -1)).filter((i) => i >= 0), need: humansOf(room).length, left: Math.max(0, room.vote.deadline - Date.now()) } : null,
+    players: room.slots.map((s, i) => ({ slot: i, name: s.name, weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, human: s.clientId !== null, color: COLORS[i], host: s.clientId === room.hostId, ping: pingOf(room, s) })),
   };
+}
+
+// Quick-match rooms start by themselves a few seconds after a second player shows up.
+function scheduleAutoStart(room) {
+  const ready = room.public && room.state === 'lobby' && humansOf(room).length >= 2;
+  if (!ready) { clearTimeout(room.autoTimer); room.autoTimer = null; room.autoAt = null; return; }
+  if (room.autoTimer) return;
+  room.autoAt = Date.now() + QUICK_START;
+  room.autoTimer = setTimeout(() => {
+    room.autoTimer = null; room.autoAt = null;
+    if (room.public && room.state === 'lobby' && humansOf(room).length >= 2) startMatch(room);
+    else broadcastRoom(room);
+  }, QUICK_START);
+}
+
+// Rematch vote: opens when a match is won; every player in a slot must vote yes.
+function openVote(room) {
+  clearTimeout(room.vote?.timer);
+  room.vote = { yes: new Set(), deadline: Date.now() + VOTE_TIME };
+  room.vote.timer = setTimeout(() => { if (room.state === 'game') { stopMatch(room); scheduleAutoStart(room); broadcastRoom(room); } }, VOTE_TIME);
+  broadcastRoom(room);
+}
+
+function checkVote(room) {
+  if (!room.vote) return;
+  const humans = humansOf(room);
+  if (humans.length && humans.every((s) => room.vote.yes.has(s.clientId))) { stopMatch(room, true); startMatch(room); }
+  else broadcastRoom(room);
 }
 
 function broadcastRoom(room) {
@@ -133,9 +176,11 @@ function leave(c) {
     }
   }
   const humans = room.slots.filter((s) => s.clientId !== null);
-  if (!humans.length) { stopMatch(room); rooms.delete(room.code); return; }
+  if (!humans.length) { stopMatch(room); clearTimeout(room.autoTimer); rooms.delete(room.code); return; }
   if (room.hostId === c.id) room.hostId = humans[0].clientId;
-  broadcastRoom(room);
+  scheduleAutoStart(room);
+  if (room.vote) checkVote(room);
+  else broadcastRoom(room);
 }
 
 function startMsg(room, you) {
@@ -144,11 +189,13 @@ function startMsg(room, you) {
 
 function startMatch(room) {
   if (room.slots.length < 2) return false;
+  clearTimeout(room.autoTimer); room.autoTimer = null; room.autoAt = null;
   room.state = 'game';
   room.events = [];
   room.engine = new Engine({
     roster: room.slots.map((s) => ({ name: s.name, weapon: s.weapon, random: s.random, bot: s.bot, level: s.level })),
     arena: room.config.arena, randomArena: room.config.randomArena, controlMode: room.config.controlMode,
+    gameMode: room.config.gameMode, endHold: true,
     settings: room.config.settings, record: true,
     onEvent: (e) => room.events.push(e),
   });
@@ -156,6 +203,7 @@ function startMatch(room) {
     c.input = {};
     c.press = { primary: 0, special: 0, jump: 0 };
     c.pulse = {};
+    c.sq = undefined;
     send(c, startMsg(room, c.slot));
   }
   broadcastRoom(room);
@@ -176,29 +224,41 @@ function startMatch(room) {
   return true;
 }
 
-function stopMatch(room) {
+// rematch: keep the bots that stood in for players who left (the match restarts right away).
+function stopMatch(room, rematch = false) {
   clearInterval(room.timer);
   room.timer = null;
   room.engine = null;
   room.state = 'lobby';
+  clearTimeout(room.vote?.timer);
+  room.vote = null;
   // Bots that replaced disconnected players leave with them.
-  room.slots = room.slots.filter((s) => !s.wasHuman);
+  if (!rematch) room.slots = room.slots.filter((s) => !s.wasHuman);
   reindex(room);
 }
 
 function tick(room, step) {
   const inputs = [];
+  const own = [];
   for (const c of room.clients.values()) {
     if (c.slot === undefined || room.slots[c.slot]?.clientId !== c.id) continue;
     const i = { ...c.input };
     // A press seen since the last step counts for one step even if already released.
     for (const k of ['primary', 'special', 'jump']) if (c.pulse[k]) { i[k] = true; c.pulse[k] = false; }
     inputs[c.slot] = i;
+    if (c.sq !== undefined && c.sqStep === null) c.sqStep = step;
+    own.push(c);
   }
-  room.engine.step(inputs);
+  const engine = room.engine;
+  engine.step(inputs);
+  for (const c of own) { const p = engine.players[c.slot]; if (p) p.ack = c.sq !== undefined ? [c.sq, step - c.sqStep] : null; }
   if (step % SNAPSHOT_EVERY === 0) {
-    const snap = JSON.stringify(encodeSnapshot(room.engine, step, room.events.splice(0)));
+    const events = room.events.splice(0);
+    const msg = encodeSnapshot(engine, step, events);
+    if (step % 50 === 0) msg.pg = room.slots.map((s) => pingOf(room, s));
+    const snap = JSON.stringify(msg);
     for (const c of room.clients.values()) if (c.ws.readyState === 1) c.ws.send(snap);
+    if (!room.vote && events.some((e) => e.type === 'ko' && e.matchWinner !== null)) openVote(room);
   }
 }
 
@@ -214,6 +274,23 @@ function onMessage(c, m) {
       joinRoom(r, c, cleanName(m.name) || 'Player', validWeapon(m.weapon));
       return;
     }
+    case 'quick': {
+      if (room) leave(c);
+      const open = [...rooms.values()].find((r) => r.public && r.state === 'lobby' && humansOf(r).length < MAX_PLAYERS);
+      if (!open && rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'Server is full.' });
+      const r = open ?? createRoom(c, true);
+      joinRoom(r, c, cleanName(m.name) || 'Player', validWeapon(m.weapon));
+      scheduleAutoStart(r);
+      broadcastRoom(r);
+      return;
+    }
+    case 'rematch':
+      if (room?.vote && room.slots[c.slot]?.clientId === c.id) { room.vote.yes.add(c.id); checkVote(room); }
+      return;
+    case 'ping':
+      c.rtt = clampNum(Number(m.rtt), 0, 9999, c.rtt ?? null);
+      send(c, { t: 'pong', ts: m.ts });
+      return;
     case 'join': {
       if (room) leave(c);
       const r = rooms.get(String(m.code ?? '').toUpperCase().trim());
@@ -237,12 +314,14 @@ function onMessage(c, m) {
       if (ARENAS[m.arena]) room.config.arena = m.arena;
       if (typeof m.randomArena === 'boolean') room.config.randomArena = m.randomArena;
       if (m.controlMode === 'arcade' || m.controlMode === 'classic') room.config.controlMode = m.controlMode;
+      if (m.gameMode === 'classic' || m.gameMode === 'gunGame') room.config.gameMode = m.gameMode;
       if (m.settings && typeof m.settings === 'object') {
         const s = room.config.settings;
         s.winScore = clampNum(m.settings.winScore, 1, 10, s.winScore);
         s.DamageMultiplier = clampNum(m.settings.DamageMultiplier, 0.5, 3, s.DamageMultiplier);
         if (typeof m.settings.Gravity === 'boolean') s.Gravity = m.settings.Gravity;
         if (typeof m.settings.InstantKO === 'boolean') s.InstantKO = m.settings.InstantKO;
+        if (typeof m.settings.EnergyShield === 'boolean') s.EnergyShield = m.settings.EnergyShield;
       }
       broadcastRoom(room);
       return;
@@ -275,8 +354,10 @@ function onMessage(c, m) {
       c.input = {
         x: num(m.x), y: num(m.y), jump: !!m.j, down: !!m.d, primary: !!m.p, special: !!m.s, autoAim: !!m.aa,
         ...(m.ax !== undefined ? { ax: num(m.ax), ay: num(m.ay) } : {}),
+        ...(m.ad !== undefined ? { ad: clampNum(Number(m.ad), 0, 60, 7) } : {}),
       };
       c.input.ability = c.input.primary || c.input.special;
+      if (Number.isInteger(m.sq) && m.sq !== c.sq) { c.sq = m.sq; c.sqStep = null; }
       for (const [k, key] of [['primary', 'pc'], ['special', 'sc'], ['jump', 'jc']]) {
         const n = Number(m[key]) || 0;
         if (n > c.press[k]) { c.pulse[k] = true; c.press[k] = n; }

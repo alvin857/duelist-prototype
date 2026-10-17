@@ -1,7 +1,7 @@
 // Local input. Arcade mode:
-//   P1  A / D move, W or Space jump, S drop; mouse aims; left click or F = primary,
+//   P1  A / D move, W or Space jump, hold S for the energy shield; mouse aims; left click or F = primary,
 //       right click, E or G = special. Without a mouse, aim locks onto the nearest foe.
-//   P2  ← / → move, ↑ jump, ↓ drop, / = primary, . = special; aim locks onto the nearest foe
+//   P2  ← / → move, ↑ jump, hold ↓ for the shield, / = primary, . = special; aim locks onto the nearest foe
 //       and ↑ / ↓ tilt it.
 // Classic mode uses the same keys: the stick drags the weapon hand and either attack button fires
 // the weapon's ability (the game's joystick release).
@@ -14,7 +14,8 @@ const KEYS = [
 ];
 const BLOCKED = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Slash', 'Period']);
 
-// screenPos(i): CSS-pixel position of player i's body (for mouse aiming), or null.
+// screenPos(i): CSS-pixel position of player i's body (for mouse aiming) and the pixels per world
+// unit (scale, for the cursor distance `ad`), or null.
 export function createInput({ touch, screenPos, target = window } = {}) {
   const down = new Set();
   const tapped = new Set(); // quick taps latched until the next read
@@ -63,7 +64,7 @@ export function createInput({ touch, screenPos, target = window } = {}) {
       if (p) {
         const dx = mouse.x - p.x, dy = p.y - mouse.y;
         const m = Math.hypot(dx, dy);
-        if (m > 4) { out.ax = dx / m; out.ay = dy / m; out.autoAim = false; }
+        if (m > 4) { out.ax = dx / m; out.ay = dy / m; out.autoAim = false; if (p.scale) out.ad = m / p.scale; }
       }
       out.primary ||= mouse.left || mouse.tapL;
       out.special ||= mouse.right || mouse.tapR;

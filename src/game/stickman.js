@@ -1,5 +1,5 @@
 import { Box, Circle, RevoluteJoint, RopeJoint, Vec2, WeldJoint } from 'planck';
-import { ANGULAR_DAMPING, ARCADE as A, BODY_GRAVITY_SCALE, CHAR_SCALE, CONTROL as C, MAX_HP, RIG, RIG_MIN_Y } from './constants.js';
+import { ANGULAR_DAMPING, ARCADE as A, BODY_GRAVITY_SCALE, CHAR_SCALE, CONTROL as C, MAX_HP, RIG, RIG_MIN_Y, WEAPON_SCALE } from './constants.js';
 import { WEAPONS } from './weapons/index.js';
 
 const DEG = Math.PI / 180;
@@ -16,8 +16,10 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 //   hidden  weapon thrown / stowed (no contact, not drawn)  car     Light Wheels vehicle mode
 //   swing   arcade slash: weapon sweeps, hits count at lower speed (no damage bonus)
 //   bash    arcade Shield Bash: melee hits stun          strike  arcade lunge / kick / jab: hits count at lower speed
+//   launched  hitstun after a strong hit: no running, steering or jumping (attacks still work)
+//   ball    Dagger Energy Ball: drawn as a ball of energy instead of a stickman
 export const STATUS = ['stun', 'bind', 'freeze', 'slow', 'float', 'fly', 'invuln', 'trip', 'shrink', 'enlarge',
-  'giant', 'dash', 'parry', 'sticky', 'hidden', 'spin', 'car', 'pogo', 'slam', 'glide', 'wallride', 'hover', 'swing', 'bash', 'strike'];
+  'giant', 'dash', 'parry', 'sticky', 'hidden', 'spin', 'car', 'pogo', 'slam', 'glide', 'wallride', 'hover', 'swing', 'bash', 'strike', 'launched', 'ball'];
 
 
 const INPUT_BUFFER = 0.15;
@@ -36,9 +38,14 @@ export class Stickman {
     this.facing = facing ?? (id === 0 ? 1 : -1);
     this.aim = new Vec2(this.facing, 0);
     this.prev = {}; // previous button states for edge detection
+    this.fx = []; // motion events (jump, jump2) for the engine's effects and sounds
     this.buf = {}; // input buffer: a press stays "wanted" briefly so taps during a cooldown still fire
     this.coyote = 0;
     this.airJumps = 0;
+    this.jumpLock = 0; // seconds after a jump before footing can refresh the jumps again
+    this.footing = false; // arcade: standing on (or just above) the floor this step
+    this.shieldTime = 0; // PlayerAbility.shieldTime: steps the shield has been charging
+    this.shield = null; // the raised energy shield (one at a time)
     this.group = -(id + 1); // negative group: a stickman never collides with itself, its weapon or its projectiles
     this.parts = {};
     this.joints = {};
@@ -154,12 +161,13 @@ export class Stickman {
       if (att.chain) this.attachChain(wb, att.chain);
     }
     this.currentAttach = attach;
-    this.setWeaponHidden(this.status.hidden > 0);
+    this.weaponIsHidden = this.status.hidden > 0;
+    this.syncWeaponSensors();
   }
 
   // Nunchucks: a second stick hanging from the held one on a rope.
   attachChain(wb, raw) {
-    const S = CHAR_SCALE;
+    const S = CHAR_SCALE * WEAPON_SCALE;
     const chain = { ...raw, from: raw.from * S, gap: raw.gap * S, len: raw.len * S, hx: raw.hx * S };
     const end = wb.body.getWorldPoint(new Vec2(0, -chain.from));
     const body = this.world.createBody({
@@ -186,9 +194,22 @@ export class Stickman {
     this.chainBody = null;
   }
 
-  // Weapon size actually used for physics and art (ability resizing × character scale).
+  // Weapon size actually used for physics and art (ability resizing × character scale × the
+  // global WEAPON_SCALE).
   get artScale() {
-    return { l: this.weaponScale.l * CHAR_SCALE, w: this.weaponScale.w * CHAR_SCALE };
+    return { l: this.weaponScale.l * CHAR_SCALE * WEAPON_SCALE, w: this.weaponScale.w * CHAR_SCALE * WEAPON_SCALE };
+  }
+
+  // Swap to another weapon mid-round (Gun Game). Weapon-specific scratch state is dropped;
+  // the caller resets abilities (initAbilities).
+  setWeapon(key) {
+    this.clearStatus('hidden');
+    for (const k of Object.keys(this.statusData)) if (!STATUS.includes(k)) delete this.statusData[k];
+    this.weaponKey = key;
+    this.weapon = WEAPONS[key];
+    this.weaponScale = { l: 1, w: 1 };
+    this.weaponPhased = false;
+    this.attachWeapon(this.weapon.attach);
   }
 
   setWeaponScale(l, w = l) {
@@ -197,10 +218,29 @@ export class Stickman {
   }
 
   setWeaponHidden(hidden) {
-    for (const wb of this.weaponBodies) {
-      for (let f = wb.body.getFixtureList(); f; f = f.getNext()) f.setSensor(hidden);
-    }
     this.weaponIsHidden = hidden;
+    this.syncWeaponSensors();
+  }
+
+  // Phased weapon: drawn and aimed as usual but passes through everything (Spear Throw stabs
+  // with hitboxes instead of shoving with the shaft).
+  setWeaponPhase(on) {
+    this.weaponPhased = on;
+    this.syncWeaponSensors();
+  }
+
+  syncWeaponSensors() {
+    const sensor = !!(this.weaponIsHidden || this.weaponPhased);
+    for (const wb of this.weaponBodies) for (let f = wb.body.getFixtureList(); f; f = f.getNext()) f.setSensor(sensor);
+  }
+
+  // Phased body: passes through other fighters (and their weapons and shots) but still stands on
+  // and bumps into the world, which uses its own collision category (WORLD_CATEGORY).
+  setBodyPhase(on) {
+    this.bodyPhased = on;
+    for (const { body } of Object.values(this.parts)) {
+      for (let f = body.getFixtureList(); f; f = f.getNext()) f.setFilterData({ groupIndex: this.group, categoryBits: 1, maskBits: on ? 0xffff & ~1 : 0xffff });
+    }
   }
 
   get allBodies() {
@@ -243,7 +283,7 @@ export class Stickman {
   rayGround(from, length, dir = new Vec2(0, -1)) {
     let hit = null;
     this.world.rayCast(from, Vec2.add(from, Vec2.mul(dir, length)), (fixture, point, _n, fraction) => {
-      if (fixture.getUserData()?.kind !== 'ground') return -1;
+      if (fixture.getUserData()?.kind !== 'ground' || fixture.isSensor()) return -1; // fallen crumbling platforms don't count
       hit = { point, dist: fraction * length };
       return fraction;
     });
@@ -322,6 +362,10 @@ export class Stickman {
     const aimIn = new Vec2(input.ax ?? 0, input.ay ?? 0);
     if (aimIn.length() > 0.1) this.aim = Vec2.mul(aimIn, 1 / aimIn.length());
     else if (stick.length() > 0.3) this.aim = Vec2.mul(stick, 1 / stick.length());
+    // Cursor point in the world (mouse: aim direction + distance `ad`; a touch aim stick points 7
+    // units out). Null for bots and keyboard auto-aim; things that follow it fall back to a foe.
+    this.cursor = this.isBot || input.autoAim || aimIn.length() <= 0.1 ? null
+      : Vec2.add(this.center, Vec2.mul(this.aim, input.ad ?? 7));
 
     const edge = (name, held) => { const e = !!held && !this.prev[name]; this.prev[name] = !!held; return e; };
     // Attack buttons are level-triggered (hold to repeat) with a short press buffer.
@@ -334,7 +378,9 @@ export class Stickman {
     const trigger = edge('ability', input.ability);
     const primary = want('primary', input.primary);
     const special = want('special', input.special);
-    this.buf.jump = edge('jump', input.jump) ? INPUT_BUFFER : Math.max(0, (this.buf.jump ?? 0) - dt);
+    // A jump pressed during a brief hit-stun stays buffered until control returns.
+    const stuck = this.has('stun') || this.has('freeze') || this.has('trip') || this.has('launched');
+    this.buf.jump = edge('jump', input.jump) ? INPUT_BUFFER : Math.max(0, (this.buf.jump ?? 0) - (stuck ? 0 : dt));
     const jumpPress = this.buf.jump > 0;
 
     const allBodies = this.allBodies;
@@ -372,14 +418,22 @@ export class Stickman {
     this.updateFeet();
     this.updateColTime(settings);
     const grounded = this.isGrounded();
+    // GameManager.EnergyShield: holding down charges the shield instead of dropping (cie).
+    const shieldMode = settings.EnergyShield !== false;
+    this.updateShield(shieldMode && canMove && (arcade ? !!input.down : dir.y < C.shieldStick));
     if (arcade) {
-      if (canMove && !this.has('fly')) {
+      this.jumpLock = Math.max(0, this.jumpLock - dt);
+      this.footing = this.hasFooting(grounded);
+      // Hitstun: a launched fighter can't run, steer or jump until it wears off, so the launch
+      // carries instead of being braked away by the run controller.
+      if (canMove && !this.has('fly') && !this.has('launched')) {
         this.runArcade(joy, grounded, dt);
-        this.jumpArcade(jumpPress, grounded, dt, settings);
+        this.jumpArcade(jumpPress, this.footing, dt, settings);
       }
-      if (canMove) this.updateCrouch(new Vec2(joy.x, input.down ? -1 : Math.max(joy.y, 0)), dir);
+      if (canMove) this.updateCrouch(new Vec2(joy.x, input.down && !shieldMode ? -1 : Math.max(joy.y, 0)), dir);
     } else {
-      if (canMove) this.updateCrouch(joy, dir);
+      if (canMove && !shieldMode) this.updateCrouch(joy, dir);
+      else if (shieldMode && !this.goUp) this.setCrouch(false);
       if (canMove && !this.has('fly')) this.updateJump(joy, dir, settings);
     }
     if (!this.has('stun') && !this.has('trip')) {
@@ -424,21 +478,34 @@ export class Stickman {
     const mass = this.totalMass();
     const target = joy.x * A.runSpeed * (this.statusData.speedMul ?? 1) * (this.has('car') ? 1.6 : 1) * (this.has('slow') ? 0.4 : 1);
     const vx = torso.getLinearVelocity().x;
-    const k = grounded ? (Math.abs(joy.x) > 0.1 ? A.groundAccel : A.groundBrake) : A.airAccel;
+    const k = (grounded ? (Math.abs(joy.x) > 0.1 ? A.groundAccel : A.groundBrake) : A.airAccel) * (grounded ? this.traction ?? 1 : 1); // ice: little traction
     if (!grounded && Math.abs(joy.x) < 0.1) return; // keep momentum in the air
     const f = mass * k * (target - vx);
     torso.applyForceToCenter(new Vec2(f * 0.6, 0), true);
     chest.applyForceToCenter(new Vec2(f * 0.4, 0), true);
   }
 
+  // Arcade footing [TUNED]. The Pied foot-lift keeps the feet hopping off the floor, so foot
+  // contact alone is true only ~20% of the time (and never while lying down), which used to
+  // spend the air jump on the first press. Count as standing when a foot or the hips are just
+  // above the floor, or any body part rests on it (not right after a jump).
+  hasFooting(grounded) {
+    if (this.jumpLock > 0) return false;
+    if (grounded) return true;
+    if (this.rayGround(this.endPoint('shinL'), A.footReach) || this.rayGround(this.endPoint('shinR'), A.footReach)) return true;
+    if (this.rayGround(this.center, A.hipReach)) return true;
+    return this.partBodies.some((b) => touchesGround(b));
+  }
+
   // Arcade jump: instant on press with a short coyote window, plus one air jump.
-  jumpArcade(pressed, grounded, dt) {
-    if (grounded) { this.coyote = A.coyoteTime; this.airJumps = A.airJumps; } else this.coyote -= dt;
+  jumpArcade(pressed, footing, dt) {
+    if (footing) { this.coyote = A.coyoteTime; this.airJumps = A.airJumps; } else this.coyote -= dt;
     if (!pressed) return;
     let v = 0;
-    if (this.coyote > 0) { v = A.jumpSpeed; this.coyote = 0; } else if (this.airJumps > 0) { v = A.airJumpSpeed; this.airJumps--; }
+    if (this.coyote > 0) { v = A.jumpSpeed; this.coyote = 0; this.fx.push('jump'); } else if (this.airJumps > 0) { v = A.airJumpSpeed; this.airJumps--; this.fx.push('jump2'); }
     if (!v) return;
     this.buf.jump = 0;
+    this.jumpLock = 0.15;
     v *= this.statusData.jumpMul ?? 1;
     for (const b of this.allBodies) {
       const lv = b.getLinearVelocity();
@@ -454,7 +521,8 @@ export class Stickman {
     if (this.has('parry') || this.statusData.lockAim) aim = this.aim;
     if (!aim || this.armStun > 1) return;
     const shoulder = this.endPoint('armL', 1);
-    const reach = this.parts.armL.def.len + this.parts.handL.def.len;
+    // reachBoost pushes the hand out past arm's length (Spear Throw thrusts).
+    const reach = (this.parts.armL.def.len + this.parts.handL.def.len) * (1 + (this.statusData.reachBoost ?? 0));
     const target = Vec2.add(shoulder, Vec2.mul(aim, reach));
     let v = Vec2.mul(Vec2.sub(target, this.bout.getPosition()), A.aimGain);
     const max = A.aimMaxSpeed * (this.has('dash') || this.has('spin') ? 1.4 : 1);
@@ -551,6 +619,20 @@ export class Stickman {
       this.colTime = 0;
       this.jumpArmed = false;
     }
+  }
+
+  // PlayerAbility energy shield: hold down for 45 steps while recently grounded (ColTime >= 46)
+  // and the shield goes up; letting go resets the charge. Only one shield at a time, and none
+  // while it recharges after the last one broke. The engine raises it on the 'shield' event.
+  updateShield(holding) {
+    this.shieldCd = Math.max(0, (this.shieldCd ?? 0) - 0.02);
+    if (holding && this.colTime >= C.shieldColTime && !this.shield?.alive && this.shieldCd <= 0) {
+      if (++this.shieldTime >= C.shieldSteps) { this.shieldTime = 0; this.fx.push('shield'); }
+    } else this.shieldTime = 0;
+  }
+
+  get shieldCharge() {
+    return this.shieldTime / C.shieldSteps;
   }
 
   // Equilibre: MoveRotation(rotation + revSpeed * dt) with revSpeed = -5000 * quaternion.z.

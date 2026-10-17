@@ -1,5 +1,6 @@
 import { ARENAS } from '../game/arenas.js';
-import { followCamera, spawnSparks } from '../game/engine.js';
+import { updateCamera } from '../game/camera.js';
+import { spawnSparks, stepParticle } from '../game/engine.js';
 import { PlayerView, TICK, syncEntities } from './protocol.js';
 
 // Browser side of online play: one WebSocket to the server (same origin, /ws), lobby state, and a
@@ -8,6 +9,7 @@ import { PlayerView, TICK, syncEntities } from './protocol.js';
 // camera, arena, time, shake).
 
 const INTERP_DELAY = 0.1; // s behind the estimated server time (2.5 snapshots at 25 Hz)
+const PING_EVERY = 2000; // ms
 
 export function serverUrl() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -15,12 +17,18 @@ export function serverUrl() {
 }
 
 export class NetClient {
-  constructor({ onRoom, onError, onStart, onEvent, onClose }) {
-    this.handlers = { onRoom, onError, onStart, onEvent, onClose };
+  constructor({ onRoom, onError, onStart, onEvent, onClose, onPing }) {
+    this.handlers = { onRoom, onError, onStart, onEvent, onClose, onPing };
     this.ws = new WebSocket(serverUrl());
     this.queue = [];
     this.world = null;
-    this.ws.onopen = () => { for (const m of this.queue.splice(0)) this.ws.send(m); };
+    this.rtt = null; // smoothed round-trip time (ms)
+    this.onSnap = null; // (snapshot) on arrival: client-side prediction reconciles here
+    this.ws.onopen = () => {
+      for (const m of this.queue.splice(0)) this.ws.send(m);
+      this.ping();
+      this.pinger = setInterval(() => this.ping(), PING_EVERY);
+    };
     this.ws.onmessage = (e) => this.receive(JSON.parse(e.data));
     this.ws.onclose = () => this.handlers.onClose?.();
     this.ws.onerror = () => this.handlers.onError?.('Could not reach the game server.');
@@ -32,7 +40,9 @@ export class NetClient {
     else if (this.ws.readyState === WebSocket.CONNECTING) this.queue.push(s);
   }
 
-  close() { this.ws.onclose = null; this.ws.close(); }
+  ping() { this.send({ t: 'ping', ts: performance.now(), rtt: this.rtt === null ? undefined : Math.round(this.rtt) }); }
+
+  close() { clearInterval(this.pinger); this.ws.onclose = null; this.ws.close(); }
 
   receive(m) {
     switch (m.t) {
@@ -42,7 +52,16 @@ export class NetClient {
         this.world = new RemoteWorld(m, (e) => this.handlers.onEvent?.(e));
         this.handlers.onStart?.(m);
         break;
-      case 'snap': this.world?.push(m); break;
+      case 'snap':
+        this.onSnap?.(m);
+        this.world?.push(m);
+        break;
+      case 'pong': {
+        const sample = performance.now() - m.ts;
+        this.rtt = this.rtt === null ? sample : this.rtt * 0.7 + sample * 0.3;
+        this.handlers.onPing?.(this.rtt);
+        break;
+      }
       default: break;
     }
   }
@@ -59,6 +78,7 @@ export class RemoteWorld {
     this.views = new Map();
     this.particles = [];
     this.effects = [];
+    this.sounds = [];
     this.camera = { x: 0, y: 4, zoom: 38 };
     this.time = 0;
     this.shake = 0;
@@ -68,7 +88,13 @@ export class RemoteWorld {
     this.ready = false;
   }
 
-  setArena(key) { this.arena = ARENAS[key] ?? ARENAS.dojo; }
+  setArena(key) {
+    this.arena = ARENAS[key] ?? ARENAS.dojo;
+    this.hazardY = this.arena.deathY;
+    this.roundTime = 0;
+    this.platformView = this.arena.platforms.map((p) => ({ x: p.x, y: p.y, state: 0, shake: 0, fall: 0 }));
+    this.dynamicIdx = this.arena.platforms.map((p, i) => (p.move || p.crumble ? i : -1)).filter((i) => i >= 0);
+  }
 
   push(s) {
     const serverTime = s.k * TICK;
@@ -97,8 +123,10 @@ export class RemoteWorld {
     // Never interpolate across a round reset (everyone respawns).
     if (this.cutTick !== undefined && a.k < this.cutTick && b.k >= this.cutTick) k = 1;
     this.apply(k === 1 ? b : a, b, k);
+    this.applyArena(k === 1 ? b : a, b, k);
     this.time = t;
     this.updateVisuals(dt);
+    if (b.pg) this.pings = b.pg;
     this.ready = true;
     return true;
   }
@@ -107,7 +135,8 @@ export class RemoteWorld {
     if (s.done) return;
     s.done = true;
     for (const f of s.fx ?? []) {
-      if (f.kind === 'spark') spawnSparks(this.particles, f.x, f.y, f.color, f.n);
+      if (f.kind === 'spark') spawnSparks(this.particles, f.x, f.y, f.color, f.n, f.o);
+      else if (f.kind === 'sfx') this.sounds.push(f);
       else this.effects.push({ ...f, life: f.max ?? f.life });
     }
     for (const e of s.ev ?? []) this.handleEvent(e, s);
@@ -120,9 +149,12 @@ export class RemoteWorld {
       // New round: rebuild views so weapon changes and respawns don't interpolate across.
       this.players = e.players.map((p) => new PlayerView(p, this.arcade));
       this.views.clear();
+      this.camera.span = undefined; // snap to the new spawns
       this.cutTick = s.k;
     }
-    if (e.type === 'ko') this.score = e.score;
+    if (e.type === 'ko' || e.type === 'gun') this.score = e.score;
+    // Gun Game respawn: a fresh view for that fighter (no sliding over from where they fell).
+    if (e.type === 'spawn' && this.players[e.player]) this.players[e.player] = new PlayerView(e.info, this.arcade);
     this.onEvent(e);
   }
 
@@ -134,14 +166,26 @@ export class RemoteWorld {
     this.shake = b.sh;
   }
 
-  updateVisuals(dt) {
-    for (const pt of this.particles) {
-      pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy -= 12 * dt; pt.life -= dt;
+  // Arena state from the snapshots (interpolated like the fighters).
+  applyArena(a, b, k) {
+    const lerp = (x, y) => (x === undefined ? y : x + (y - x) * k);
+    this.roundTime = lerp(a.rt, b.rt ?? 0);
+    this.hazardY = lerp(a.hz ?? this.arena.deathY, b.hz ?? this.arena.deathY);
+    if (b.pf) {
+      this.dynamicIdx.forEach((i, j) => {
+        const pa = a.pf?.[j] ?? b.pf[j], pb = b.pf[j];
+        if (!pb) return;
+        this.platformView[i] = { x: lerp(pa[0], pb[0]), y: lerp(pa[1], pb[1]), state: pb[2], shake: pb[3], fall: lerp(pa[4], pb[4]) };
+      });
     }
+  }
+
+  updateVisuals(dt) {
+    for (const pt of this.particles) stepParticle(pt, dt);
     this.particles = this.particles.filter((pt) => pt.life > 0);
     for (const fx of this.effects) fx.life -= dt;
     this.effects = this.effects.filter((fx) => fx.life > 0);
-    followCamera(this.camera, this.players, this.arena);
+    updateCamera(this.camera, this, dt);
   }
 }
 

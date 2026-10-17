@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { WeaponPreview } from './Previews.jsx';
 
 // Skill classification colours (wiki "Skill Classification" section), shown like move-type badges.
@@ -31,31 +30,6 @@ export function MoveBanner({ event }) {
           <div className="mb-name">{ability.name}</div>
           <TypeChips tags={ability.tags} />
         </div>
-      </div>
-    </div>
-  );
-}
-
-// RPG-style dialog line ("Blue's Sword used Rocket Impulse!") with typewriter text and a
-// blinking ▼. Full ability descriptions live in the weapon catalog, not in the fight.
-export function MoveDialog({ event }) {
-  const { name, weapon, ability, color } = event;
-  const line = `${name}'s ${weapon} used ${ability.name}!`;
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    setN(0);
-    const id = setInterval(() => setN((k) => (k >= line.length ? k : k + 1)), 22);
-    return () => clearInterval(id);
-  }, [line]);
-  return (
-    <div className="move-dialog">
-      <div className="md-inner">
-        <p className="md-line">
-          {line.slice(0, n).split(ability.name).map((part, i, arr) => (
-            <span key={i}>{part}{i < arr.length - 1 && <b style={{ color: ability.color }}>{ability.name}</b>}</span>
-          ))}
-        </p>
-        <span className="md-caret" style={{ color }}>▼</span>
       </div>
     </div>
   );

@@ -20,6 +20,9 @@ export const ANGULAR_DAMPING = 0.05; // [PROVEN] Rigidbody2D.m_AngularDrag
 // the rig destabilised it). Fighters look half size because arenas use ARENA_SCALE instead.
 export const CHAR_SCALE = 1;
 export const ARENA_SCALE = 2; // [TUNED] arenas and camera twice as large as originally drawn
+// [TUNED] Held weapons (and thrown weapon copies) are drawn and collide 1.5× larger than the
+// prefab sizes, so they read clearly at the zoomed-out party camera.
+export const WEAPON_SCALE = 1.5;
 const THICK = 1.8 * 0.139; // [PROVEN] 0.25 limb thickness
 const RIG_UNSCALED = {
   thickness: THICK,
@@ -87,6 +90,12 @@ export const CONTROL = {
   crouchBodyImpulse: 15 * VS, // cie(false): corpsR.AddForce(dir * 15, Impulse)
   crouchCooldown: 2, // Invoke(TimeRetriveGoDown, 2)
   jumpStick: 0.7, // PlayerAbility: charge while direction.y > 0.7
+  shieldStick: -0.8, // PlayerAbility: energy shield charges while direction.y < -0.8
+  shieldSteps: 45, // PlayerAbility: shieldTime reaches 45 -> Shield.SetActive(true)
+  shieldColTime: 46, // PlayerAbility: charging needs PlayerDirection.ColTime >= 46 (recent ground contact)
+  shieldRadius: 2.2, // BouclierAbility.sizeMax 4.4 (newShield) as a diameter
+  shieldLife: 3, // [TUNED] seconds before the shield breaks on its own (original: 400 steps, standing still)
+  shieldCooldown: 3, // [TUNED] seconds after a shield breaks before the next can charge
   jumpSteps: 30, // GameManager.jumpTime default (PlayerPrefs) -> JUMP_TIME steps
   jumpImpulse: 175 * VS, // GameManager.jumpForce default -> Corps.AddForce(dir * F, Impulse)
   airGravityStart: 9.81, // GravityForce while ColTime >= 0
@@ -107,6 +116,8 @@ export const ARCADE = {
   airJumpSpeed: 12.5,
   airJumps: 1,
   coyoteTime: 0.12,
+  footReach: 0.8, // footing: a foot this close above the floor counts as standing
+  hipReach: 2.6, // ...or the hips this close (standing hip height is ~2.3)
   aimGain: 24, // 1/s toward the aim point
   aimMaxSpeed: 42,
   swingGain: 22, // 1/s: weapon angle servo toward the aim
@@ -115,7 +126,14 @@ export const ARCADE = {
 
 // ---- Party rules [TUNED] (arcade mode) ---------------------------------------------
 export const PARTY = {
-  knockbackGrowth: 1.2, // knockback × (1 + (1 − hp) × growth): low-health fighters fly further
+  launch: 0.18, // launch speed per point of a hit's push (whole-fighter velocity)
+  knockbackGrowth: 3.5, // launch × (1 + (1 − hp) × growth): low-health fighters fly much further
+  launchShot: 0.42, // projectile hits launch at this fraction of a melee hit...
+  launchBlast: 0.75, // ...explosions at this
+  launchMax: 40, // cap (units / s) so a finishing blow can't tunnel a fighter through a platform
+  hitstunMin: 5, // launches faster than this (units / s) put the fighter in hitstun...
+  hitstunPerSpeed: 0.03, // ...for this many seconds per unit of launch speed...
+  hitstunMax: 0.85, // ...up to this long
   meleeRefSpeed: 14, // melee damage × clamp(relative speed / ref, min, max)
   meleeMinMul: 0.5,
   meleeMaxMul: 1.7,
@@ -129,6 +147,7 @@ export const DEFAULT_SETTINGS = {
   DamageMultiplier: 1,
   JumpCharge: 0.6, // seconds holding up before the jump fires (GameManager.jumpTime 30 steps)
   JumpForce: 175, // GameManager.jumpForce
+  EnergyShield: true, // GameManager.EnergyShield: holding down raises a shield instead of dropping
   winScore: 5,
 };
 

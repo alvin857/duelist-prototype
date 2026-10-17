@@ -3,10 +3,13 @@ import { Engine } from './game/engine.js';
 import { FIXED_DT } from './game/constants.js';
 import { createInput } from './game/input.js';
 import { render, worldToScreen } from './game/render.js';
+import { drainSounds } from './audio/play.js';
+import { setHudSource, stageReady } from './ui/stage/stage.js';
 
 // Fixed-timestep loop: physics at 50 Hz (Unity's 0.02 s FixedUpdate), rendering at display rate.
 // local: indices of human-controlled players (input slots 0..n-1 map onto them in order).
-export default function GameCanvas({ config, onEvent, paused, touchRef, local = [0], touch = false }) {
+// background: a silent, input-free match (the main menu backdrop).
+export default function GameCanvas({ config, onEvent, paused, touchRef, local = [0], touch = false, background = false }) {
   const canvasRef = useRef(null);
   const onEventRef = useRef(onEvent);
   const pausedRef = useRef(paused);
@@ -22,9 +25,9 @@ export default function GameCanvas({ config, onEvent, paused, touchRef, local = 
       if (!p) return null;
       const s = worldToScreen(engine, p.center);
       const r = canvas.getBoundingClientRect();
-      return s && { x: s.x + r.left, y: s.y + r.top };
+      return s && { x: s.x + r.left, y: s.y + r.top, scale: engine.screen?.scale };
     };
-    const input = createInput({ touch: touchRef, screenPos, target: canvas });
+    const input = background ? { read: () => [], dispose() {} } : createInput({ touch: touchRef, screenPos, target: canvas });
     let raf = 0;
     let last = performance.now();
     let acc = 0;
@@ -36,8 +39,12 @@ export default function GameCanvas({ config, onEvent, paused, touchRef, local = 
     };
     resize();
     window.addEventListener('resize', resize);
+    // Damage plates on the PixiJS stage read the engine directly every frame.
+    if (!background) setHudSource({ world: () => engine, goal: () => engine.goal, local, top: touch });
 
     const frame = (now) => {
+      // Scheduled first so one failed frame can't stop the game loop.
+      raf = requestAnimationFrame(frame);
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       if (!pausedRef.current) {
@@ -50,8 +57,8 @@ export default function GameCanvas({ config, onEvent, paused, touchRef, local = 
           acc -= FIXED_DT;
         }
       }
-      render(ctx, engine, canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio || 1, { local, panelTop: touch });
-      raf = requestAnimationFrame(frame);
+      if (background) engine.sounds.length = 0; else drainSounds(engine);
+      render(ctx, engine, canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio || 1, { local, panelTop: touch, names: !background, plates: !background && stageReady() });
     };
     raf = requestAnimationFrame(frame);
 
@@ -59,8 +66,9 @@ export default function GameCanvas({ config, onEvent, paused, touchRef, local = 
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       input.dispose();
+      if (!background) setHudSource(null);
     };
-  }, [config, touchRef, local.join(), touch]);
+  }, [config, touchRef, local.join(), touch, background]);
 
   return <canvas ref={canvasRef} className="game-canvas" />;
 }

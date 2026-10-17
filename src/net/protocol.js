@@ -1,5 +1,6 @@
-import { CHAR_SCALE, RIG } from '../game/constants.js';
+import { CHAR_SCALE, RIG, WEAPON_SCALE } from '../game/constants.js';
 import { Barrier, Projectile, Summon, Tether, Zone } from '../game/fx.js';
+import { LavaRock, drawLavaRock } from '../game/hazards.js';
 import { STATUS } from '../game/stickman.js';
 import { WEAPONS } from '../game/weapons/index.js';
 
@@ -38,16 +39,20 @@ function encodePlayer(p) {
     b, w: p.weaponBodies.map((wb) => [...body(wb.body), wb.art ?? p.weaponKey, wb.loose ? 1 : 0]),
     hp: r3(p.hp), al: p.alive ? 1 : 0, st: statusMask(p), rc: p.readyColor, ch: r2(p.charge ?? 0),
     am: [r2(p.aim.x), r2(p.aim.y)], hd: p.weaponIsHidden ? 1 : 0, nx: p.ab?.next ?? 0, pr: (p.ab?.pcd ?? 0) <= 0 ? 1 : 0,
-    wk: p.weaponKey,
+    wk: p.weaponKey, tn: p.artTint ?? null,
   };
   if (p.weaponScale.l !== 1 || p.weaponScale.w !== 1) out.ws = [r2(p.weaponScale.l), r2(p.weaponScale.w)];
+  if (p.shieldTime > 0) out.sh = r2(p.shieldCharge);
+  const v = p.parts.torsoLower.body.getLinearVelocity();
+  out.v = [r2(v.x), r2(v.y)]; // for client-side prediction
+  if (p.ack) out.ak = p.ack;
   return out;
 }
 
 function encodeEntity(e) {
   const base = { i: e.nid, c: e.color, oc: e.owner?.color, ag: r2(e.age) };
   if (e instanceof Projectile) {
-    return { ...base, k: 'p', x: r3(e.pos.x), y: r3(e.pos.y), a: r3(e.body.getAngle()), s: e.style, r: e.r, sc: r2(e.scale), ak: e.o.artKey, ds: e.o.drawScale, tl: e.o.trail };
+    return { ...base, k: 'p', x: r3(e.pos.x), y: r3(e.pos.y), a: r3(e.body.getAngle()), s: e.style, r: e.r, ps: e.ps, sc: r2(e.scale), ak: e.o.artKey, ds: e.o.drawScale, tl: e.o.trail };
   }
   if (e instanceof Zone) {
     const o = e.o;
@@ -60,21 +65,33 @@ function encodeEntity(e) {
     return z;
   }
   if (e instanceof Barrier) {
-    return { ...base, k: 'b', x: r3(e.pos.x), y: r3(e.pos.y), a: r3(e.body.getAngle()), s: e.style, l: r2(e.life), w: e.w, h: e.h, pl: e.o.poly };
+    const out = { ...base, k: 'b', x: r3(e.pos.x), y: r3(e.pos.y), a: r3(e.body.getAngle()), s: e.style, l: r2(e.life), w: e.w, h: e.h, pl: e.o.poly };
+    if (e.r) { out.rr = r2(e.r); out.fl = r2(e.flash ?? 0); }
+    return out;
   }
   if (e instanceof Tether) return { ...base, k: 't', pa: pt(e.a()), pb: pt(e.b()) };
+  if (e instanceof LavaRock) return { ...base, k: 'r', x: r3(e.x), y: r3(e.y), a: r2(e.angle), r: e.r };
   if (e instanceof Summon) {
     const d = {};
     if (e.data.flash) d.flash = r2(e.data.flash);
     if (e.data.aim) d.aim = { x: r2(e.data.aim.x), y: r2(e.data.aim.y) };
+    if (e.data.size) d.size = e.data.size;
+    if (e.data.arm) d.arm = r2(e.data.arm);
+    if (e.v?.x) d.vx = r2(e.v.x);
     return { ...base, k: 's', x: r3(e.pos.x), y: r3(e.pos.y), s: e.style, hp: Number.isFinite(e.hp) ? e.hp : null, mh: Number.isFinite(e.maxHp) ? e.maxHp : null, d };
   }
   return null; // watchers and other invisible helpers
 }
 
 export function encodeSnapshot(engine, tick, events) {
+  const extra = {};
+  // Arena state: round time (moving platforms, wind, bridge), sudden-death hazard height,
+  // moving / crumbling platform states.
+  extra.rt = r3(engine.roundTime);
+  if (engine.hazardY !== engine.arena.deathY) extra.hz = r2(engine.hazardY);
+  if (engine.runtime?.dynamic.length) extra.pf = engine.runtime.encode();
   return {
-    t: 'snap', k: tick, sh: r2(engine.shake), sc: engine.score,
+    t: 'snap', k: tick, sh: r2(engine.shake), sc: engine.score, ...extra,
     p: engine.players.map(encodePlayer),
     e: engine.entities.map(encodeEntity).filter(Boolean),
     fx: engine.fxLog.splice(0).map(roundFx),
@@ -136,6 +153,7 @@ export class PlayerView {
   }
 
   apply(a, b, t) {
+    if (!this.applied) { a = b; t = 1; this.applied = true; } // first pose: no interpolation from nowhere
     for (let i = 0; i < PART_NAMES.length; i++) this.parts[PART_NAMES[i]].body.set(a.b, b.b, i * 3, t);
     this.bout.set(a.b, b.b, PART_NAMES.length * 3, t);
     const same = a.w.length === b.w.length;
@@ -154,8 +172,10 @@ export class PlayerView {
     this.mask = b.st;
     this.readyColor = b.rc;
     this.charge = b.ch;
+    this.shieldCharge = b.sh ?? 0;
     this.aim = { x: b.am[0], y: b.am[1] };
     this.weaponIsHidden = !!b.hd;
+    this.artTint = b.tn;
     this.ab = { next: b.nx, pcd: b.pr ? 0 : 1 };
     this.weaponScale = b.ws ? { l: b.ws[0], w: b.ws[1] } : { l: 1, w: 1 };
   }
@@ -167,7 +187,7 @@ export class PlayerView {
 
   get center() { return this.parts.torsoLower.body.getPosition(); }
   get headPos() { return this.parts.head.body.getPosition(); }
-  get artScale() { return { l: this.weaponScale.l * CHAR_SCALE, w: this.weaponScale.w * CHAR_SCALE }; }
+  get artScale() { return { l: this.weaponScale.l * CHAR_SCALE * WEAPON_SCALE, w: this.weaponScale.w * CHAR_SCALE * WEAPON_SCALE }; }
   get drawScale() { return (this.has('shrink') ? 0.7 : 1) * (this.has('enlarge') || this.has('giant') ? 1.3 : 1); }
   get jumpChargeRatio() { return 0; }
   get weaponTip() {
@@ -199,6 +219,7 @@ class ProjectileView extends EntityView {
   update(a, b, t) {
     super.update(a, b, t);
     this.r = b.r;
+    this.ps = b.ps ?? 1;
     this.scale = b.sc;
     this.o = { artKey: b.ak, drawScale: b.ds };
     if (b.tl) {
@@ -237,7 +258,9 @@ class BarrierView extends EntityView {
     this.life = b.l;
     this.w = b.w;
     this.h = b.h;
-    this.o = { poly: b.pl };
+    this.r = a.rr === undefined ? b.rr : lerp(a.rr, b.rr, t);
+    this.flash = b.fl ?? 0;
+    this.o = { poly: b.pl, r: b.rr };
   }
   draw(ctx, art) { art.barrier(ctx, this); }
 }
@@ -264,7 +287,13 @@ class SummonView extends EntityView {
   draw(ctx, art) { art.summon(ctx, this); }
 }
 
-const VIEW = { p: ProjectileView, z: ZoneView, b: BarrierView, t: TetherView, s: SummonView };
+class RockView extends EntityView {
+  constructor(d) { super(d); this.layer = 'front'; }
+  update(a, b, t) { super.update(a, b, t); this.r = b.r; }
+  draw(ctx) { drawLavaRock(ctx, { x: this.x, y: this.y, r: this.r, angle: this.angle ?? 0 }); }
+}
+
+const VIEW = { p: ProjectileView, z: ZoneView, b: BarrierView, t: TetherView, s: SummonView, r: RockView };
 
 // Keeps entity views alive across snapshots (projectile trails need history).
 export function syncEntities(views, a, b, t) {

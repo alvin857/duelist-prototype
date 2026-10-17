@@ -1,9 +1,11 @@
 import { CHAR_SCALE as S } from './constants.js';
+import { drawFootball } from './pixiFootball.js';
 import { drawWeaponArt } from './weaponArt.js';
 
 // Drawing for ability entities (world coordinates, y up). Styles are keyed by the `style`
 // strings used in weapons/*.js.
 const O = '#141826';
+const PORTAL_R = 1.6; // drawn half-height of a portal (matches PORTAL in weapons/special.js)
 
 const glowOn = (c, color, blur = 14) => { c.shadowColor = color; c.shadowBlur = blur; };
 const glowOff = (c) => { c.shadowBlur = 0; };
@@ -23,7 +25,7 @@ function trail(c, e) {
   c.beginPath();
   e.trail.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
   c.strokeStyle = alpha(e.color, 0.45);
-  c.lineWidth = (e.r ?? 0.2) * 1.2 * S;
+  c.lineWidth = (e.r ?? 0.2) * 1.2 * S * (e.ps ?? 1);
   c.lineCap = 'round';
   c.stroke();
 }
@@ -65,8 +67,18 @@ const PROJ = {
   card(c, e) { c.fillStyle = '#ffffff'; c.strokeStyle = O; c.lineWidth = 0.03; c.fillRect(-0.15, -0.1, 0.3, 0.2); c.strokeRect(-0.15, -0.1, 0.3, 0.2); c.fillStyle = e.color; c.fillRect(-0.1, -0.06, 0.2, 0.12); },
   arrow(c, e) { c.strokeStyle = '#8a5a34'; c.lineWidth = 0.05; c.beginPath(); c.moveTo(-0.35, 0); c.lineTo(0.3, 0); c.stroke(); c.fillStyle = '#d0d6dc'; c.beginPath(); c.moveTo(0.42, 0); c.lineTo(0.28, 0.07); c.lineTo(0.28, -0.07); c.fill(); c.fillStyle = e.owner.color; c.fillRect(-0.38, -0.06, 0.12, 0.12); },
   kunai(c, e) { c.fillStyle = '#d0d6dc'; c.beginPath(); c.moveTo(0.28, 0); c.lineTo(0.05, 0.06); c.lineTo(0.05, -0.06); c.fill(); c.fillStyle = '#1b1b22'; c.fillRect(-0.25, -0.03, 0.3, 0.06); c.fillStyle = e.color; c.fillRect(-0.2, -0.04, 0.1, 0.08); disc(c, -0.28, 0, 0.05, null, '#9aa3ad', 0.02); },
-  net(c) { c.strokeStyle = '#e8e8e8'; c.lineWidth = 0.025; for (let i = -3; i <= 3; i++) { c.beginPath(); c.moveTo(i * 0.2, -0.45); c.lineTo(i * 0.2, 0.45); c.stroke(); c.beginPath(); c.moveTo(-0.7, i * 0.14); c.lineTo(0.7, i * 0.14); c.stroke(); } },
-  football(c, e) { drawWeaponArt(c, 'football', e.owner.color, null, e.age); },
+  // Goal net: frame + mesh, opening up (scaling) over its first 0.3 s of flight.
+  net(c, e) {
+    const k = (e.o.drawScale ?? 1) * Math.min(1, 0.4 + e.age * 2);
+    c.scale(k, k);
+    c.strokeStyle = 'rgba(20,24,38,0.5)'; c.lineWidth = 0.05;
+    c.strokeRect(-0.7, -0.45, 1.4, 0.9);
+    c.strokeStyle = '#f4f4f4'; c.lineWidth = 0.025;
+    for (let i = -3; i <= 3; i++) { c.beginPath(); c.moveTo(i * 0.2, -0.45); c.lineTo(i * 0.2 + Math.sin(e.age * 9 + i) * 0.03, 0.45); c.stroke(); c.beginPath(); c.moveTo(-0.7, i * 0.14); c.lineTo(0.7, i * 0.14); c.stroke(); }
+    c.strokeStyle = '#ff3c3c'; c.lineWidth = 0.06; c.strokeRect(-0.7, -0.45, 1.4, 0.9);
+  },
+  // Centred on the physics circle (the held art sits 0.3 up its weapon frame).
+  football(c, e) { if (!drawFootball(c, 0, 0, e.r, e.owner.color)) { c.translate(0, 0.3); drawWeaponArt(c, 'football', e.owner.color, null, e.age); } },
   shell(c, e) { c.translate(0, 0.3); drawWeaponArt(c, 'shell', e.owner.color, e.color, e.age); },
   blueshell(c, e) { c.translate(0, 0.3); drawWeaponArt(c, 'shell', e.owner.color, '#3c8cff', e.age); c.fillStyle = '#ffffff'; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * 0.32, -0.15, 0.18, 0.08, s * 0.5, 0, Math.PI * 2); c.fill(); } },
   shuriken(c, e) { c.translate(0, 0.25); drawWeaponArt(c, 'shuriken', e.owner.color, null, e.age); },
@@ -85,7 +97,46 @@ const PROJ = {
   spring(c, e) { c.translate(0, 0.3); drawWeaponArt(c, 'spring', e.owner.color, null, e.age); },
   bottle(c, e) { c.translate(0, 0.35); drawWeaponArt(c, 'potion', e.owner.color, e.color, e.age); },
   trash(c, e) { c.fillStyle = '#9aa3ad'; c.fillRect(-e.r * 0.8, -e.r, e.r * 1.6, e.r * 1.8); c.strokeStyle = O; c.lineWidth = 0.04; c.strokeRect(-e.r * 0.8, -e.r, e.r * 1.6, e.r * 1.8); c.fillStyle = '#6c7380'; c.fillRect(-e.r * 0.9, e.r * 0.75, e.r * 1.8, 0.12); },
-  wind(c, e) { c.strokeStyle = e.color; c.lineWidth = 0.06; for (const k of [-0.15, 0, 0.15]) { c.beginPath(); c.moveTo(-0.4, k); c.quadraticCurveTo(0, k + 0.12, 0.35, k); c.stroke(); } },
+  // Fan gust: a translucent half-disc of air with its round side leading, a bright rim and
+  // wind streaks racing back through it. Fades out at the end of its flight.
+  gust(c, e) {
+    const fade = Math.max(0, Math.min(1, (0.85 - e.age) / 0.25)) * Math.min(1, e.age / 0.06 + 0.3);
+    c.globalAlpha *= fade;
+    const R = 1.3, x0 = -0.75; // half-disc: centre at x0, round side toward +x (travel)
+    const half = () => { c.beginPath(); c.arc(x0, 0, R, -Math.PI / 2, Math.PI / 2); c.closePath(); };
+    const g = c.createRadialGradient(x0, 0, R * 0.15, x0, 0, R);
+    g.addColorStop(0, 'rgba(232,244,255,0.04)');
+    g.addColorStop(0.7, 'rgba(232,244,255,0.22)');
+    g.addColorStop(1, 'rgba(255,255,255,0.5)');
+    half(); c.fillStyle = g; c.fill();
+    c.lineCap = 'round';
+    c.strokeStyle = 'rgba(20,24,38,0.2)'; c.lineWidth = 0.11;
+    c.beginPath(); c.arc(x0, 0, R, -1.45, 1.45); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 0.06;
+    c.beginPath(); c.arc(x0, 0, R, -1.45, 1.45); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.4)'; c.lineWidth = 0.03;
+    c.beginPath(); c.arc(x0, 0, R * 0.78, -1.3, 1.3); c.stroke();
+    // Wind streaks streaming backward inside the half-disc.
+    c.save(); half(); c.clip();
+    for (let i = 0; i < 11; i++) {
+      const y = (i / 10 - 0.5) * 2.1;
+      const ph = (e.age * 3.2 + i * 0.37) % 1;
+      const reach = Math.sqrt(Math.max(0, R * R - y * y));
+      const x = x0 + reach - ph * (reach + 0.3);
+      const len = 0.22 + (i % 3) * 0.08;
+      c.strokeStyle = `rgba(255,255,255,${0.8 * (1 - ph)})`;
+      c.lineWidth = 0.04;
+      c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x - len / 2, y + 0.06 * Math.sin(i * 1.7), x - len, y); c.stroke();
+    }
+    c.restore();
+  },
+  // White gusts with a dark under-stroke so they stay visible against light skies.
+  wind(c, e) {
+    for (const [col, w] of [['rgba(20,24,38,0.55)', 0.13], ['#ffffff', 0.07]]) {
+      c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round';
+      for (const k of [-0.18, 0, 0.18]) { c.beginPath(); c.moveTo(-0.45, k); c.quadraticCurveTo(0, k + 0.14, 0.4, k); c.stroke(); }
+    }
+  },
 };
 
 const ZONE = {
@@ -95,7 +146,13 @@ const ZONE = {
   bubblefill(c, z, r) { disc(c, 0, 0, r, alpha(z.color, 0.25), alpha('#ffffff', 0.8), 0.05); disc(c, -r * 0.4, r * 0.4, r * 0.15, 'rgba(255,255,255,0.6)', null); },
   foam(c, z, r) { for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + z.age * 5; disc(c, Math.cos(a) * r * 0.7, Math.sin(a) * r * 0.7, 0.25, alpha(z.color, 0.7), null); } },
   smoke(c, z, r) { for (let i = 0; i < 7; i++) { const a = i * 1.7 + z.age; disc(c, Math.cos(a) * r * 0.5, Math.sin(a * 1.3) * r * 0.4, r * 0.45, alpha(z.color, 0.22 * Math.min(1, z.life)), null); } },
-  tornado(c, z) { if (z.delay > 0) { disc(c, 0, 0, 0.4, null, alpha(z.color, 0.6), 0.04); return; } c.strokeStyle = alpha(z.color, 0.75); c.lineWidth = 0.08; for (let i = 0; i < 6; i++) { const y = -1.4 + i * 0.6; const w = 0.4 + i * 0.25; c.beginPath(); c.ellipse(Math.sin(z.age * 8 + i) * 0.15, y, w, 0.15, 0, 0, Math.PI * 2); c.stroke(); } },
+  tornado(c, z) {
+    if (z.delay > 0) { disc(c, 0, 0, 0.4, null, alpha(z.color, 0.6), 0.04); return; }
+    for (const [col, w] of [['rgba(20,24,38,0.4)', 0.15], ['#ffffff', 0.08]]) {
+      c.strokeStyle = col; c.lineWidth = w;
+      for (let i = 0; i < 6; i++) { const y = -1.4 + i * 0.6; const ww = 0.4 + i * 0.25; c.beginPath(); c.ellipse(Math.sin(z.age * 8 + i) * 0.15, y, ww, 0.15, 0, 0, Math.PI * 2); c.stroke(); }
+    }
+  },
   fire(c, z, r) { glowOn(c, '#ff6a2a', 24); disc(c, 0, 0, r * 0.8, alpha('#ff6a2a', 0.55), null); disc(c, 0, 0, r * 0.45, alpha('#ffe23c', 0.6), null); glowOff(c); },
   notes(c, z, r) { for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + z.age * 2; c.save(); c.translate(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8); PROJ.note(c, { color: z.color }); c.restore(); } },
   blackhole(c, z, r) { glowOn(c, z.color, 30); disc(c, 0, 0, 0.7, '#05060a', z.color, 0.08); glowOff(c); c.strokeStyle = alpha(z.color, 0.35); c.lineWidth = 0.05; for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(0, 0, r * (0.3 + ((z.age * 0.8 + i / 3) % 1) * 0.7), 0, Math.PI * 2); c.stroke(); } },
@@ -115,33 +172,223 @@ const ZONE = {
     c.setLineDash([]);
   },
   whirlpool(c, z, r) { c.strokeStyle = alpha(z.color, 0.6); c.lineWidth = 0.08; for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(0, 0, r * (0.4 + i * 0.25), z.age * 8 + i, z.age * 8 + i + 4); c.stroke(); } },
+  // Portal: a tall glowing oval (about the height of a fighter), swirling inside; black once linked.
   portal(c, z) {
-    const r = 0.8;
-    glowOn(c, z.color, 20);
-    c.beginPath(); c.ellipse(0, 0, r * 0.55, r, 0, 0, Math.PI * 2);
+    const r = PORTAL_R;
+    glowOn(c, z.color, 28);
+    c.beginPath(); c.ellipse(0, 0, r * 0.6, r, 0, 0, Math.PI * 2);
     c.fillStyle = z.linked ? '#05060a' : alpha(z.color, 0.35); c.fill();
-    c.strokeStyle = z.color; c.lineWidth = 0.12; c.stroke();
+    c.strokeStyle = z.color; c.lineWidth = 0.2; c.stroke();
     glowOff(c);
+    c.save();
+    c.beginPath(); c.ellipse(0, 0, r * 0.6, r, 0, 0, Math.PI * 2); c.clip();
+    c.strokeStyle = alpha(z.linked ? z.color : '#ffffff', 0.45); c.lineWidth = 0.07;
+    for (let i = 0; i < 3; i++) {
+      const k = 1 - ((z.age * 0.7 + i / 3) % 1);
+      c.beginPath(); c.ellipse(0, 0, r * 0.6 * k, r * k, 0, z.age * 3 + i * 2, z.age * 3 + i * 2 + 4); c.stroke();
+    }
+    c.restore();
+    c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 0.06;
+    c.beginPath(); c.ellipse(0, 0, r * 0.6 - 0.12, r - 0.12, 0, 2.2, 3.4); c.stroke();
   },
   card(c, z) { PROJ.card(c, { color: z.color }); },
+  // A caught player wrapped in the goal net.
+  netwrap(c, z, r) {
+    c.strokeStyle = 'rgba(20,24,38,0.45)'; c.lineWidth = 0.08;
+    c.beginPath(); c.ellipse(0, 0, r * 0.7, r, 0, 0, Math.PI * 2); c.stroke();
+    c.save(); c.beginPath(); c.ellipse(0, 0, r * 0.7, r, 0, 0, Math.PI * 2); c.clip();
+    c.strokeStyle = '#f4f4f4'; c.lineWidth = 0.035;
+    for (let i = -6; i <= 6; i++) {
+      c.beginPath(); c.moveTo(i * 0.22 - r, -r); c.lineTo(i * 0.22 + r, r); c.stroke();
+      c.beginPath(); c.moveTo(i * 0.22 + r, -r); c.lineTo(i * 0.22 - r, r); c.stroke();
+    }
+    c.restore();
+    c.strokeStyle = '#ff3c3c'; c.lineWidth = 0.06; c.beginPath(); c.ellipse(0, 0, r * 0.7, r, 0, 0, Math.PI * 2); c.stroke();
+  },
 };
+
+// Energy shield bubble: translucent team-coloured dome with a drifting hex lattice, a bright
+// rim, a glassy highlight, and a white flash when it blocks a hit.
+function energyShield(c, b) {
+  const r = b.r ?? 2;
+  const col = b.color;
+  const g = c.createRadialGradient(0, 0, r * 0.2, 0, 0, r);
+  g.addColorStop(0, alpha(col, 0.04));
+  g.addColorStop(0.75, alpha(col, 0.14));
+  g.addColorStop(1, alpha(col, 0.38));
+  glowOn(c, col, 22);
+  disc(c, 0, 0, r, g, alpha(col, 0.95), 0.09);
+  glowOff(c);
+  c.save();
+  c.beginPath(); c.arc(0, 0, r * 0.97, 0, Math.PI * 2); c.clip();
+  // Hex lattice, slowly drifting upward.
+  const hs = 0.42;
+  const dy = (b.age * 0.25) % (hs * Math.sqrt(3));
+  c.strokeStyle = alpha('#ffffff', 0.16); c.lineWidth = 0.035;
+  c.beginPath();
+  for (let row = -8; row <= 8; row++) {
+    for (let col2 = -6; col2 <= 6; col2++) {
+      const cx = col2 * hs * 1.5, cy = row * hs * Math.sqrt(3) + (col2 % 2 ? hs * Math.sqrt(3) / 2 : 0) + dy;
+      if (Math.hypot(cx, cy) > r + hs) continue;
+      for (let k = 0; k <= 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        const x = cx + Math.cos(a) * hs * 0.95, y = cy + Math.sin(a) * hs * 0.95;
+        if (k) c.lineTo(x, y); else c.moveTo(x, y);
+      }
+    }
+  }
+  c.stroke();
+  // A shimmer band sweeping across.
+  const sweep = ((b.age * 0.6) % 1.6 - 0.3) * 2 * r - r;
+  const sg = c.createLinearGradient(sweep - 0.5, sweep - 0.5, sweep + 0.5, sweep + 0.5);
+  sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.18)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = sg; c.fillRect(-r, -r, 2 * r, 2 * r);
+  if (b.flash > 0) { c.fillStyle = `rgba(255,255,255,${Math.min(0.6, b.flash * 4)})`; c.fillRect(-r, -r, 2 * r, 2 * r); }
+  c.restore();
+  // Glassy highlight on the upper left, and a thin inner rim.
+  c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 0.07; c.lineCap = 'round';
+  c.beginPath(); c.arc(0, 0, r * 0.84, Math.PI * 0.58, Math.PI * 0.86); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 0.03;
+  c.beginPath(); c.arc(0, 0, r * 0.93, 0, Math.PI * 2); c.stroke();
+}
+
+// Ice Mountain: a faceted glacier peak (lit and shaded faces, snow cap, crevasse lines,
+// twinkling glints, frosty mist at the base) that rises out of the ground when it appears.
+function iceMountain(c, b) {
+  const [, [bw], [, h]] = b.o.poly; // poly: base left, base right, peak
+  const rise = Math.min(1, b.age / 0.22);
+  c.scale(1, 0.25 + 0.75 * (1 - (1 - rise) * (1 - rise)) + Math.sin(Math.min(1, b.age / 0.35) * Math.PI) * 0.06);
+  const P = (x, y) => [x * bw, y * h]; // normalised -1..1 across the base, 0..1 up
+  const path = (pts) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); };
+  const peak = P(0, 1), ridgeFoot = P(0.18, 0);
+  // Silhouette with a soft cold glow.
+  glowOn(c, '#9feaff', 26);
+  path([P(-1, 0), P(1, 0), peak]); c.fillStyle = '#7cc8ec'; c.fill();
+  glowOff(c);
+  // Lit left face and shaded right face, split along the main ridge.
+  let g = c.createLinearGradient(-bw, 0, 0, h);
+  g.addColorStop(0, '#bfeeff'); g.addColorStop(0.6, '#e6faff'); g.addColorStop(1, '#ffffff');
+  path([P(-1, 0), ridgeFoot, peak]); c.fillStyle = g; c.fill();
+  g = c.createLinearGradient(bw, 0, 0, h);
+  g.addColorStop(0, '#2f7fbf'); g.addColorStop(0.55, '#5aa9de'); g.addColorStop(1, '#a8e2fb');
+  path([ridgeFoot, P(1, 0), peak]); c.fillStyle = g; c.fill();
+  // Lesser peaks in front, each with its own lit / shaded faces.
+  for (const [x0, x1, top, ridge] of [[-0.85, -0.05, 0.42, -0.42], [0.25, 0.95, 0.34, 0.62]]) {
+    const tp = P(ridge, top), base = P((x0 + x1) / 2 + 0.08, 0);
+    path([P(x0, 0), base, tp]); c.fillStyle = 'rgba(222,248,255,0.92)'; c.fill();
+    path([base, P(x1, 0), tp]); c.fillStyle = 'rgba(72,150,208,0.9)'; c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 0.04;
+    c.beginPath(); c.moveTo(...tp); c.lineTo(...base); c.stroke();
+  }
+  // Snow cap with a jagged hem.
+  path([P(-0.3, 0.68), P(-0.17, 0.62), P(-0.07, 0.7), P(0.04, 0.6), P(0.13, 0.67), P(0.24, 0.63), peak]);
+  c.fillStyle = '#ffffff'; c.fill();
+  // Ridge and crevasse lines.
+  c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 0.05; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(...peak); c.lineTo(...ridgeFoot); c.stroke();
+  c.strokeStyle = 'rgba(30,90,150,0.45)'; c.lineWidth = 0.035;
+  c.beginPath();
+  c.moveTo(...P(0.45, 0.35)); c.lineTo(...P(0.36, 0.22)); c.lineTo(...P(0.42, 0.1));
+  c.moveTo(...P(-0.5, 0.28)); c.lineTo(...P(-0.38, 0.18));
+  c.moveTo(...P(0.15, 0.5)); c.lineTo(...P(0.24, 0.4));
+  c.stroke();
+  // Outline.
+  path([P(-1, 0), P(1, 0), peak]); c.strokeStyle = '#1d4f7a'; c.lineWidth = 0.07; c.lineJoin = 'round'; c.stroke();
+  // Twinkling glints.
+  for (const [x, y, ph] of [[-0.35, 0.45, 0], [0.12, 0.82, 1.7], [-0.62, 0.15, 3.1], [0.5, 0.22, 4.4]]) {
+    const k = Math.max(0, Math.sin(b.age * 3 + ph));
+    if (k < 0.2) continue;
+    const [gx, gy] = P(x, y), sz = 0.22 * k;
+    c.fillStyle = `rgba(255,255,255,${0.9 * k})`;
+    c.beginPath(); c.moveTo(gx, gy + sz); c.lineTo(gx + sz * 0.22, gy); c.lineTo(gx, gy - sz); c.lineTo(gx - sz * 0.22, gy); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(gx - sz, gy); c.lineTo(gx, gy + sz * 0.22); c.lineTo(gx + sz, gy); c.lineTo(gx, gy - sz * 0.22); c.closePath(); c.fill();
+  }
+  // Frosty mist hugging the base; meltwater drips as it fades out.
+  for (let i = 0; i < 5; i++) {
+    const x = (-0.9 + i * 0.45) * bw + Math.sin(b.age * 1.5 + i) * 0.15;
+    c.fillStyle = 'rgba(235,250,255,0.35)';
+    c.beginPath(); c.ellipse(x, 0.05, 0.6, 0.22, 0, 0, Math.PI * 2); c.fill();
+  }
+  if (b.life < 0.8) {
+    c.fillStyle = 'rgba(150,215,245,0.8)';
+    for (let i = 0; i < 4; i++) {
+      const x = (-0.6 + i * 0.4) * bw, y = h * (0.3 + 0.1 * (i % 2)) - ((b.age * 2 + i * 0.3) % 1) * h * 0.3;
+      c.beginPath(); c.ellipse(x * (1 - y / h), y, 0.06, 0.1, 0, 0, Math.PI * 2); c.fill();
+    }
+  }
+}
 
 const SEGMENT = {
   pillar: { width: (z) => z.o.width * 2, color: (z) => alpha(z.color, 0.4), glow: true },
   wire: { width: () => 0.06, color: (z) => z.color, glow: true, jitter: true },
-  windtrail: { width: (z) => z.o.width * 1.4, color: (z) => alpha(z.color, 0.25) },
+  windtrail: { width: (z) => z.o.width * 1.4, color: (z) => alpha(z.color, 0.45), glow: true },
   laser: { width: () => 0.18, color: (z) => z.color, glow: true },
   bolt: { width: () => 0.12, color: (z) => '#ffffff', glow: true, jitter: true },
 };
 
+// Katana Dragon: a serpentine eastern dragon whose body follows the projectile's trail, with
+// scales, a gold dorsal crest and belly, a horned head, flowing whiskers and a glowing eye.
+function drawDragon(c, e) {
+  const pts = [...(e.trail ?? []), e.pos];
+  const k = S * (e.ps ?? 1);
+  const n = pts.length;
+  if (n < 2) return;
+  const width = (i) => (0.2 + 0.42 * Math.pow(i / (n - 1), 0.7)) * k;
+  // body: back to front, overlapping scaled segments
+  for (let i = 0; i < n - 1; i++) {
+    const p = pts[i], q = pts[i + 1];
+    const a = Math.atan2(q.y - p.y, q.x - p.x);
+    const wv = width(i);
+    // serpentine sway across the path, fading to nothing at the head
+    const sway = Math.sin(i * 0.55 - e.age * 9) * 0.55 * k * (1 - i / (n - 1));
+    c.save(); c.translate(p.x - Math.sin(a) * sway, p.y + Math.cos(a) * sway); c.rotate(a);
+    disc(c, 0, 0, wv, i % 2 ? '#3a8cff' : '#2f78e6', O, 0.03 * k);
+    c.fillStyle = '#ffd23c';
+    c.beginPath(); c.ellipse(0, -wv * 0.55, wv * 0.7, wv * 0.32, 0, 0, Math.PI * 2); c.fill(); // belly
+    c.fillStyle = '#ff9a2a';
+    c.beginPath(); c.moveTo(-wv * 0.5, wv * 0.8); c.lineTo(0, wv * 1.45); c.lineTo(wv * 0.5, wv * 0.8); c.fill(); // crest
+    c.restore();
+  }
+  // head
+  // head faces the flight direction (the projectile body turns with its velocity)
+  const h = pts[n - 1];
+  const ang = e.body.getAngle();
+  const hk = k * 1.9;
+  c.save(); c.translate(h.x, h.y); c.rotate(ang); c.scale(hk, Math.cos(ang) < 0 ? -hk : hk);
+  glowOn(c, '#5cc8ff', 18);
+  c.fillStyle = '#3a8cff'; c.strokeStyle = O; c.lineWidth = 0.035;
+  c.beginPath(); c.moveTo(-0.32, 0.3); c.quadraticCurveTo(0.2, 0.36, 0.62, 0.12); c.lineTo(0.66, -0.02); c.quadraticCurveTo(0.3, -0.12, 0.18, -0.26); c.quadraticCurveTo(-0.1, -0.3, -0.32, -0.22); c.closePath(); c.fill(); c.stroke();
+  glowOff(c);
+  // open jaw and teeth
+  c.fillStyle = '#c8203a'; c.beginPath(); c.moveTo(0.18, -0.06); c.lineTo(0.62, -0.02); c.lineTo(0.5, -0.2); c.closePath(); c.fill();
+  c.fillStyle = '#ffffff'; for (const x of [0.32, 0.44]) { c.beginPath(); c.moveTo(x, -0.05); c.lineTo(x + 0.04, -0.12); c.lineTo(x + 0.08, -0.04); c.fill(); }
+  // horns and mane
+  c.fillStyle = '#ffd23c';
+  c.beginPath(); c.moveTo(-0.1, 0.28); c.quadraticCurveTo(-0.35, 0.6, -0.62, 0.62); c.quadraticCurveTo(-0.32, 0.42, -0.22, 0.24); c.fill(); c.stroke();
+  c.fillStyle = '#ff9a2a';
+  for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(-0.3 + i * 0.05, 0.22); c.lineTo(-0.6 - i * 0.08, 0.1 - i * 0.12 + Math.sin(e.age * 12 + i) * 0.04); c.lineTo(-0.28 + i * 0.05, 0.05); c.fill(); }
+  // eye
+  glowOn(c, '#ffe23c', 10); disc(c, 0.22, 0.12, 0.06, '#ffe23c', O, 0.02); glowOff(c);
+  disc(c, 0.235, 0.12, 0.025, O, null);
+  // whiskers trailing back
+  c.strokeStyle = '#ffd23c'; c.lineWidth = 0.03;
+  for (const s of [1, -1]) {
+    c.beginPath(); c.moveTo(0.5, 0.05 * s);
+    c.bezierCurveTo(0.2, 0.3 * s + Math.sin(e.age * 9) * 0.1, -0.3, 0.1 * s, -0.75, 0.25 * s + Math.sin(e.age * 9 + 1) * 0.12);
+    c.stroke();
+  }
+  c.restore();
+}
+
 export const fxArt = {
   projectile(c, e) {
+    if (e.style === 'dragon') { drawDragon(c, e); return; }
     if (e.trail?.length) trail(c, e);
     const p = e.pos;
     c.save();
     c.translate(p.x, p.y);
     c.rotate(e.body.getAngle());
-    c.scale(S, S);
+    c.scale(S * (e.ps ?? 1), S * (e.ps ?? 1));
     (PROJ[e.style] ?? PROJ.orb)(c, e);
     c.restore();
   },
@@ -192,6 +439,8 @@ export const fxArt = {
     c.scale(S, S);
     const fade = Math.min(1, b.life * 2);
     c.globalAlpha = fade;
+    if (b.style === 'energyshield') { energyShield(c, b); c.restore(); return; }
+    if (b.o.poly && b.style === 'ice') { iceMountain(c, b); c.restore(); return; }
     if (b.o.poly) {
       c.beginPath(); b.o.poly.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath();
       c.fillStyle = alpha('#bff4ff', 0.85); c.fill(); c.strokeStyle = '#5cb8d8'; c.lineWidth = 0.06; c.stroke();
@@ -239,14 +488,22 @@ export const fxArt = {
         break;
       }
       case 'snowman': {
-        disc(c, 0, -0.25, 0.45, '#f4fbff'); disc(c, 0, 0.4, 0.3, '#f4fbff');
-        disc(c, -0.1, 0.45, 0.04, O, null); disc(c, 0.1, 0.45, 0.04, O, null);
-        c.fillStyle = '#ff9a2a'; c.beginPath(); c.moveTo(0, 0.38); c.lineTo(0.22, 0.35); c.lineTo(0, 0.32); c.fill();
+        const k = s.data.size ?? 1;
+        c.scale(k, k);
+        const face = (s.data.vx ?? 0) < 0 ? -1 : 1;
+        // Three stacked snowballs, coal buttons and eyes, carrot nose, scarf in the owner's colour.
+        disc(c, 0, -0.32, 0.42, '#f4fbff'); disc(c, 0, 0.22, 0.32, '#f4fbff'); disc(c, 0, 0.66, 0.22, '#f4fbff');
+        for (const y of [-0.2, -0.38]) disc(c, 0, y, 0.035, O, null);
+        disc(c, 0.07 * face - 0.06, 0.71, 0.03, O, null); disc(c, 0.07 * face + 0.06, 0.71, 0.03, O, null);
+        c.fillStyle = '#ff9a2a'; c.beginPath(); c.moveTo(0.04 * face, 0.66); c.lineTo(0.26 * face, 0.62); c.lineTo(0.04 * face, 0.6); c.fill();
+        c.fillStyle = s.owner.color; c.fillRect(-0.24, 0.42, 0.48, 0.09); c.fillRect(0.08 * face, 0.27, 0.09, 0.17);
+        c.fillStyle = '#2a2e38'; c.fillRect(-0.18, 0.84, 0.36, 0.05); c.fillRect(-0.12, 0.88, 0.24, 0.16);
         c.strokeStyle = '#7a4524'; c.lineWidth = 0.05;
-        const swing = Math.sin(s.age * 6) * 0.5;
-        c.beginPath(); c.moveTo(-0.35, 0); c.lineTo(-0.7, 0.2 + swing); c.moveTo(0.35, 0); c.lineTo(0.7, 0.2 - swing); c.stroke();
-        c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(-0.5, 0.85, 1, 0.14);
-        c.fillStyle = '#35d84a'; c.fillRect(-0.5, 0.85, Math.max(0, s.hp / s.maxHp), 0.14);
+        const swing = Math.sin(s.age * 6) * 0.3;
+        const throwArm = (s.data.arm ?? 0) > 0 ? 0.9 : 0;
+        c.beginPath(); c.moveTo(-0.3 * face, 0.22); c.lineTo(-0.66 * face, 0.4 + swing); c.moveTo(0.3 * face, 0.22); c.lineTo(0.66 * face, 0.4 - swing + throwArm); c.stroke();
+        c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(-0.5, 1.12, 1, 0.12);
+        c.fillStyle = '#35d84a'; c.fillRect(-0.5, 1.12, Math.max(0, s.hp / s.maxHp), 0.12);
         break;
       }
       case 'cloud': {

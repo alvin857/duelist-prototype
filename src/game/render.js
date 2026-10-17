@@ -1,6 +1,9 @@
 import { nextSpecial } from './abilities.js';
-import { ARENA_SCALE as A, CHAR_SCALE as S, RIG } from './constants.js';
+import { ARENA_SCALE as A, CHAR_SCALE as S, CONTROL, RIG, WEAPON_SCALE } from './constants.js';
 import { fxArt } from './fxArt.js';
+import { drawGameParticles } from './particleArt.js';
+import { particlesReady } from './pixiParticles.js';
+import { MAP_ART } from './mapArt.js';
 import { drawWeapon } from './weaponArt.js';
 
 // Visual style follows community-wiki screenshots: flat-colour stickmen with a dark outline
@@ -13,16 +16,6 @@ const THEMES = {
     sky: ['#3cb7b5', '#145f68'],
     hazard: { top: '#7fe3da', body: '#1f8f92', deep: '#0f5c63', foam: '#d9fffb' },
     slab: { fill: '#8f9ba6', shade: '#5f6b76', top: '#a5cf3b' },
-  },
-  lava: {
-    sky: ['#4f9a55', '#93cba2'],
-    hazard: { top: '#ffb21a', body: '#ff5a1f', deep: '#e0261a', foam: '#ffd35a' },
-    slab: { fill: '#7b2b31', shade: '#541b20', top: '#f4f1ea' },
-  },
-  neon: {
-    sky: ['#04101c', '#0b2a3d'],
-    hazard: null,
-    slab: { fill: '#10151f', shade: '#06080d', top: '#38f2ff', stripe: '#ff9a1f' },
   },
   plain: {
     sky: ['#8a8a8a', '#7a7a7a'],
@@ -38,60 +31,104 @@ export function worldToScreen(engine, p) {
   return { x: v.w / 2 + (p.x - v.cx) * v.scale, y: v.h * 0.58 - (p.y - v.cy) * v.scale };
 }
 
-// opts.local: indices of players controlled on this screen (ability panels), opts.names: show name tags.
+// opts.local: indices of players controlled on this screen (ability panels, YOU / P1 markers),
+// opts.plates: the stage HUD is up (skip the 2D ability panel),
+// opts.names: name tags (default on), opts.tags: overhead tags at all (off for map previews).
 export function render(ctx, engine, w, h, dpr, opts = {}) {
   const cam = engine.camera;
-  const theme = THEMES[engine.arena.theme] ?? THEMES.plain;
+  const art = MAP_ART[engine.arena.theme];
+  const theme = art ?? THEMES[engine.arena.theme] ?? THEMES.plain;
   // Portrait screens zoom in on the fighters instead of shrinking the whole arena to the width.
-  const scale = Math.max(w, h * 0.75) / (cam.span ?? 20);
+  // camera.js: cam.view includes the impact punch. The camera has no span until the first step
+  // frames the fighters; use the arena's width until then.
+  const cv = cam.view ?? cam;
+  const span = cv.span ?? engine.arena.minSpan ?? 20;
+  const scale = Math.max(w, h * 0.75) / span;
   const shake = engine.shake * scale * 0.4;
-  engine.screen = { scale, w, h, cx: cam.x, cy: cam.y };
+  engine.screen = { scale, w, h, cx: cv.x, cy: cv.y };
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawSky(ctx, engine, theme, w, h);
+  if (art) art.sky(ctx, engine, w, h);
+  else drawSky(ctx, engine, theme, w, h);
 
   ctx.translate(w / 2 + (Math.random() - 0.5) * shake, h * 0.58 + (Math.random() - 0.5) * shake);
   ctx.scale(scale, -scale);
-  ctx.translate(-cam.x, -cam.y);
+  ctx.translate(-cv.x, -cv.y);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Static map art is authored at the unscaled layout and drawn under ARENA_SCALE.
-  const map = { arena: engine.arena.raw, time: engine.time };
-  const view = { x0: (cam.x - cam.span) / A, x1: (cam.x + cam.span) / A };
+  // Static map art is authored at the unscaled layout and drawn under ARENA_SCALE. Moving and
+  // crumbling platforms come from the engine (or the server snapshots) each frame.
+  const raw = engine.arena.raw;
+  const live = engine.platformView;
+  const platformView = raw.platforms.map((p, i) => {
+    const v = live?.[i];
+    return v ? { ...p, x: v.x / A, y: (v.y - v.fall) / A, state: v.state, shake: v.shake, fall: v.fall / A } : p;
+  });
+  const map = {
+    arena: raw, time: engine.time, roundTime: engine.roundTime ?? 0, platformView,
+    hazardY: (engine.hazardY ?? engine.arena.deathY) / A,
+  };
+  const view = { x0: (cv.x - span) / A, x1: (cv.x + span) / A };
   ctx.save();
   ctx.scale(A, A);
-  drawDecorBack(ctx, map, theme, view);
-  for (const p of map.arena.platforms) drawPlatform(ctx, p, theme, map);
+  if (art) art.back(ctx, map, view); else drawDecorBack(ctx, map, theme, view);
+  if (art) art.ambient(ctx, map, view, 'back'); else drawAmbient(ctx, map, view, 'back');
+  for (const p of platformView) {
+    if (p.state === 2 && p.fall > 4) continue; // dropped out of sight
+    ctx.save();
+    if (p.state === 2) ctx.globalAlpha = Math.max(0, 1 - p.fall / 4);
+    if (p.state === 1) ctx.translate((Math.random() - 0.5) * 0.12 * (0.3 + p.shake), (Math.random() - 0.5) * 0.05);
+    if (art) art.platform(ctx, p, map); else drawPlatform(ctx, p, theme, map);
+    ctx.restore();
+  }
   ctx.restore();
   // Zones and barriers behind the fighters, projectiles / summons / ropes in front.
   for (const e of engine.entities) if (e.layer === 'back') e.draw(ctx, fxArt);
+  for (const p of engine.players) drawTrail(ctx, p);
   for (const p of engine.players) drawStickman(ctx, p, engine.time);
+  // PixiJS particles (particleArt.js) also draw the ready twinkles; the 2D versions are the
+  // fallback until Pixi has loaded.
+  const sparkles = engine.players.filter((p) => p.alive && p.readyColor && !p.weaponIsHidden);
+  const pixiFx = particlesReady();
+  if (!pixiFx) for (const p of sparkles) drawReadySparkle(ctx, p, engine.time);
   for (const e of engine.entities) if (e.layer !== 'back') e.draw(ctx, fxArt);
   for (const p of engine.players) if (p.alive && p.weapon.aimArc && p.readyColor) drawAimArc(ctx, p);
   for (const p of engine.players) if (p.alive && p.arcade && p.weapon.kit?.laserSight) drawLaserSight(ctx, p);
   drawEffects(ctx, engine);
-  if (theme.hazard) {
-    ctx.save();
-    ctx.scale(A, A);
-    drawHazard(ctx, map, theme.hazard, view);
-    ctx.restore();
-  }
+  ctx.save();
+  ctx.scale(A, A);
+  if (art?.front) art.front(ctx, map, view);
+  if (art?.drawHazard) art.drawHazard(ctx, map, view);
+  else if (theme.hazard) drawHazard(ctx, map, theme.hazard, view);
+  else if (map.hazardY > map.arena.deathY + 0.05) drawRisingField(ctx, map, view, art?.rise ?? '#ff3c5a');
+  if (art?.afterHazard) art.afterHazard(ctx, map, view);
+  ctx.restore();
 
-  for (const pt of engine.particles) {
-    ctx.globalAlpha = Math.max(0, Math.min(1, pt.life * 2.5));
-    ctx.fillStyle = pt.color;
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y, 0.09, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-  const names = opts.names ?? engine.players.length > 2;
-  for (const p of engine.players) drawHpBar(ctx, p, names);
+  if (!pixiFx || !drawGameParticles(ctx, engine.particles, sparkles, engine.time)) drawParticles(ctx, engine.particles);
+  ctx.save();
+  ctx.scale(A, A);
+  if (art) art.ambient(ctx, map, view, 'front'); else drawAmbient(ctx, map, view, 'front');
+  ctx.restore();
+  for (const p of engine.players) drawShieldRing(ctx, p);
   drawNumbers(ctx, engine);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  for (const i of opts.local ?? []) if (engine.players[i]) drawAbilityPanel(ctx, engine.players[i], i, w, h, opts.local.length, opts.panelTop);
+  // Overhead tags (names on by default; the menu backdrop turns them off) and your marker.
+  const names = opts.names ?? true;
+  const local = opts.local ?? [];
+  if (opts.tags !== false) {
+    engine.players.forEach((p, i) => {
+      const n = local.indexOf(i);
+      drawTag(ctx, engine, p, n < 0 ? null : local.length === 1 ? 'YOU' : `P${n + 1}`, names);
+    });
+  }
+  for (const fx of engine.effects) if (fx.kind === 'koblast') drawKoBlast(ctx, engine, fx, w, h);
+  drawOffscreen(ctx, engine, w, h, dpr);
+  // opts.plates: the PixiJS HUD plates (src/ui/stage/hud.js) show the next special instead.
+  if (!opts.plates) for (const i of opts.local ?? []) if (engine.players[i]) drawAbilityPanel(ctx, engine.players[i], i, w, h, opts.local.length, opts.panelTop);
+  const strike = art?.flash?.(engine.time) ?? 0;
+  if (strike > 0) { ctx.fillStyle = `rgba(220,230,255,${strike})`; ctx.fillRect(0, 0, w, h); }
   for (const fx of engine.effects) {
     if (fx.kind !== 'flash') continue;
     ctx.globalAlpha = (fx.life / fx.max) * 0.35;
@@ -115,33 +152,6 @@ function drawSky(ctx, engine, theme, w, h) {
     for (let i = -2; i < 8; i++) {
       const x = ((i * 260 - px * 0.3) % (w + 300) + w + 300) % (w + 300) - 150;
       ctx.fillRect(x, 0, 70 + (i % 3) * 25, h);
-    }
-  } else if (engine.arena.theme === 'neon') {
-    ctx.lineWidth = 10;
-    ctx.globalAlpha = 0.55;
-    const beams = [['#ff7a1f', -0.2], ['#2f8bff', 0.35], ['#38f2ff', 0.7]];
-    for (const [c, o] of beams) {
-      ctx.strokeStyle = c;
-      ctx.beginPath();
-      ctx.moveTo(w * o - px * 0.2, h * 0.15);
-      ctx.lineTo(w * (o + 0.45) - px * 0.2, h);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 0.25;
-    ctx.strokeStyle = '#38f2ff';
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 6; i++) {
-      const x = ((i * w) / 5 - px * 0.1) % w;
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-  } else if (engine.arena.theme === 'lava') {
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    for (let i = 0; i < 5; i++) {
-      const x = ((i * 330 - px * 0.15) % (w + 400) + w + 400) % (w + 400) - 200;
-      ctx.beginPath();
-      ctx.ellipse(x, h * (0.18 + (i % 2) * 0.1), 120, 30, 0, 0, Math.PI * 2);
-      ctx.fill();
     }
   }
 }
@@ -174,19 +184,6 @@ function drawDecorBack(ctx, engine, theme, view) {
         ctx.arc(p.x - p.hw * 0.45 + (i * p.hw * 0.9) / 5, y, 0.22, 0, Math.PI * 2);
         ctx.fill();
       }
-    }
-  } else if (arena.theme === 'lava') {
-    // cable between the side platforms with pulley wheels
-    const xs = arena.platforms.filter((p) => p.y < 1).map((p) => p.x);
-    const x0 = Math.min(...xs) - 6, x1 = Math.max(...xs) + 6;
-    ctx.strokeStyle = '#5d6b60';
-    ctx.lineWidth = 0.15;
-    ctx.beginPath(); ctx.moveTo(x0, -0.3); ctx.lineTo(x1, -0.3); ctx.stroke();
-    for (const x of [x0, x1]) {
-      ctx.fillStyle = 'rgba(220,235,225,0.5)';
-      ctx.strokeStyle = '#5d6b60';
-      ctx.lineWidth = 0.1;
-      ctx.beginPath(); ctx.arc(x, -0.3, 1.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
   }
 }
@@ -236,30 +233,103 @@ function drawPlatform(ctx, p, theme, engine) {
       ctx.ellipse(dx, y0 + hgt - 0.18, 0.18, 0.12 + ((i * 13) % 4) * 0.06, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (engine.arena.theme === 'lava') {
-    ctx.fillStyle = s.top;
-    ctx.fillRect(x0 - 0.05, y0 + hgt - 0.16, wdt + 0.1, 0.16);
-    if (p.holes) {
-      ctx.fillStyle = '#e8dcd2';
-      for (let i = 0; i < 4; i++) {
-        ctx.beginPath();
-        ctx.ellipse(p.x - p.hw * 0.6 + (i * p.hw * 1.2) / 3, p.y - 0.05, 0.4, 0.13, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  } else if (engine.arena.theme === 'neon') {
-    ctx.fillStyle = s.stripe;
-    for (let x = x0 + 0.4; x < x0 + wdt - 0.8; x += 1.6) ctx.fillRect(x, p.y - 0.06, 1.0, 0.12);
-    ctx.shadowColor = s.top;
-    ctx.shadowBlur = 12;
-    ctx.fillStyle = s.top;
-    ctx.fillRect(x0, y0 + hgt - 0.08, wdt, 0.08);
-    ctx.shadowBlur = 0;
   }
 }
 
+// Smash-style K.O. blast: a burst of the fighter's colour shooting in from the screen edge
+// nearest to where they went out.
+function drawKoBlast(ctx, engine, fx, w, h) {
+  const s = worldToScreen(engine, fx);
+  if (!s) return;
+  let x = Math.max(0, Math.min(w, s.x)), y = Math.max(0, Math.min(h, s.y));
+  const edge = Math.min(x, w - x, y, h - y);
+  if (edge === x) x = 0; else if (edge === w - x) x = w; else if (edge === y) y = 0; else y = h;
+  const t = 1 - fx.life / fx.max;
+  const ang = Math.atan2(h / 2 - y, w / 2 - x);
+  const len = Math.max(w, h) * (0.35 + 0.75 * Math.min(1, t * 4));
+  const wid = Math.min(w, h) * 0.32 * (1 - t) ** 1.5;
+  if (wid < 1) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  const g = ctx.createLinearGradient(0, 0, len, 0);
+  g.addColorStop(0, fx.color); g.addColorStop(0.6, fx.color); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.moveTo(0, -wid); ctx.lineTo(len, 0); ctx.lineTo(0, wid); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.beginPath(); ctx.moveTo(0, -wid * 0.35); ctx.lineTo(len * 0.75, 0); ctx.lineTo(0, wid * 0.35); ctx.closePath(); ctx.fill();
+  // spikes fanning out around the beam
+  ctx.fillStyle = fx.color;
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 6 - 0.5) * 2.2, l = len * (0.3 + ((i * 37) % 5) * 0.08);
+    ctx.save(); ctx.rotate(a);
+    ctx.beginPath(); ctx.moveTo(0, -wid * 0.12); ctx.lineTo(l, 0); ctx.lineTo(0, wid * 0.12); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// Off-screen bubbles: a fighter outside the view shows up in a round magnifier at the screen edge,
+// with a pointer toward them; the bubble shrinks the further away they are.
+function drawOffscreen(ctx, engine, w, h, dpr) {
+  const m = 48;
+  for (const p of engine.players) {
+    if (!p.alive) continue;
+    const s = worldToScreen(engine, p.center);
+    if (!s || (s.x > -10 && s.x < w + 10 && s.y > -10 && s.y < h + 10)) continue;
+    const bx = Math.max(m, Math.min(w - m, s.x)), by = Math.max(m, Math.min(h - m, s.y));
+    const dist = Math.hypot(s.x - bx, s.y - by);
+    const R = 34 * Math.max(0.55, Math.min(1, 1 - dist / 900));
+    const ang = Math.atan2(s.y - by, s.x - bx);
+    ctx.save();
+    // pointer
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.moveTo(bx + Math.cos(ang) * (R + 14), by + Math.sin(ang) * (R + 14));
+    ctx.lineTo(bx + Math.cos(ang + 0.45) * (R + 2), by + Math.sin(ang + 0.45) * (R + 2));
+    ctx.lineTo(bx + Math.cos(ang - 0.45) * (R + 2), by + Math.sin(ang - 0.45) * (R + 2));
+    ctx.closePath(); ctx.fill();
+    // bubble
+    ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(10,14,28,0.72)'; ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = p.color; ctx.stroke();
+    ctx.clip();
+    // the fighter, magnified inside
+    const k = R / 2.7;
+    ctx.translate(bx, by);
+    ctx.scale(k, -k);
+    const c = p.center;
+    ctx.translate(-c.x, -c.y - 0.5);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    drawStickman(ctx, p, engine.time);
+    ctx.restore();
+  }
+}
+
+// Sudden death on maps with no water / lava: a glowing energy field rising from below.
+function drawRisingField(ctx, map, view, color) {
+  const top = map.hazardY + 0.4, t = map.time;
+  const n = parseInt(color.slice(1), 16);
+  const c = (a) => `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+  const g = ctx.createLinearGradient(0, top, 0, top - 8);
+  g.addColorStop(0, c(0.75)); g.addColorStop(1, c(0.25));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(view.x0 - 2, top - 60);
+  for (let x = view.x0 - 2; x <= view.x1 + 2; x += 0.5) ctx.lineTo(x, top + Math.sin(x * 0.8 + t * 3) * 0.2);
+  ctx.lineTo(view.x1 + 2, top - 60);
+  ctx.closePath(); ctx.fill();
+  ctx.shadowColor = color; ctx.shadowBlur = 16;
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.1;
+  ctx.beginPath();
+  for (let x = view.x0 - 2; x <= view.x1 + 2; x += 0.5) ctx.lineTo(x, top + Math.sin(x * 0.8 + t * 3) * 0.2);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+}
+
 function drawHazard(ctx, engine, hz, view) {
-  const top = engine.arena.deathY + 0.4;
+  const top = (engine.hazardY ?? engine.arena.deathY) + 0.4;
   const t = engine.time;
   const wave = (x, amp, k, sp) => top + Math.sin(x * k + t * sp) * amp;
   const band = (offset, fill, amp, k, sp) => {
@@ -295,7 +365,180 @@ function limb(ctx, part, width) {
   ctx.stroke();
 }
 
+// ---- Particles and motion effects ---------------------------------------------------------------
+
+function drawParticles(ctx, list) {
+  ctx.lineCap = 'round';
+  for (const pt of list) {
+    const k = Math.max(0, Math.min(1, pt.life / (pt.max ?? 0.5)));
+    ctx.globalAlpha = Math.min(1, k * 1.6);
+    switch (pt.shape) {
+      case 'streak': {
+        const len = 0.025;
+        ctx.strokeStyle = pt.color;
+        ctx.lineWidth = 0.09 * (0.5 + k);
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo(pt.x - pt.vx * len * 2, pt.y - pt.vy * len * 2);
+        ctx.stroke();
+        break;
+      }
+      case 'star': {
+        const r = 0.16 * (0.4 + k);
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(pt.spin * (1 - k) * 3);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const rr = i % 2 ? r * 0.35 : r;
+          ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+        ctx.fill();
+        ctx.restore();
+        break;
+      }
+      case 'smoke':
+        ctx.globalAlpha = k * 0.45;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 0.15 + (1 - k) * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      default:
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.shape === 'dot' ? 0.12 * k + 0.03 : 0.09, 0, Math.PI * 2);
+        ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Swing trail: a fading ribbon behind the weapon tip while it moves fast (render-side history,
+// so it works the same for local and online views).
+const trails = new WeakMap();
+function drawTrail(ctx, p) {
+  let tr = trails.get(p);
+  if (!tr) { tr = []; trails.set(p, tr); }
+  if (!p.alive || p.weaponIsHidden || !p.weaponBodies?.length) { tr.length = 0; return; }
+  const tip = p.weaponTip;
+  const mid = p.weaponBodies[0].body.getWorldPoint({ x: 0, y: -0.9 * (p.artScale?.l ?? 1) });
+  tr.push({ tip: { x: tip.x, y: tip.y }, mid: { x: mid.x, y: mid.y } });
+  if (tr.length > 7) tr.shift();
+  if (tr.length < 3) return;
+  const a = tr[0].tip, b = tr[tr.length - 1].tip;
+  const speed = Math.hypot(b.x - a.x, b.y - a.y) / tr.length;
+  if (speed < 0.12) return;
+  const color = p.readyColor ?? (p.has?.('dash') || p.has?.('spin') ? '#fff3a0' : p.color);
+  ctx.save();
+  ctx.globalAlpha = Math.min(0.55, speed * 1.2);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  tr.forEach((q, i) => (i ? ctx.lineTo(q.tip.x, q.tip.y) : ctx.moveTo(q.tip.x, q.tip.y)));
+  for (let i = tr.length - 1; i >= 0; i--) ctx.lineTo(tr[i].mid.x, tr[i].mid.y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalAlpha = Math.min(0.9, speed * 2);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 0.06;
+  ctx.beginPath();
+  tr.slice(-4).forEach((q, i) => (i ? ctx.lineTo(q.tip.x, q.tip.y) : ctx.moveTo(q.tip.x, q.tip.y)));
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Twinkles orbiting the weapon tip while a special is ready.
+function drawReadySparkle(ctx, p, time) {
+  const tip = p.weaponTip;
+  ctx.save();
+  ctx.fillStyle = p.readyColor;
+  ctx.shadowColor = p.readyColor;
+  ctx.shadowBlur = 12;
+  for (let i = 0; i < 3; i++) {
+    const a = time * 5 + (i * Math.PI * 2) / 3;
+    const r = 0.35 + Math.sin(time * 7 + i) * 0.1;
+    const s = 0.07 + 0.04 * Math.sin(time * 11 + i * 2);
+    ctx.beginPath();
+    ctx.arc(tip.x + Math.cos(a) * r, tip.y + Math.sin(a) * r, Math.max(0.02, s), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Ambient arena particles, a pure function of time (no state): dojo petals and leaves drifting
+// down (dust on the plain fallback theme). Drawn in unscaled map units.
+function drawAmbient(ctx, map, view, layer) {
+  const theme = map.arena.theme;
+  const t = map.time;
+  const n = layer === 'back' ? 26 : 10;
+  const x0 = view.x0 - 4, w = view.x1 - view.x0 + 8;
+  const top = 18, bottom = map.arena.deathY - 1;
+  const hgt = top - bottom;
+  for (let i = 0; i < n; i++) {
+    const seed = i * 12.9898 + (layer === 'front' ? 78.233 : 0);
+    const r1 = fract(Math.sin(seed) * 43758.5);
+    const r2 = fract(Math.sin(seed * 1.7) * 23421.6);
+    const speed = 0.4 + r2 * 0.8;
+    let x = x0 + fract(r1 + t * 0.01 * (r2 - 0.5)) * w;
+    let y;
+    y = top - fract(r2 + t * speed * 0.05) * hgt;
+    x += Math.sin(t * (0.8 + r1) + i) * 0.8;
+    const fade = Math.min(1, (y - bottom) / 2, (top - y) / 2);
+    if (fade <= 0) continue;
+    ctx.globalAlpha = fade * (layer === 'front' ? 0.85 : 0.5);
+    if (theme === 'dojo') {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(t * (1 + r1) + i);
+      ctx.fillStyle = i % 3 ? '#ffc0d8' : '#a5cf3b';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 0.18, 0.08, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha *= 0.4;
+      ctx.beginPath();
+      ctx.arc(x, y, 0.05, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+const fract = (v) => v - Math.floor(v);
+
+// Dagger Energy Ball: a crackling ball of energy in place of the fighter.
+function drawEnergyBall(ctx, p, time) {
+  const c = p.center;
+  const r = 1.25 * S;
+  ctx.save();
+  ctx.shadowColor = '#a07cff'; ctx.shadowBlur = 30;
+  const g = ctx.createRadialGradient(c.x, c.y, r * 0.1, c.x, c.y, r);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#d8c8ff'); g.addColorStop(0.7, '#8c5cff'); g.addColorStop(1, 'rgba(90,40,200,0.15)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  // rim in the fighter's colour, and arcs of lightning crawling over it
+  ctx.strokeStyle = p.color; ctx.lineWidth = 0.1 * S;
+  ctx.beginPath(); ctx.arc(c.x, c.y, r * 0.92, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.05 * S;
+  for (let k = 0; k < 4; k++) {
+    const a0 = time * (3 + k) + k * 1.7;
+    ctx.beginPath();
+    for (let i = 0; i <= 6; i++) {
+      const a = a0 + i * 0.35, rr = r * (0.55 + 0.45 * Math.abs(Math.sin(time * 20 + i * 2.1 + k)));
+      const x = c.x + Math.cos(a) * rr, y = c.y + Math.sin(a) * rr;
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawStickman(ctx, p, time) {
+  if (p.alive && p.has('ball')) { drawEnergyBall(ctx, p, time); return; }
   const color = p.alive ? p.color : '#8c8f99';
   const t = RIG.thickness * 1.15;
   const head = p.parts.head;
@@ -306,6 +549,7 @@ function drawStickman(ctx, p, time) {
   ctx.save();
   if (k !== 1) { ctx.translate(c.x, c.y); ctx.scale(k, k); ctx.translate(-c.x, -c.y); }
   if (p.has('invuln') || p.has('fly')) { ctx.shadowColor = p.has('fly') ? '#ff9a2a' : '#ffffff'; ctx.shadowBlur = 22; }
+  else if (p.alive && p.hp < 0.3) { ctx.shadowColor = '#ff2a2a'; ctx.shadowBlur = 10 + 10 * Math.sin(time * 10); } // danger pulse
 
   // outline pass, then colour pass
   ctx.strokeStyle = OUTLINE;
@@ -327,8 +571,10 @@ function drawStickman(ctx, p, time) {
   if (!p.weaponIsHidden) {
     for (const wb of p.weaponBodies) {
       if (p.has('dash') || p.has('spin')) { ctx.shadowColor = '#fff3a0'; ctx.shadowBlur = 18; }
+      const cyc = (time + p.id * 0.83) % 3;
       drawWeapon(ctx, wb.art ?? p.weaponKey, wb.body, p.alive ? p.color : '#8c8f99', {
-        ready: p.alive ? p.readyColor : null, scale: wb.loose ? { l: S, w: S } : p.artScale, t: time,
+        ready: p.alive ? p.readyColor : null, tint: p.artTint, scale: wb.loose ? { l: S * WEAPON_SCALE, w: S * WEAPON_SCALE } : p.artScale, t: time,
+        glint: p.alive && wb === p.weaponBodies[0] && cyc < 0.35 ? cyc / 0.35 : 0,
       });
       ctx.shadowBlur = 0;
     }
@@ -394,6 +640,38 @@ function drawEffects(ctx, engine) {
       ctx.fillStyle = fx.color;
       ctx.globalAlpha = k * 0.25;
       ctx.fill();
+    } else if (fx.kind === 'ring') {
+      // Expanding shockwave ring (flat: an ellipse on the ground / water surface).
+      ctx.strokeStyle = fx.color;
+      ctx.globalAlpha = k;
+      ctx.lineWidth = 0.25 * k + 0.04;
+      const r = fx.r * (1 - k * k * 0.85 + 0.15);
+      ctx.beginPath();
+      if (fx.flat) ctx.ellipse(fx.x, fx.y, r, r * 0.25, 0, 0, Math.PI * 2);
+      else ctx.arc(fx.x, fx.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (fx.kind === 'text') {
+      // Big pop-up callout (K.O.!, RING OUT!): punches in, holds, floats up and fades.
+      const t = 1 - k;
+      const pop = t < 0.15 ? 0.4 + (t / 0.15) * 0.9 : t < 0.25 ? 1.3 - ((t - 0.15) / 0.1) * 0.3 : 1;
+      ctx.save();
+      ctx.translate(fx.x, fx.y + t * 1.2);
+      ctx.scale(pop, -pop);
+      ctx.rotate(Math.sin(t * 20) * 0.04);
+      ctx.globalAlpha = Math.min(1, k * 3);
+      ctx.font = "1.7px 'Lilita One', 'Arial Rounded MT Bold', sans-serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 0.42;
+      ctx.strokeStyle = OUTLINE;
+      ctx.strokeText(fx.text, 0, 0);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(fx.text, 0, 0);
+      ctx.lineWidth = 0.08;
+      ctx.strokeStyle = fx.color;
+      ctx.strokeText(fx.text, 0, 0);
+      ctx.restore();
     } else if (fx.kind === 'slash') {
       ctx.strokeStyle = fx.color;
       ctx.globalAlpha = k;
@@ -435,7 +713,7 @@ function drawNumbers(ctx, engine) {
     ctx.lineWidth = 0.16;
     ctx.strokeStyle = OUTLINE;
     ctx.strokeText(fx.text, 0, 0);
-    ctx.fillStyle = fx.big ? '#ffe23c' : '#ffffff';
+    ctx.fillStyle = fx.fill ?? (fx.big ? '#ffe23c' : '#ffffff');
     ctx.fillText(fx.text, 0, 0);
     ctx.restore();
   }
@@ -480,40 +758,70 @@ function readyName(p) {
   return p.weapon.kit.specials.find((s) => s.color === p.readyColor)?.name ?? '';
 }
 
-function drawHpBar(ctx, p, names) {
+// Energy shield charge (PlayerAbility skillBar while holding down): a ring closing around the
+// fighter (world space; the bar is in the overhead tag).
+function drawShieldRing(ctx, p) {
+  if (!p.alive || !(p.shieldCharge > 0)) return;
+  const c = p.center;
+  ctx.save();
+  ctx.shadowColor = p.color; ctx.shadowBlur = 12;
+  ctx.strokeStyle = p.color; ctx.globalAlpha = 0.35 + 0.5 * p.shieldCharge;
+  ctx.lineWidth = 0.08 * S;
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, CONTROL.shieldRadius * S * (1.25 - 0.25 * p.shieldCharge), Math.PI / 2, Math.PI / 2 + Math.PI * 2 * p.shieldCharge);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Overhead tag in screen pixels (stays readable at any zoom): name in the fighter's colour, the
+// HP bar (green over dark red, after the wiki screenshots), the special recharge bar, and jump /
+// shield charge. Fighters played on this screen get a bobbing pointer ("YOU", or P1 / P2).
+const TAG_FONT = "'Lilita One', 'Arial Rounded MT Bold', sans-serif";
+function drawTag(ctx, engine, p, label, names) {
   if (!p.alive) return;
-  const hp = p.headPos;
-  // HP bar shrinks less than the fighter so it stays readable.
-  const k = Math.sqrt(S);
-  const x = hp.x - 0.9 * k, y = hp.y + 0.9 * S + 0.2, w = 1.8 * k, h = 0.22 * k;
+  const hd = p.headPos;
+  const s = worldToScreen(engine, { x: hd.x, y: hd.y + p.parts.head.def.radius * (p.drawScale ?? 1) });
+  if (!s) return;
+  const w = 58, h = 7;
+  const x = Math.round(s.x - w / 2), y = Math.round(s.y - 18);
+  ctx.save();
   ctx.fillStyle = OUTLINE;
-  ctx.fillRect(x - 0.06 * k, y - 0.06 * k, w + 0.12 * k, h + 0.12 * k);
-  // In-game bars in wiki screenshots: green fill over dark red.
-  ctx.fillStyle = '#8a1414';
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = '#35d84a';
-  ctx.fillRect(x, y, w * p.hp, h);
-  // Ability bar: fills while recharging, then shows the ready ability's colour (wiki: weapons light up).
+  ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+  ctx.fillStyle = '#8a1414'; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#35d84a'; ctx.fillRect(x, y, w * Math.max(0, p.hp), h);
+  // special recharge, in the ready ability's colour once ready
   const charge = p.readyColor ? 1 : p.charge ?? 0;
-  ctx.fillStyle = p.readyColor ?? '#a8893a';
-  ctx.fillRect(x, y + h + 0.1 * k, w * charge, 0.09 * k);
-  // Jump charge (PlayerAbility skillBar): fills while the stick is held up.
-  if (p.jumpCharge > 0) {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(x, y - 0.16 * k, w * p.jumpChargeRatio, 0.08 * k);
+  ctx.fillStyle = OUTLINE; ctx.fillRect(x - 2, y + h + 1, w + 4, 5);
+  ctx.fillStyle = p.readyColor ?? '#a8893a'; ctx.fillRect(x, y + h + 2, w * charge, 3);
+  if (p.jumpCharge > 0) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y - 6, w * p.jumpChargeRatio, 3); }
+  if (p.shieldCharge > 0) { ctx.fillStyle = '#7fe8ff'; ctx.fillRect(x, y - 6, w * p.shieldCharge, 3); }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.lineJoin = 'round';
+  let top = y - (p.jumpCharge > 0 || p.shieldCharge > 0 ? 9 : 5);
+  // (skip the name when the marker already says it, e.g. "You" / "P1")
+  if (names && p.name && p.name.toUpperCase() !== label) {
+    ctx.font = `13px ${TAG_FONT}`;
+    ctx.lineWidth = 4; ctx.strokeStyle = OUTLINE;
+    ctx.strokeText(p.name, s.x, top);
+    ctx.fillStyle = p.color; ctx.fillText(p.name, s.x, top);
+    top -= 15;
   }
-  if (names && p.name) {
-    ctx.save();
-    ctx.translate(hp.x, y + h + 0.55 * k);
-    ctx.scale(1, -1);
-    ctx.font = `${0.42 * k}px 'Lilita One', 'Arial Rounded MT Bold', sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 0.1;
-    ctx.strokeStyle = OUTLINE;
-    ctx.strokeText(p.name, 0, 0);
-    ctx.fillStyle = p.color;
-    ctx.fillText(p.name, 0, 0);
-    ctx.restore();
+  if (label) {
+    // your marker: a label chip with a pointer, bobbing gently
+    const bob = Math.sin(engine.time * 5) * 2.5;
+    ctx.font = `14px ${TAG_FONT}`;
+    const tw = ctx.measureText(label).width + 14;
+    const cy = top - 14 + bob;
+    ctx.fillStyle = p.color; ctx.strokeStyle = OUTLINE; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(s.x - tw / 2, cy - 11, tw, 18, 6);
+    ctx.moveTo(s.x - 6, cy + 7); ctx.lineTo(s.x, cy + 14); ctx.lineTo(s.x + 6, cy + 7);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = p.color; ctx.fillRect(s.x - 5, cy + 5, 10, 3); // hide the seam between chip and pointer
+    ctx.lineWidth = 3; ctx.strokeStyle = OUTLINE;
+    ctx.strokeText(label, s.x, cy + 3);
+    ctx.fillStyle = '#ffffff'; ctx.fillText(label, s.x, cy + 3);
   }
+  ctx.restore();
 }

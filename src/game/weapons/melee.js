@@ -64,19 +64,24 @@ export const MELEE = {
     abilities: [
       {
         id: 'barrage', name: 'Barrage', color: '#ffd23c', tags: ['Damage', 'Poke'], cooldown: 3,
-        desc: 'Unleash a barrage of jabs while moving forward for a short time.',
+        desc: 'Charge forward in a flurry of jabs: anyone right in front takes a rapid string of hits, then a finishing punch that knocks them away.',
         fire(ctx) {
-          const { user } = ctx;
-          user.addStatus('dash', 1.2);
-          watch(ctx, 1.2, (w, dt) => {
+          const { user, engine } = ctx;
+          user.addStatus('dash', 1);
+          const front = (t) => { const d = Vec2.sub(t.center, user.center); return d.length() < 2.6 && Vec2.dot(unit(d), user.aim) > 0.2; };
+          watch(ctx, 1, (w, dt) => {
             w.data.t = (w.data.t ?? 0) - dt;
-            user.parts.torsoLower.body.applyForceToCenter(Vec2.mul(ctx.dir, 120), true);
+            user.parts.torsoLower.body.applyForceToCenter(Vec2.mul(ctx.dir, 160), true);
             if (w.data.t <= 0) {
-              w.data.t = 0.1;
+              w.data.t = 0.09;
               w.data.side = !w.data.side;
               const hand = user.parts[w.data.side ? 'handL' : 'handR'].body;
-              hand.applyLinearImpulse(Vec2.mul(ctx.dir, 2.2), hand.getWorldCenter(), true);
+              hand.applyLinearImpulse(Vec2.mul(user.aim, 2.6), hand.getWorldCenter(), true);
+              for (const t of engine.foesOf(user)) if (front(t)) engine.damage(t, 0.018, { attacker: user, dir: user.aim, push: 12, src: 'blunt' });
             }
+            return false;
+          }, () => {
+            for (const t of engine.foesOf(user)) if (front(t)) engine.damage(t, 0.06, { attacker: user, dir: unit(Vec2.add(user.aim, v2(0, 0.3))), push: 95, src: 'blunt' });
           });
         },
       },
@@ -84,8 +89,9 @@ export const MELEE = {
         id: 'rocket', name: 'Rocket Gloves', color: '#ff3b3b', tags: ['Burst', 'Mobility'], cooldown: 4,
         desc: 'After resting, the gloves glow red: they rocket forward in a straight line, briefly propelling you and growing bigger.',
         fire(ctx) {
-          dash(ctx, 15, 0.6);
-          ctx.user.setWeaponScale(1.5);
+          dash(ctx, 19, 0.6);
+          ctx.user.addStatus('bash', 0.6); // a glove that connects during the rocket stuns
+          ctx.user.setWeaponScale(1.6);
           watch(ctx, 1.2, () => false, () => ctx.user.setWeaponScale(1));
         },
       },
@@ -155,7 +161,7 @@ export const MELEE = {
       {
         id: 'push', name: 'Force Push', color: '#7fd8ff', tags: ['Control', 'Knockback'], cooldown: 6,
         desc: 'Fire a medium-short range bubble that knocks the opponent back a good distance and chips their health.',
-        fire(ctx) { shoot(ctx, { speed: 12, r: 0.5, life: 0.7, damage: DMG.low, push: 140, style: 'bubble', color: '#bfe9ff', pierce: true }); },
+        fire(ctx) { shoot(ctx, { speed: 17, r: 0.6, life: 0.7, damage: 0.06, push: 150, style: 'bubble', color: '#bfe9ff', pierce: true }); },
       },
       {
         id: 'discharge', name: 'Electric Discharge', color: '#ffe23c', tags: ['Control', 'Stun'], cooldown: 6,
@@ -217,7 +223,7 @@ export const MELEE = {
   },
 
   ironHand: {
-    name: 'Iron Hand', category: 'melee', hit: P.ironHand, select: 'random',
+    name: 'Iron Hand', category: 'ranged', hit: P.ironHand, select: 'random',
     attach: main(held(0.18, 0.25, P.ironHand, 0.2)),
     summary: 'An armoured repulsor glove with three special abilities.',
     abilities: [
@@ -239,18 +245,18 @@ export const MELEE = {
       {
         id: 'bullet', name: 'Purple Bullet', color: '#c35bff', tags: ['Poke', 'Skill Shot'], cooldown: 3.2,
         desc: 'Shoot a bouncing pink ball. Great on walled maps where it ricochets around.',
-        fire(ctx) { shoot(ctx, { speed: 14, r: 0.25, life: 5, solid: true, bounce: 1, gravity: 0.2, damage: DMG.med, push: 35, style: 'orb', color: '#ff6bf0' }); },
+        fire(ctx) { shoot(ctx, { speed: 21, r: 0.28, life: 3.5, solid: true, bounce: 1, gravity: 0.2, damage: 0.09, push: 55, hitEvery: 0.4, pierce: true, style: 'orb', color: '#ff6bf0' }); },
       },
       {
         id: 'burner', name: 'Green Burner', color: '#3cff6a', tags: ['Mobility', 'Knockback'], cooldown: 3.2,
         desc: 'Blast fire from your hand that works as a jetpack when aimed down. Great knockback but weak damage.',
         fire(ctx) {
-          watch(ctx, 2.3, (w, dt) => {
-            ctx.user.addVelocity(Vec2.mul(ctx.user.aim, -26 * dt));
+          watch(ctx, 1.8, (w, dt) => {
+            ctx.user.addVelocity(Vec2.mul(ctx.user.aim, -38 * dt));
             w.data.t = (w.data.t ?? 0) - dt;
             if (w.data.t <= 0) {
               w.data.t = 0.08;
-              shoot({ ...ctx, dir: ctx.user.aim, tip: ctx.user.weaponTip }, { speed: 10, r: 0.25, life: 0.4, damage: DMG.min, push: 45, style: 'flame', color: '#5cff7a', pierce: true, blockable: false });
+              shoot({ ...ctx, dir: ctx.user.aim, tip: ctx.user.weaponTip }, { speed: 13, r: 0.3, life: 0.45, damage: 0.03, push: 60, style: 'flame', color: '#5cff7a', pierce: true, hitEvery: 0.25, blockable: false });
             }
             return false;
           });
@@ -266,19 +272,42 @@ export const MELEE = {
     abilities: [
       {
         id: 'dragon', name: 'Dragon', color: '#3c8cff', tags: ['Summon', 'Control', 'Knockback'], cooldown: 3.5,
-        desc: 'Release a dragon you steer with the stick for 2 seconds. It deals solid damage, knocks back, and turns when it hits projectiles or weapons.',
+        desc: 'Release a dragon for 2.5 seconds that flies toward your cursor (or where you aim), homing in on enemies it passes close to. Its head and its whole body bite, dealing solid damage and knockback, and it flies straight past weapons.',
         fire(ctx) {
-          const { user } = ctx;
+          const { user, engine } = ctx;
+          const SPEED = 17;
           shoot(ctx, {
-            speed: 11, r: 0.35, life: 2, damage: PP.dragon, push: 60, pierce: true, hitEvery: 0.3, style: 'dragon', trail: 14, blockable: 'deflect', terrain: 'pass',
-            onUpdate: (p) => { const want = Vec2.mul(user.aim, 11); p.body.setLinearVelocity(Vec2.add(Vec2.mul(p.vel, 0.9), Vec2.mul(want, 0.1))); },
+            speed: SPEED, r: 0.6, life: 2.5, damage: 0.07, push: 60, pierce: true, hitEvery: 0.25, style: 'dragon', trail: 26, blockable: false, terrain: 'pass',
+            onUpdate: (p) => {
+              // Steer toward the cursor point (mouse) or along the aim; snap toward a nearby enemy ahead.
+              let want = user.cursor ? Vec2.sub(user.cursor, p.pos) : Vec2.clone(user.aim);
+              const foe = engine.foeOf(user, p.pos);
+              if (foe?.alive) {
+                const d = Vec2.sub(foe.center, p.pos);
+                if (d.length() < 6 && Vec2.dot(unit(d), unit(p.vel)) > 0.2) want = Vec2.add(unit(want), Vec2.mul(unit(d), 1.4));
+              }
+              if (want.length() > 0.3) p.body.setLinearVelocity(Vec2.add(Vec2.mul(p.vel, 0.82), Vec2.mul(unit(want), SPEED * 0.18)));
+              // The trailing body bites too.
+              for (let i = 0; i < p.trail.length; i += 4) {
+                const q = p.trail[i];
+                for (const t of engine.foesOf(user)) if (Vec2.distance(t.center, q) < 1.1) p.hitTarget(t, q, null);
+              }
+            },
           });
         },
       },
       {
         id: 'dash', name: 'Katana Dash', color: '#ff3c3c', tags: ['Burst', 'Mobility'], cooldown: 3.5,
-        desc: 'Swing the blade back, then lunge forward blade-first. Can lodge in the enemy for heavy damage or save you from a fall.',
-        fire(ctx) { ctx.user.setVelocity(Vec2.mul(ctx.dir, -3)); watch(ctx, 0.18, () => false, () => dash(ctx, 17, 0.5)); },
+        desc: 'Swing the blade back, then flash forward a long way blade-first, ignoring gravity and passing straight through enemies while slicing them. Can save you from a fall.',
+        fire(ctx) {
+          const { user } = ctx;
+          user.setVelocity(Vec2.mul(ctx.dir, -3));
+          watch(ctx, 0.14, () => false, () => {
+            dash(ctx, 26, 0.55, { gravity: false });
+            user.setBodyPhase(true);
+            watch(ctx, 0.6, () => false, () => user.setBodyPhase(false));
+          });
+        },
       },
     ],
   },
@@ -286,7 +315,8 @@ export const MELEE = {
   lance: {
     name: 'Lance', category: 'melee', hit: P.lance, select: 'random',
     attach: main([{ hx: 0.06, hy: 1.3, cy: 1.0, hit: P.lanceHandle }, { hx: 0.16, hy: 0.4, cy: 2.5, hit: P.lance }]),
-    summary: 'A long jousting lance with two electric abilities; one of the strongest weapons on most maps.',
+    summary: 'A long jousting lance with two electric abilities and a parry: melee hits coming from where the lance points are turned aside.',
+    passiveDesc: 'Parry: a melee hit from the direction the lance is pointing is parried (no damage, "PARRY!"), bumping the attacker back. Ready again after 6 s.',
     abilities: [
       {
         id: 'orb', name: 'Electric Orb', color: '#3cd8ff', tags: ['Control', 'Stun'], cooldown: 4,
@@ -373,8 +403,8 @@ export const MELEE = {
         desc: 'One nunchuck loosens and boosts you in its direction, letting you whip it at long range for 4.5 s. You must swing it yourself.',
         fire(ctx) {
           const { user } = ctx;
-          user.addVelocity(Vec2.mul(ctx.dir, 7));
-          user.chainRope?.setMaxLength(2.2);
+          user.addVelocity(Vec2.mul(ctx.dir, 10));
+          user.chainRope?.setMaxLength(2.4);
           watch(ctx, 4.5, () => false, () => user.chainRope?.setMaxLength(0.5));
         },
       },
@@ -391,7 +421,7 @@ export const MELEE = {
             const hand = user.endPoint('handL');
             const r = Vec2.sub(b.getPosition(), hand);
             const tangent = unit(v2(-r.y * dirSign, r.x * dirSign));
-            b.applyForceToCenter(Vec2.mul(tangent, 60 * b.getMass()), true);
+            b.applyForceToCenter(Vec2.mul(tangent, 95 * b.getMass()), true);
             if (b.getLinearVelocity().length() < 2 && r.length() > 0.5) dirSign = -dirSign;
             return false;
           }, () => user.chainRope?.setMaxLength(0.5));
@@ -402,31 +432,31 @@ export const MELEE = {
 
   pickaxe: {
     name: 'Pickaxe', category: 'melee', hit: P.pickaxe, select: 'random',
-    attach: main([{ hx: 0.06, hy: 0.75, cy: 0.75, hit: P.pickaxeHandle }, { hx: 0.6, hy: 0.12, cy: 1.5, hit: P.pickaxe }]),
+    attach: main([{ hx: 0.06, hy: 0.75, cy: 0.75, hit: P.pickaxeHandle }, { hx: 0.72, hy: 0.15, cy: 1.52, hit: P.pickaxe }]),
     summary: 'A blocky pickaxe that builds Stone, Piston and TNT blocks (up to two at once).',
     abilities: [
       {
         id: 'stone', name: 'Stone', color: '#9aa3ad', tags: ['Defense', 'Zoning'], cooldown: 3,
         desc: 'Place a stone block that stops bullets, has a team-coloured spike underneath and works as a stepping platform. It breaks after a few hits.',
         fire(ctx) {
-          const b = placeBlock(ctx, { style: 'stone', hp: 4, life: 8 });
-          zone(ctx, { follow: () => Vec2.add(b.pos, v2(0, -0.8)), r: 0.45, life: 8, every: 0.3, damage: DMG.low, push: 30, style: 'none' });
+          const b = placeBlock(ctx, { style: 'stone', hp: 5, life: 8 });
+          zone(ctx, { follow: () => Vec2.add(b.pos, v2(0, -0.8)), r: 0.55, life: 8, every: 0.3, damage: DMG.low, push: 45, style: 'none' });
         },
       },
       {
         id: 'piston', name: 'Piston', color: '#d8b46a', tags: ['Control', 'Knockback'], cooldown: 3,
         desc: 'Place a piston block that keeps moving forward, shoving the opponent back for minor damage.',
         fire(ctx) {
-          const b = placeBlock(ctx, { style: 'piston', hp: 3, life: 6, type: 'kinematic', vel: Vec2.mul(ctx.dir, 3) });
-          zone(ctx, { follow: () => b.pos, r: 0.9, life: 6, every: 0.4, damage: PP.piston, push: 70, style: 'none' });
+          const b = placeBlock(ctx, { style: 'piston', hp: 4, life: 5, type: 'kinematic', vel: Vec2.mul(ctx.dir, 6) });
+          zone(ctx, { follow: () => b.pos, r: 1.1, life: 5, every: 0.3, damage: PP.piston * 1.6, push: 115, style: 'none' });
         },
       },
       {
         id: 'tnt', name: 'TNT', color: '#ff3c3c', tags: ['Burst', 'Knockback'], cooldown: 3,
         desc: 'Place a TNT block that explodes on contact (or after a few seconds) for burst damage and strong push.',
         fire(ctx) {
-          const b = placeBlock(ctx, { style: 'tnt', hp: 1, life: 3, onExpire: (w) => explode(ctx, w.pos, { r: 2.4, damage: DMG.vhigh, push: 100, color: '#ff6a3c' }) });
-          zone(ctx, { follow: () => b.pos, r: 0.9, life: 3, once: true, style: 'none', onTouch: () => b.expire() });
+          const b = placeBlock(ctx, { style: 'tnt', hp: 1, life: 2, onExpire: (w) => explode(ctx, w.pos, { r: 3, damage: DMG.vhigh, push: 120, color: '#ff6a3c' }) });
+          zone(ctx, { follow: () => b.pos, r: 1.5, life: 2, once: true, style: 'none', onTouch: () => b.expire() });
         },
       },
     ],
@@ -484,7 +514,7 @@ export const MELEE = {
 
   scythe: {
     name: 'Scythe', category: 'melee', hit: P.scythe,
-    attach: main([{ hx: 0.05, hy: 1.3, cy: 1.3, hit: null }, { hx: 0.7, hy: 0.07, cy: 2.55, ox: 0.6, hit: P.scythe }]),
+    attach: main([{ hx: 0.05, hy: 1.3, cy: 1.3, hit: null }, { hx: 0.75, hy: 0.16, cy: 2.58, ox: 0.7, hit: P.scythe }]),
     summary: 'A reaper\'s scythe that fires returning soul orbs.',
     abilities: [{
       id: 'soul', name: 'Soul Orb', color: '#9a6bff', tags: ['Skill Shot', 'Damage', 'Control', 'AoE'], cooldown: 6,
@@ -506,11 +536,12 @@ export const MELEE = {
     abilities: [
       {
         id: 'green', name: 'Enlargement', color: '#3cff6a', tags: ['Defense', 'Mobility'], cooldown: 3.5,
-        desc: 'The shield grows bigger and steadier. You can\'t aim it, but it blocks projectiles and hits hard. In the air it boosts you up and slows your fall.',
+        desc: 'The shield grows bigger and steadier. You can\'t aim it, but it sends projectiles back and stuns whoever it hits. In the air it boosts you up and slows your fall.',
         fire(ctx) {
           const { user } = ctx;
           user.setWeaponScale(1.9);
           user.statusData.lockAim = true;
+          user.addStatus('bash', 2.2); // the big shield stuns whoever it hits (and sends shots back: kit)
           if (!ctx.grounded) { user.addVelocity(v2(0, 5)); user.addStatus('float', 2.2); }
           watch(ctx, 2.2, () => false, () => { user.statusData.lockAim = false; user.setWeaponScale(1); });
         },
@@ -518,12 +549,12 @@ export const MELEE = {
       {
         id: 'pink', name: 'Shield Throw', color: '#ff6bd8', tags: ['Skill Shot', 'Damage'], cooldown: 3.5,
         desc: 'Throw the shield where you aim. It returns after hitting the enemy or reaching its range, and bounces off walls.',
-        fire(ctx) { throwWeapon(ctx, { speed: 17, spin: 14, r: 0.55, life: 3, hide: 3, returnAfter: 0.6, damage: DMG.med, push: 70, solid: true, bounce: 0.8, terrain: 'bounce', onHit: (p) => { p.o.returnAfter = 0; } }); },
+        fire(ctx) { throwWeapon(ctx, { speed: 23, spin: 14, r: 0.6, life: 3, hide: 3, returnAfter: 0.7, damage: 0.09, push: 90, solid: true, bounce: 0.8, terrain: 'bounce', onHit: (p, t) => { p.o.returnAfter = 0; t.addStatus('stun', 0.4); } }); },
       },
       {
         id: 'red', name: 'Vibration Wave', color: '#ff3c3c', tags: ['Damage', 'Defense'], cooldown: 3.5,
-        desc: 'Send out a vibration wave that damages the enemy and blocks projectiles until a projectile stops it.',
-        fire(ctx) { shoot(ctx, { speed: 10, r: 0.6, life: 1.2, damage: DMG.med, push: 50, pierce: true, style: 'wave', color: '#ff6a6a', onProjectile: (p, other) => { other.expire('blocked'); p.expire('blocked'); }, blockable: false }); },
+        desc: 'Send out a wide vibration wave that damages the enemy and destroys every projectile it passes through.',
+        fire(ctx) { shoot(ctx, { speed: 14, r: 0.8, life: 1.2, damage: 0.08, push: 70, pierce: true, style: 'wave', color: '#ff6a6a', onProjectile: (p, other) => { other.expire('blocked'); }, blockable: false }); },
       },
     ],
   },
@@ -534,22 +565,45 @@ export const MELEE = {
     summary: 'The longest non-projectile reach of any melee weapon, with a piercing throw and a teleport throw.',
     abilities: [
       {
-        id: 'throw', name: 'Spear Throw', color: '#3c8cff', tags: ['Damage', 'Push'], cooldown: 3.5,
-        desc: 'Two piercing thrusts in the aimed direction that pass through any weapon for significant damage. Direction is locked once started.',
+        id: 'throw', name: 'Spear Throw', color: '#3c8cff', tags: ['Damage', 'Poke'], cooldown: 3.5,
+        desc: 'Drive the spear forward in five rapid thrusts. Spear and wielder phase through enemies while it lasts, and each stab is a quick hit with little knockback.',
         fire(ctx) {
-          const thrust = () => shoot({ ...ctx, tip: ctx.user.weaponTip }, { speed: 30, w: 1.2, h: 0.2, life: 0.18, damage: DMG.high, push: 55, pierce: true, blockable: false, style: 'thrust', color: '#9fd0ff' });
-          thrust();
-          watch(ctx, 0.22, () => false, thrust);
-          ctx.user.addVelocity(Vec2.mul(ctx.dir, 4));
+          const { user } = ctx;
+          const N = 5, every = 0.13, reach = 0.75;
+          let n = 0, t = 0;
+          // Spear and body pass through fighters; the stabs do the damage.
+          user.setWeaponPhase(true);
+          user.setBodyPhase(true);
+          const stab = () => {
+            shoot({ ...ctx, dir: user.aim, tip: user.weaponTip }, { speed: 28, w: 1.5, h: 0.3, life: 0.12, damage: 0.045, push: 12, pierce: true, hitEvery: 0.1, blockable: false, reflectable: false, style: 'thrust', color: '#9fd0ff' });
+            user.addVelocity(Vec2.mul(user.aim, 2.5));
+          };
+          watch(ctx, N * every + 0.06, (w, dt) => {
+            t += dt;
+            // the hand shoots out past arm's length and draws back: a physical thrust each beat
+            const ph = (t % every) / every;
+            user.statusData.reachBoost = reach * (ph < 0.4 ? ph / 0.4 : 1 - (ph - 0.4) / 0.6);
+            if (n < N && t >= n * every + every * 0.3) { n++; stab(); }
+            return false;
+          }, () => {
+            user.statusData.reachBoost = 0;
+            user.setWeaponPhase(false);
+            user.setBodyPhase(false);
+          });
         },
       },
       {
         id: 'tp', name: 'Spear Teleport', color: '#2ad8c8', tags: ['Mobility'], cooldown: 3.5,
-        desc: 'Throw the spear where you aim; when it lands on a surface you teleport to it. Careful: throwing it into water drops you in.',
+        desc: 'Throw the spear where you aim; when it lands on a surface you teleport to it with a slam that knocks nearby enemies away. Careful: throwing it into water drops you in.',
         fire(ctx) {
           throwWeapon(ctx, {
             speed: 22, gravity: 0.5, life: 1.6, hide: 1.6, damage: DMG.high, push: 50, terrain: 'stop', w: 1.4, h: 0.12, style: 'weapon',
-            onTerrain: (p, pos) => { teleport(ctx.user, Vec2.add(pos, v2(0, 1.6))); p.expire('landed'); return false; },
+            onTerrain: (p, pos) => {
+              teleport(ctx.user, Vec2.add(pos, v2(0, 1.6)));
+              explode(ctx, pos, { r: 2.2, damage: 0.07, push: 85, color: '#2ad8c8' }); // landing slam
+              p.expire('landed');
+              return false;
+            },
             onUpdate: (p) => { if (p.pos.y < ctx.engine.arena.deathY) { teleport(ctx.user, p.pos); p.expire('water'); } },
           });
         },
@@ -596,7 +650,7 @@ export const MELEE = {
         id: 'blue', name: 'String Aura', color: '#3c8cff', tags: ['Defense', 'Counter', 'Zoning'], cooldown: 4,
         desc: 'Create a zone around you; anything entering it (enemies, weapons or projectiles) is instantly struck by a quick yoyo attack that pushes it away.',
         fire(ctx) {
-          zone(ctx, { follow: () => ctx.user.center, r: 3, life: 4, every: 0.3, damage: DMG.low, push: 45, projectiles: 'destroy', style: 'ring', color: '#6ba8ff' });
+          zone(ctx, { follow: () => ctx.user.center, r: 3.2, life: 4, every: 0.25, damage: 0.045, push: 60, projectiles: 'destroy', style: 'ring', color: '#6ba8ff' });
         },
       },
       {
@@ -605,13 +659,13 @@ export const MELEE = {
         fire(ctx) {
           const { user } = ctx;
           const pull = (pos) => {
-            user.setVelocity(Vec2.mul(unit(Vec2.sub(pos, user.center)), 18));
+            user.setVelocity(Vec2.mul(unit(Vec2.sub(pos, user.center)), 22));
             user.addStatus('dash', 0.6);
             watch(ctx, 0.6, () => ctx.foe?.alive && Vec2.distance(ctx.foe.center, user.center) < 1.6, () => {
-              if (ctx.foe?.alive && Vec2.distance(ctx.foe.center, user.center) < 1.8) ctx.engine.damage(ctx.foe, DMG.med, { attacker: user, dir: unit(Vec2.sub(ctx.foe.center, user.center)), push: 120 });
+              if (ctx.foe?.alive && Vec2.distance(ctx.foe.center, user.center) < 2) ctx.engine.damage(ctx.foe, 0.1, { attacker: user, dir: unit(Vec2.sub(ctx.foe.center, user.center)), push: 150 });
             });
           };
-          shoot(ctx, { speed: 20, r: 0.25, life: 0.8, damage: DMG.min, push: 5, style: 'orb', color: '#ff6a6a', terrain: 'die', onHit: (p) => pull(p.pos), onTerrain: (p, pos) => { pull(pos); p.expire('hit'); return false; } });
+          shoot(ctx, { speed: 28, r: 0.25, life: 0.7, damage: DMG.min, push: 5, style: 'orb', color: '#ff6a6a', terrain: 'die', onHit: (p) => pull(p.pos), onTerrain: (p, pos) => { pull(pos); p.expire('hit'); return false; } });
         },
       },
     ],

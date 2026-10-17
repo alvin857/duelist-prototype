@@ -4,6 +4,7 @@ import { CATEGORY_COLORS, WEAPONS, WEAPON_KEYS } from '../game/weapons/index.js'
 import { TypeChips } from './AbilityBanner.jsx';
 import { HomeIcon } from './icons.jsx';
 import { WeaponPreview } from './Previews.jsx';
+import StageMount from './stage/StageMount.jsx';
 
 const SELECT_TEXT = {
   single: 'Single ability',
@@ -21,7 +22,9 @@ export function WeaponDetail({ weaponKey, onClose, onPick }) {
   const [tab, setTab] = useState('arcade');
   const { kit } = w;
   const traits = [
-    kit.reflects && 'Deflector: in arcade mode the blade sends projectiles back as your own.',
+    kit.reflects && (typeof kit.reflects === 'function'
+      ? 'Deflector: while Enlargement is up, the shield sends projectiles back as your own.'
+      : 'Deflector: in arcade mode the blade sends projectiles back as your own.'),
     kit.kbTaken && `Sturdy: takes ${Math.round((1 - kit.kbTaken) * 100)}% less knockback.`,
     kit.laserSight && 'Laser sight shows exactly where you aim.',
   ].filter(Boolean);
@@ -73,8 +76,10 @@ export function WeaponDetail({ weaponKey, onClose, onPick }) {
               </div>
             )}
             <p className="detail-select">
-              {kit.choose ? 'The special depends on whether you are on the ground or airborne.'
-                : kit.specials.length > 1 ? 'Specials fire in this order; the next one is shown in the corner.' : ''}
+              {kit.choose ? 'Which special fires depends on the situation: Slam Dunk when airborne and aiming up, Dribble Quake when an enemy is close or you aim down, otherwise Bounce Pass.'
+                : kit.specials.length < 2 ? ''
+                  : kit.order === 'cycle' ? 'Specials fire in this order; the next one is shown in the corner.'
+                    : 'The special is picked at random each time it recharges; the next one is shown in the corner.'}
             </p>
           </div>
         ) : (
@@ -119,6 +124,7 @@ export default function Catalog({ onBack }) {
   const keys = WEAPON_KEYS.filter((k) => WEAPONS[k].category === cat);
   return (
     <div className="screen catalog-screen">
+      <StageMount backdrop={{ kind: 'select', accent: CATEGORY_COLORS[cat] }} />
       <header className="topbar">
         <button className="icon-btn home" onClick={onBack} aria-label="Back to menu"><HomeIcon /></button>
         <div className="screen-title">weapons</div>

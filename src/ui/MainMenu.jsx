@@ -1,8 +1,18 @@
-import { CrossedSwordsIcon, CrownIcon, GearIcon, GlobeIcon, KeyboardIcon, SwordIcon, WeaponsIcon } from './icons.jsx';
+import GameCanvas from '../GameCanvas.jsx';
+import { DEFAULT_SETTINGS } from '../game/constants.js';
+import { uiBurst } from './uiParticles.js';
+import StageMount from './stage/StageMount.jsx';
+import { CrossedSwordsIcon, GearIcon, GlobeIcon, KeyboardIcon, SwordIcon, WeaponsIcon } from './icons.jsx';
 
-// Main menu laid out after the wiki "Menu" screenshot: blue backdrop, title plate,
-// "Best score" plaque, two navy silhouettes on shadow ellipses, dark utility tiles on the
-// left and colour-coded mode tiles on the right.
+// Main menu laid out after the wiki "Menu" screenshot: title plate, dark utility tiles on the
+// left and colour-coded mode tiles on the right, over a live CPU-vs-CPU match (random weapons
+// and arenas, silent, dimmed) instead of the static backdrop.
+const BATTLE = {
+  mode: 'cpu', botLevel: 3, controlMode: 'arcade', settings: DEFAULT_SETTINGS,
+  weapons: [], randomWeapons: [true, true], randomArena: true, arena: 'dojo',
+};
+
+// Classic menu (Settings → Classic menu): two sparring navy silhouettes with a clash spark.
 function Silhouette({ flip }) {
   return (
     <svg className="silhouette" viewBox="0 0 200 220" style={flip ? { transform: 'scaleX(-1)' } : undefined} aria-hidden="true">
@@ -19,18 +29,42 @@ function Silhouette({ flip }) {
   );
 }
 
-function Tile({ color, icon, label, onClick }) {
+// Pixi spark spray when the CSS clash flash peaks (48% of its 1.6 s loop).
+function clashBurst(e) {
+  const el = e.currentTarget;
+  setTimeout(() => {
+    if (!el.isConnected) return;
+    const r = el.getBoundingClientRect();
+    uiBurst(r.left + r.width / 2, r.top + r.height / 2, { colors: ['#ffe23c', '#ffffff', '#ffb02e'], n: 22, speed: 620, stars: 0.3 });
+  }, 0.47 * 1600);
+}
+
+function MenuBattle() {
   return (
-    <button className={`tile tile-${color}`} onClick={onClick}>
+    <div className="menu-battle" aria-hidden="true">
+      <GameCanvas config={BATTLE} local={[]} background />
+    </div>
+  );
+}
+
+// Menu tiles: slanted panels; the mode tiles form a mosaic of big colour blocks with a subtitle.
+function Tile({ color, icon, label, sub, big = false, onClick }) {
+  return (
+    <button className={`tile tile-${color} ${big ? 'tile-big' : ''} ${sub ? 'tile-mode' : ''}`} onClick={onClick}>
       <span className="tile-icon">{icon}</span>
-      <span className="tile-label">{label}</span>
+      <span className="tile-text">
+        <span className="tile-label">{label}</span>
+        {sub && <span className="tile-sub">{sub}</span>}
+      </span>
     </button>
   );
 }
 
-export default function MainMenu({ bestStreak, onMode, onOnline, onSettings, onHelp, onCatalog }) {
+export default function MainMenu({ legacy = false, onMode, onOnline, onSettings, onHelp, onCatalog }) {
   return (
     <div className="screen menu-screen">
+      {!legacy && <MenuBattle />}
+      <StageMount backdrop={legacy ? { kind: 'select', accent: '#ffd34d' } : { kind: 'menu', accent: '#ffd34d' }} />
       <header className="topbar">
         <div className="title-plate">
           <span className="title-main">STICK DUELIST</span>
@@ -38,18 +72,13 @@ export default function MainMenu({ bestStreak, onMode, onOnline, onSettings, onH
         </div>
       </header>
 
-      <div className="plaque">
-        <CrownIcon size={52} />
-        <div>
-          <div className="plaque-label">Best streak</div>
-          <div className="plaque-value">{bestStreak}</div>
+      {legacy ? (
+        <div className="stage">
+          <Silhouette />
+          <Silhouette flip />
+          <span className="clash-spark" aria-hidden="true" onAnimationStart={clashBurst} onAnimationIteration={clashBurst} />
         </div>
-      </div>
-
-      <div className="stage">
-        <Silhouette />
-        <Silhouette flip />
-      </div>
+      ) : <div className="stage" />}
 
       <div className="tiles-left">
         <Tile color="slate" icon={<WeaponsIcon size={42} />} label="weapons" onClick={onCatalog} />
@@ -57,9 +86,9 @@ export default function MainMenu({ bestStreak, onMode, onOnline, onSettings, onH
         <Tile color="slate" icon={<KeyboardIcon size={38} />} label="controls" onClick={onHelp} />
       </div>
       <div className="tiles-right">
-        <Tile color="blue" icon={<SwordIcon size={42} />} label="1 player" onClick={() => onMode('bot')} />
-        <Tile color="green" icon={<CrossedSwordsIcon size={42} />} label="2 player" onClick={() => onMode('pvp')} />
-        <Tile color="orange" icon={<GlobeIcon size={40} />} label="online" onClick={onOnline} />
+        <Tile big color="blue" icon={<SwordIcon size={42} />} label="1 player" sub="duel the CPU" onClick={() => onMode('bot')} />
+        <Tile color="green" icon={<CrossedSwordsIcon size={42} />} label="2 player" sub="same screen" onClick={() => onMode('pvp')} />
+        <Tile color="orange" icon={<GlobeIcon size={40} />} label="online" sub="rooms & quick" onClick={onOnline} />
       </div>
     </div>
   );

@@ -7,12 +7,23 @@
 // A weapon's `primary` (normal shot / throw) fires whenever no special is ready.
 
 // Arcade mode instead uses the weapon's kit (weapons/arcade.js): `primary` (quick attack, short
-// cooldown) and its abilities on a second button in a fixed rotation.
+// cooldown) and its abilities on a second button. The next special is rolled at random (kit.order
+// 'random'), taken in order ('cycle') or picked by situation ('choose').
 
 // arcade: use the weapon's arcade kit (weapons/arcade.js) instead of its classic one-button setup.
 export function initAbilities(user, arcade = false) {
   user.arcade = arcade && !!user.weapon.kit;
   user.ab = { ready: null, cd: user.arcade ? 1.5 : 0.8, pcd: 0, cycle: 0, timer: 0, next: 0 };
+  if (user.arcade) user.ab.next = rollNext(user.weapon.kit, -1, user);
+}
+
+// Index of the kit special after `prev`: random for most weapons, in order for 'cycle' kits, or
+// the kit's own rule (kit.nextSpecial(user), e.g. Dagger's Energy Ball after two Thrusts).
+function rollNext(kit, prev, user) {
+  if (kit.nextSpecial) return kit.nextSpecial(user);
+  const n = kit.specials.length;
+  if (kit.order === 'random') return Math.floor(Math.random() * n);
+  return (prev + 1) % n;
 }
 
 // Arcade special: chosen by situation (choose) or the next in the weapon's fixed rotation.
@@ -81,9 +92,9 @@ export function updateAbilities(user, dt, buttons, ctx, announce) {
     if (special) {
       const res = special.fire(ctx);
       ab.cd = ab.cdMax = res?.cooldown ?? special.cooldown;
-      if (!def.kit.choose) ab.next = (ab.next + 1) % def.kit.specials.length;
+      if (!def.kit.choose) ab.next = rollNext(def.kit, ab.next, user);
       user.buf.special = 0;
-      announce(special);
+      if (!special.quiet) announce(special); // quiet: utility toggles (Shell Swap) skip the banner
     }
     return;
   }
