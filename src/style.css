@@ -123,7 +123,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .chip.on { background: var(--orange); color: #fff; }
 .mode-pick { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 4px 0 2px; }
 .mode-pick .chip { font-size: 18px; padding: 4px 14px; }
-.mode-desc { margin: 0; max-width: 340px; text-align: center; font: 600 13px/1.35 system-ui, sans-serif; color: #e8f2ff; }
 .ladder { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 360px; }
 .ladder-step { position: relative; width: 32px; height: 32px; background: rgba(10, 20, 50, 0.35); border-radius: 6px; }
 .ladder-step canvas { width: 100%; height: 100%; }
@@ -177,7 +176,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ---- In game ---------------------------------------------------------------- */
 .game { position: fixed; inset: 0; touch-action: none; }
-.game-canvas { width: 100%; height: 100%; display: block; }
+.game-view { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hud { position: absolute; inset: 0; pointer-events: none; }
 .hud button { pointer-events: auto; }
 .hud-home { position: absolute; top: 10px; left: 14px; }
@@ -345,14 +345,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ---- Weapon catalog ------------------------------------------------------------- */
 .catalog-screen { background: var(--menu-bg); }
-.cat-tabs { display: flex; justify-content: center; gap: 10px; padding: 18px 16px 4px; flex-wrap: wrap; }
-.cat-tab {
-  font-size: 22px; padding: 6px 18px; border-radius: 10px; border: 3px solid var(--ink);
-  background: var(--slate); box-shadow: inset 0 -5px 0 var(--slate-edge), 0 3px 0 var(--ink);
-  text-transform: capitalize; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill;
-}
-.cat-tab span { font-size: 15px; opacity: 0.8; }
-.cat-tab.on { background: var(--cat); box-shadow: inset 0 -5px 0 color-mix(in srgb, var(--cat) 60%, black), 0 3px 0 var(--ink); }
 .catalog-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px;
   padding: 18px 24px 40px; max-width: 1200px; width: 100%; margin: 0 auto;
@@ -422,7 +414,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
   width: 40px; height: 40px; border-radius: 10px; font-size: 22px;
   background: var(--slate); border: 3px solid var(--ink); box-shadow: inset 0 -4px 0 var(--slate-edge);
 }
-.picker-grid { padding-top: 12px; }
 .catalog-card.current { border-color: #ffd34d; box-shadow: 0 0 0 3px var(--ink), 0 5px 0 3px var(--ink), 0 0 18px #ffd34d; }
 
 /* ---- Online ------------------------------------------------------------------- */
@@ -489,8 +480,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .opt-value { font-size: 18px; }
 .lobby-col .go-btn { align-self: center; }
 .hud-lobby { position: absolute; top: 14px; left: 70px; pointer-events: auto; font-size: 16px; color: #fff; }
-.detail-tabs { margin: 4px 0 2px; }
-.picker-head .chip { margin-left: auto; margin-right: 12px; }
 
 @media (max-width: 900px) {
   .lobby-grid { grid-template-columns: 1fr; padding: 16px; }
@@ -735,8 +724,7 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .catalog-card.current { box-shadow: none; filter: drop-shadow(0 0 10px #ffd34d); border-color: #ffd34d; }
 
 /* Slanted chips, tabs, bands and buttons */
-.cat-tab, .chip, .opt { transform: skewX(-12deg); border-radius: 4px; }
-.cat-tab.on { box-shadow: inset 0 -5px 0 color-mix(in srgb, var(--cat) 60%, black), 0 3px 0 var(--ink), 0 0 16px color-mix(in srgb, var(--cat) 70%, transparent); }
+.chip, .opt { transform: skewX(-12deg); border-radius: 4px; }
 .param-band, .select-band { background: linear-gradient(100deg, #0c1734 0%, var(--navy) 70%, #1f3c7a 100%); }
 .go-btn { transform: skewX(-12deg); border-radius: 6px; text-transform: uppercase; }
 .go-btn:active { transform: skewX(-12deg) translateY(3px); }
@@ -803,4 +791,115 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
   }
   .title-plate { animation-name: title-bob-skew; }
   @keyframes title-bob-skew { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-6px) rotate(1deg); } }
+}
+
+/* ==== Scrolling screens ==============================================================================
+   The entrance fade must not animate transform: a transformed scroll container becomes the
+   containing block of the fixed PixiJS stage, which then scrolls away with the content. Headers
+   stay pinned while the content scrolls. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes screen-in { from { opacity: 0; } to { opacity: 1; } }
+}
+.screen > .topbar { position: sticky; top: 0; z-index: 5; flex: none; }
+.screen:not(.menu-screen) > .topbar {
+  background: linear-gradient(90deg, rgba(10, 18, 40, 0.95) 0%, rgba(10, 18, 40, 0.86) 55%, rgba(10, 18, 40, 0.7) 100%);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+
+/* ==== Weapon browser (WeaponBrowser.jsx): search + filters at the side, one grid ==================== */
+.browser {
+  display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 22px; align-items: start;
+  width: 100%; max-width: 1320px; margin: 0 auto; padding: 18px 24px 40px;
+}
+.browser-side {
+  position: sticky; top: calc(var(--sticky) + 8px); z-index: 3;
+  max-height: calc(100vh - var(--sticky) - 24px); overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 14px; padding: 14px;
+  background: rgba(10, 18, 40, 0.95); border: 4px solid #fff;
+  box-shadow: 0 0 0 3px var(--ink), 6px 6px 0 3px rgba(10, 16, 38, 0.6);
+  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+}
+.search-row { display: flex; gap: 8px; }
+.search {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 10px;
+  background: #f4f7fb; color: var(--navy); border: 3px solid var(--ink); border-radius: 6px;
+  box-shadow: inset 0 -4px 0 #cbd5e4;
+}
+.search:focus-within { outline: 3px solid #ffd34d; outline-offset: 1px; }
+.search input {
+  flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 9px 0 11px;
+  font: inherit; font-size: 18px; color: var(--ink);
+}
+.search input::placeholder { color: #8a96ab; }
+.search-clear { border: 0; background: none; color: var(--navy); font-size: 15px; padding: 2px 4px; }
+.filters-toggle {
+  display: none; padding: 0 12px; font-size: 16px; text-transform: uppercase;
+  background: var(--slate); border: 3px solid var(--ink); border-radius: 6px; box-shadow: inset 0 -4px 0 var(--slate-edge);
+  -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; white-space: nowrap;
+}
+.filters { display: flex; flex-direction: column; gap: 14px; }
+.filter-group { display: flex; flex-wrap: wrap; gap: 6px 6px; }
+.filter-group h4 {
+  flex-basis: 100%; margin: 0 0 2px; font-weight: normal; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: #ffd34d; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill;
+}
+.filter-chip {
+  --tint: #6c7585;
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 4px 8px;
+  font-size: 15px; text-transform: capitalize; color: #e8f0fb;
+  background: rgba(255, 255, 255, 0.07); border: 2px solid var(--ink); border-radius: 4px;
+  border-left: 6px solid var(--tint); transform: skewX(-10deg); transition: background 0.1s, transform 0.1s;
+}
+.filter-chip:hover { background: rgba(255, 255, 255, 0.16); }
+.filter-chip.on {
+  color: #fff; background: var(--tint); border-left-color: #fff;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--tint) 65%, transparent), inset 0 -3px 0 rgba(0, 0, 0, 0.25);
+}
+.filter-chip.on .filter-label { -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+.filter-chip.empty { opacity: 0.4; }
+.filter-count {
+  font: 800 11px system-ui, sans-serif; min-width: 18px; padding: 1px 4px; border-radius: 6px; text-align: center;
+  background: rgba(0, 0, 0, 0.35); color: #dbe6f5;
+}
+.more-btn { flex-basis: 100%; text-align: left; font-size: 14px; margin-top: 2px; }
+.filter-foot {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  padding-top: 10px; border-top: 2px solid rgba(255, 255, 255, 0.15); font-size: 16px;
+}
+.browser-grid { padding: 0; max-width: none; margin: 0; align-content: start; }
+.browser-empty {
+  grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px 0;
+  font-size: 24px; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill;
+}
+.browser-empty p { margin: 0; }
+
+/* Type shown on each card: a slanted ribbon and a type-coloured rule over the name band */
+.catalog-card .type-ribbon {
+  position: absolute; top: 9px; right: 10px; z-index: 2; pointer-events: none;
+  font-size: 12px; line-height: 1; padding: 3px 8px 4px; text-transform: uppercase; letter-spacing: 0.05em;
+  color: #fff; background: var(--cat); border: 2px solid var(--ink); transform: skewX(-12deg);
+  -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; box-shadow: 2px 2px 0 var(--ink);
+}
+.catalog-card .classic-tag {
+  position: absolute; left: 10px; top: calc(100% - 72px); z-index: 2; pointer-events: none;
+  font-size: 11px; line-height: 1; padding: 2px 7px 3px; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--ink); background: #ffd34d; border: 2px solid var(--ink); transform: skewX(-12deg);
+}
+.classic-badge { margin-left: 6px; background: #ffd34d; color: var(--ink); }
+.catalog-card[style] .catalog-name { box-shadow: inset 0 4px 0 var(--cat); padding-top: 9px; }
+
+/* Picker: header pinned at the top of its own scroll area */
+.picker { padding-bottom: 0; overflow-x: hidden; }
+.picker-head {
+  position: sticky; top: 0; z-index: 4; padding: 12px 16px 10px;
+  background: linear-gradient(90deg, #0a1228, #16295a);
+  border-bottom: 3px solid #fff;
+}
+.picker .browser { padding: 14px 16px 24px; }
+
+@media (max-width: 760px) {
+  .browser { grid-template-columns: 1fr; padding: 12px 14px 32px; gap: 14px; }
+  .browser-side { max-height: none; overflow: visible; padding: 10px; gap: 10px; }
+  .filters-toggle { display: block; }
+  .browser-side:not(.open) .filters { display: none; }
 }

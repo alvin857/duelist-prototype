@@ -105,7 +105,6 @@ export default function Setup({ setup, setSetup, onBack, onGo }) {
                 <button key={k} className={`chip ${gameMode === k ? 'on' : ''}`} onClick={() => update({ gameMode: k })}>{GAME_MODES[k].name}</button>
               ))}
             </span>
-            <p className="mode-desc">{GAME_MODES[gameMode].desc}</p>
             {gun && (
               <div className="ladder" title="Gun Game ladder">
                 {GUN_LADDER.map((k, n) => <span key={k} className="ladder-step"><WeaponPreview weaponKey={k} color="#ffffff" /><i>{n + 1}</i></span>)}

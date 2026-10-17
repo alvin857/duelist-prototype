@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ARENAS, ARENA_KEYS } from '../game/arenas.js';
 import { MAX_PLAYERS } from '../game/engine.js';
 import { createInput } from '../game/input.js';
-import { render, worldToScreen } from '../game/render.js';
+import { worldToScreen } from '../game/render.js';
+import { GameView } from '../render/GameView.js';
 import { drainSounds } from '../audio/play.js';
 import { playMusic } from '../audio/sound.js';
 import { WEAPONS } from '../game/weapons/index.js';
@@ -239,7 +240,6 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
             <Opt label="Random arena" value={config.randomArena ? 'On' : 'Off'} disabled={!isHost} onClick={() => setConfig({ randomArena: !config.randomArena })} />
             <Opt label="Shield (hold down)" value={config.settings.EnergyShield !== false ? 'On' : 'Off'} disabled={!isHost} onClick={() => setConfig({ settings: { EnergyShield: config.settings.EnergyShield === false } })} />
           </div>
-          <p className="online-note">{GAME_MODES[config.gameMode ?? 'classic'].desc}</p>
           {startsIn !== null && <p className="countdown">Starting in {startsIn}…</p>}
           {room.public && startsIn === null && room.players.filter((p) => p.human).length < 2 && <p className="online-note">Waiting for another player to join… (or add a CPU and start)</p>}
           {isHost ? (
@@ -278,24 +278,25 @@ function Opt({ label, value, onClick, disabled }) {
 
 // Networked match: draws the interpolated server world and streams this player's input.
 function NetGame({ client, start, room, match, touch, touchRef, ping, onLeave, onLobby, onRematch }) {
-  const canvasRef = useRef(null);
+  const hostRef = useRef(null);
   const you = start.you;
   const { hud, moves } = match;
   const goalRef = useRef(0);
   goalRef.current = hud.goal ?? start.settings?.winScore ?? 0;
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext('2d');
+    // The world is already interpolated between server snapshots (RemoteWorld.frame).
+    const host = hostRef.current;
+    const view = new GameView(host);
     const screenPos = () => {
       const w = client.world;
       const p = w?.players[you];
       if (!p) return null;
       const s = worldToScreen(w, p.center);
-      const r = canvas.getBoundingClientRect();
+      const r = host.getBoundingClientRect();
       return s && { x: s.x + r.left, y: s.y + r.top, scale: w.screen?.scale };
     };
-    const input = createInput({ touch: touchRef, screenPos, target: canvas });
+    const input = createInput({ touch: touchRef, screenPos, target: host });
     const prev = { primary: false, special: false, jump: false };
     const counts = { primary: 0, special: 0, jump: 0 };
     let lastSend = 0;
@@ -328,13 +329,6 @@ function NetGame({ client, start, room, match, touch, touchRef, ping, onLeave, o
     let inputKey = '';
     let inputSq = 0;
 
-    const resize = () => {
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = canvas.clientWidth * dpr;
-      canvas.height = canvas.clientHeight * dpr;
-    };
-    resize();
-    window.addEventListener('resize', resize);
     setHudSource({ world: () => (client.world?.ready ? client.world : null), goal: () => goalRef.current, local: [you], top: touch });
 
     const frame = (now) => {
@@ -371,13 +365,13 @@ function NetGame({ client, start, room, match, touch, touchRef, ping, onLeave, o
       const w = client.world;
       if (w?.frame(now)) drainSounds(w);
       if (w?.ready && pred && w.players[you]) pred.applyTo(w.players[you]);
-      if (w?.ready) render(ctx, w, canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio || 1, { local: [you], names: true, panelTop: touch, plates: stageReady() });
+      if (w?.ready) view.render(w, { local: [you], names: true, panelTop: touch, plates: stageReady() });
     };
     raf = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('resize', resize);
       input.dispose();
+      view.dispose();
       client.onSnap = null;
       setHudSource(null);
     };
@@ -394,7 +388,7 @@ function NetGame({ client, start, room, match, touch, touchRef, ping, onLeave, o
   const color = start.players[you]?.color;
   return (
     <div className="game">
-      <canvas ref={canvasRef} className="game-canvas" />
+      <div ref={hostRef} className="game-view" />
       <StageMount backdrop={{ kind: 'none' }} />
       {moves.banners.map((b) => b && <MoveBanner key={b.key} event={b} />)}
       <Hud hud={hud} onHome={onLeave} online={{ code: room.code, isHost, onLobby, onRematch, vote: room.vote, voteStamp: room, you: room.you }} />

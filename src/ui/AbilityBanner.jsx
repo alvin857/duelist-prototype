@@ -24,7 +24,7 @@ export function MoveBanner({ event }) {
   return (
     <div className={`move-banner side-${player % 2 === 0 ? 'left' : 'right'} ${leaving ? 'leaving' : ''}`} style={{ '--team': color, '--accent': ability.color, '--row': Math.floor(player / 2) }}>
       <div className="mb-skew">
-        <div className="mb-icon"><WeaponPreview weaponKey={weaponKey} color={color} ready={ability.color} /></div>
+        <div className="mb-icon"><WeaponPreview weaponKey={weaponKey} color={color} ready={ability.color} flat /></div>
         <div className="mb-text">
           <div className="mb-user">{name} · {weapon}</div>
           <div className="mb-name">{ability.name}</div>

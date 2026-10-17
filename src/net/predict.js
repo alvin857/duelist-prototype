@@ -67,10 +67,15 @@ export class Predictor {
       this.readyTime -= TICK;
       inp = { ...input, x: 0, y: 0, jump: false, primary: false, special: false, ability: false };
     }
-    this.rt += TICK;
+    // As on the server: the arena holds still until "GO!" (Engine.stepArena).
+    const ready = this.readyTime > 0;
+    if (!ready) this.rt += TICK;
     if (this.synced && this.alive) {
-      this.runtime.step(this.rt - TICK, TICK, false);
-      this.runtime.applyTo(me, this.rt - TICK, TICK);
+      if (ready) this.runtime.hold(TICK);
+      else {
+        this.runtime.step(this.rt - TICK, TICK, false);
+        this.runtime.applyTo(me, this.rt - TICK, TICK);
+      }
       const res = me.control(inp, this.settings, TICK, me.weapon.passive, this.mode);
       const p = this.arcade ? me.weapon.kit?.primary : null;
       me.ab.pcd = Math.max(0, me.ab.pcd - TICK);

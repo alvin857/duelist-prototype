@@ -380,6 +380,13 @@ function drawDragon(c, e) {
   c.restore();
 }
 
+// Projectile art in its own frame (origin at the projectile, x along its rotation, units of
+// CHAR_SCALE × its size): what fxArt.projectile draws after placing it. The dragon is drawn in
+// world space by fxArt.projectile itself.
+export function projectileBody(c, e) {
+  (PROJ[e.style] ?? PROJ.orb)(c, e);
+}
+
 export const fxArt = {
   projectile(c, e) {
     if (e.style === 'dragon') { drawDragon(c, e); return; }
@@ -473,63 +480,69 @@ export const fxArt = {
     c.save();
     c.translate(p.x, p.y);
     c.scale(S, S);
-    switch (s.style) {
-      case 'cursor': {
-        const k = s.data.flash > 0 ? 0.85 : 1;
-        c.scale(k, k);
-        c.fillStyle = '#ffffff'; c.strokeStyle = O; c.lineWidth = 0.05;
-        c.beginPath(); c.moveTo(0, 0.4); c.lineTo(0, -0.25); c.lineTo(0.14, -0.12); c.lineTo(0.26, -0.38); c.lineTo(0.34, -0.33); c.lineTo(0.22, -0.08); c.lineTo(0.4, -0.08); c.closePath(); c.fill(); c.stroke();
-        break;
-      }
-      case 'grabber': {
-        c.fillStyle = '#ffffff'; c.strokeStyle = O; c.lineWidth = 0.05;
-        c.beginPath(); c.roundRect(-0.3, -0.3, 0.6, 0.5, 0.15); c.fill(); c.stroke();
-        for (const x of [-0.2, -0.07, 0.06, 0.19]) { c.beginPath(); c.roundRect(x - 0.05, 0.15, 0.1, 0.25, 0.05); c.fill(); c.stroke(); }
-        break;
-      }
-      case 'snowman': {
-        const k = s.data.size ?? 1;
-        c.scale(k, k);
-        const face = (s.data.vx ?? 0) < 0 ? -1 : 1;
-        // Three stacked snowballs, coal buttons and eyes, carrot nose, scarf in the owner's colour.
-        disc(c, 0, -0.32, 0.42, '#f4fbff'); disc(c, 0, 0.22, 0.32, '#f4fbff'); disc(c, 0, 0.66, 0.22, '#f4fbff');
-        for (const y of [-0.2, -0.38]) disc(c, 0, y, 0.035, O, null);
-        disc(c, 0.07 * face - 0.06, 0.71, 0.03, O, null); disc(c, 0.07 * face + 0.06, 0.71, 0.03, O, null);
-        c.fillStyle = '#ff9a2a'; c.beginPath(); c.moveTo(0.04 * face, 0.66); c.lineTo(0.26 * face, 0.62); c.lineTo(0.04 * face, 0.6); c.fill();
-        c.fillStyle = s.owner.color; c.fillRect(-0.24, 0.42, 0.48, 0.09); c.fillRect(0.08 * face, 0.27, 0.09, 0.17);
-        c.fillStyle = '#2a2e38'; c.fillRect(-0.18, 0.84, 0.36, 0.05); c.fillRect(-0.12, 0.88, 0.24, 0.16);
-        c.strokeStyle = '#7a4524'; c.lineWidth = 0.05;
-        const swing = Math.sin(s.age * 6) * 0.3;
-        const throwArm = (s.data.arm ?? 0) > 0 ? 0.9 : 0;
-        c.beginPath(); c.moveTo(-0.3 * face, 0.22); c.lineTo(-0.66 * face, 0.4 + swing); c.moveTo(0.3 * face, 0.22); c.lineTo(0.66 * face, 0.4 - swing + throwArm); c.stroke();
-        c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(-0.5, 1.12, 1, 0.12);
-        c.fillStyle = '#35d84a'; c.fillRect(-0.5, 1.12, Math.max(0, s.hp / s.maxHp), 0.12);
-        break;
-      }
-      case 'cloud': {
-        for (const [x, y, r] of [[-0.5, 0, 0.45], [0, 0.15, 0.55], [0.5, 0, 0.45], [0, -0.15, 0.45]]) disc(c, x, y, r, '#5a6478', null);
-        disc(c, 0, -0.05, 0.3, '#7a849a', null);
-        break;
-      }
-      case 'springtrap': {
-        c.rotate(Math.sin(s.age * 2) * 0.2);
-        drawWeaponArt(c, 'spring', s.owner.color, '#b06bff', s.age);
-        break;
-      }
-      case 'turret': {
-        const rings = ['#ffffff', '#ff8fd0', '#ff9a2a', '#ff3c3c'];
-        const hits = Math.max(0, s.maxHp - s.hp);
-        const aim = s.data.aim ?? { x: 1, y: 0 };
-        c.save(); c.rotate(Math.atan2(aim.y, aim.x));
-        c.fillStyle = '#3a3d43'; c.fillRect(0, -0.09, 0.6, 0.18); c.restore();
-        disc(c, 0, 0, 0.45, '#6c7380');
-        disc(c, 0, 0, 0.34, null, rings[Math.min(3, hits)], 0.1);
-        disc(c, 0, 0, 0.14, s.owner.color, null);
-        break;
-      }
-      default:
-        disc(c, 0, 0, 0.4, s.color);
-    }
+    summonBody(c, s);
     c.restore();
   },
 };
+
+// Summon art in its own frame (origin at the summon, units of CHAR_SCALE): fxArt.summon, and the
+// PixiJS renderer, which draws each summon into its own sprite.
+export function summonBody(c, s) {
+  switch (s.style) {
+    case 'cursor': {
+      const k = s.data.flash > 0 ? 0.85 : 1;
+      c.scale(k, k);
+      c.fillStyle = '#ffffff'; c.strokeStyle = O; c.lineWidth = 0.05;
+      c.beginPath(); c.moveTo(0, 0.4); c.lineTo(0, -0.25); c.lineTo(0.14, -0.12); c.lineTo(0.26, -0.38); c.lineTo(0.34, -0.33); c.lineTo(0.22, -0.08); c.lineTo(0.4, -0.08); c.closePath(); c.fill(); c.stroke();
+      break;
+    }
+    case 'grabber': {
+      c.fillStyle = '#ffffff'; c.strokeStyle = O; c.lineWidth = 0.05;
+      c.beginPath(); c.roundRect(-0.3, -0.3, 0.6, 0.5, 0.15); c.fill(); c.stroke();
+      for (const x of [-0.2, -0.07, 0.06, 0.19]) { c.beginPath(); c.roundRect(x - 0.05, 0.15, 0.1, 0.25, 0.05); c.fill(); c.stroke(); }
+      break;
+    }
+    case 'snowman': {
+      const k = s.data.size ?? 1;
+      c.scale(k, k);
+      const face = (s.data.vx ?? 0) < 0 ? -1 : 1;
+      // Three stacked snowballs, coal buttons and eyes, carrot nose, scarf in the owner's colour.
+      disc(c, 0, -0.32, 0.42, '#f4fbff'); disc(c, 0, 0.22, 0.32, '#f4fbff'); disc(c, 0, 0.66, 0.22, '#f4fbff');
+      for (const y of [-0.2, -0.38]) disc(c, 0, y, 0.035, O, null);
+      disc(c, 0.07 * face - 0.06, 0.71, 0.03, O, null); disc(c, 0.07 * face + 0.06, 0.71, 0.03, O, null);
+      c.fillStyle = '#ff9a2a'; c.beginPath(); c.moveTo(0.04 * face, 0.66); c.lineTo(0.26 * face, 0.62); c.lineTo(0.04 * face, 0.6); c.fill();
+      c.fillStyle = s.owner.color; c.fillRect(-0.24, 0.42, 0.48, 0.09); c.fillRect(0.08 * face, 0.27, 0.09, 0.17);
+      c.fillStyle = '#2a2e38'; c.fillRect(-0.18, 0.84, 0.36, 0.05); c.fillRect(-0.12, 0.88, 0.24, 0.16);
+      c.strokeStyle = '#7a4524'; c.lineWidth = 0.05;
+      const swing = Math.sin(s.age * 6) * 0.3;
+      const throwArm = (s.data.arm ?? 0) > 0 ? 0.9 : 0;
+      c.beginPath(); c.moveTo(-0.3 * face, 0.22); c.lineTo(-0.66 * face, 0.4 + swing); c.moveTo(0.3 * face, 0.22); c.lineTo(0.66 * face, 0.4 - swing + throwArm); c.stroke();
+      c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(-0.5, 1.12, 1, 0.12);
+      c.fillStyle = '#35d84a'; c.fillRect(-0.5, 1.12, Math.max(0, s.hp / s.maxHp), 0.12);
+      break;
+    }
+    case 'cloud': {
+      for (const [x, y, r] of [[-0.5, 0, 0.45], [0, 0.15, 0.55], [0.5, 0, 0.45], [0, -0.15, 0.45]]) disc(c, x, y, r, '#5a6478', null);
+      disc(c, 0, -0.05, 0.3, '#7a849a', null);
+      break;
+    }
+    case 'springtrap': {
+      c.rotate(Math.sin(s.age * 2) * 0.2);
+      drawWeaponArt(c, 'spring', s.owner.color, '#b06bff', s.age);
+      break;
+    }
+    case 'turret': {
+      const rings = ['#ffffff', '#ff8fd0', '#ff9a2a', '#ff3c3c'];
+      const hits = Math.max(0, s.maxHp - s.hp);
+      const aim = s.data.aim ?? { x: 1, y: 0 };
+      c.save(); c.rotate(Math.atan2(aim.y, aim.x));
+      c.fillStyle = '#3a3d43'; c.fillRect(0, -0.09, 0.6, 0.18); c.restore();
+      disc(c, 0, 0, 0.45, '#6c7380');
+      disc(c, 0, 0, 0.34, null, rings[Math.min(3, hits)], 0.1);
+      disc(c, 0, 0, 0.14, s.owner.color, null);
+      break;
+    }
+    default:
+      disc(c, 0, 0, 0.4, s.color);
+  }
+}

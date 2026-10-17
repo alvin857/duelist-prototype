@@ -16,4 +16,18 @@ for (const [key, def] of Object.entries(WEAPONS)) {
 applyArcadeKits(WEAPONS);
 
 export const WEAPON_KEYS = Object.keys(WEAPONS);
+
+// The original 67 weapons carry the "Classic" label. Weapons added later are not on this list, so
+// they show without it.
+export const CLASSIC_KEYS = new Set([
+  'axe', 'boots', 'boxingGloves', 'circularSaw', 'dagger', 'dualSaber', 'flail', 'hammer',
+  'iceCream', 'ironHand', 'katana', 'lance', 'laserSword', 'lollipop', 'nunchucks', 'pickaxe',
+  'rapier', 'scythe', 'shield', 'spear', 'staff', 'sword', 'yoyo', 'armCannon', 'bazooka',
+  'blades', 'bomb', 'boomerang', 'bow', 'cards', 'crossbow', 'fan', 'flashlight', 'football',
+  'gun', 'kunai', 'laptop', 'plasmaGuns', 'shell', 'shuriken', 'slingshot', 'sniper', 'snowball',
+  'thunderbolt', 'anchor', 'atom', 'battleAxe', 'basketball', 'grapple', 'gauntlet', 'guitar',
+  'harp', 'hoverboard', 'lantern', 'lightWheels', 'magnet', 'paintBrush', 'portalGun', 'potion',
+  'scepter', 'shovel', 'snowflake', 'soap', 'spring', 'trident', 'umbrella', 'wrench',
+]);
+for (const key of WEAPON_KEYS) WEAPONS[key].classic = CLASSIC_KEYS.has(key);
 export const CATEGORY_COLORS = { melee: '#ff5a2a', ranged: '#2adf8f', special: '#e05cff' };

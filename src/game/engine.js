@@ -470,7 +470,10 @@ export class Engine {
   // Arena mechanics for this step: platforms, wind / belts / ice, the low bridge, lava rocks and
   // (classic rounds) the sudden-death rise.
   stepArena() {
-    const dt = FIXED_DT, t = this.roundTime;
+    const dt = FIXED_DT;
+    // The round clock (moving platforms, belts, wind, the bridge, sudden death) starts at "GO!".
+    if (this.readyTime > 0) { this.runtime.hold(dt); return; }
+    const t = this.roundTime;
     this.roundTime += dt;
     this.runtime.step(t, dt, true);
     for (const p of this.players) if (p.alive) this.runtime.applyTo(p, t, dt);

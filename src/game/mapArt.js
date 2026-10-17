@@ -9,7 +9,8 @@ import { bridgeAt, windAt } from './hazards.js';
 //   rise                            colour of the sudden-death field on void maps
 //   ambient(ctx, map, view, layer)  particles, 'back' (behind fighters) or 'front'
 //   front(ctx, map, view)           extra foreground (bridge, poles) drawn over the fighters
-// map: { arena (unscaled layout), time, roundTime, hazardY }. view: { x0, x1 } visible map x range.
+// map: { arena (unscaled layout), time, roundTime, hazardY, detail (share of ambient particles
+// drawn, Settings → Visual effects) }. view: { x0, x1 } visible map x range.
 // Everything is a pure function of time so it looks identical online.
 
 const O = '#141826';
@@ -36,16 +37,27 @@ function skyGradient(ctx, w, h, stops) {
   ctx.fillRect(0, 0, w, h);
 }
 // A silhouette ridge across the screen: heights from layered sines, scrolling with parallax.
-function ridge(ctx, w, h, { base, amp, freq, seed, color, px }) {
+// cap: { color, y } paints the part of the ridge above screen height y (snow caps).
+function ridge(ctx, w, h, { base, amp, freq, seed, color, px, cap }) {
+  const ys = [];
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.moveTo(0, h);
   for (let x = 0; x <= w + 10; x += 10) {
     const u = (x + px) / w;
     const y = h * base - amp * h * (0.55 * Math.sin(u * freq * TAU + seed) + 0.3 * Math.sin(u * freq * 2.3 * TAU + seed * 2) + 0.15 * Math.sin(u * freq * 5.1 * TAU + seed * 3));
+    ys.push(y);
     ctx.lineTo(x, y);
   }
   ctx.lineTo(w, h);
+  ctx.closePath();
+  ctx.fill();
+  if (!cap) return;
+  ctx.fillStyle = cap.color;
+  ctx.beginPath();
+  ctx.moveTo(0, cap.y);
+  ys.forEach((y, i) => ctx.lineTo(i * 10, Math.min(y, cap.y)));
+  ctx.lineTo((ys.length - 1) * 10, cap.y);
   ctx.closePath();
   ctx.fill();
 }
@@ -79,6 +91,7 @@ function cracks(ctx, p, color, n = 3) {
 }
 // Falling particles in map units, pure function of time.
 function particles(ctx, map, view, layer, n, draw, { up = false, speed = 0.05, drift = 0.01 } = {}) {
+  n = Math.round(n * (map.detail ?? 1)); // Settings → Visual effects
   const t = map.time;
   const top = 20, bottom = map.arena.deathY - 1, hgt = top - bottom;
   const x0 = view.x0 - 4, w = view.x1 - view.x0 + 8;
@@ -255,7 +268,7 @@ const desert = {
   },
   ambient(ctx, map, view, layer) {
     const wind = windAt(map.arena, map.roundTime ?? 0);
-    const n = (layer === 'back' ? 18 : 8) + Math.round(Math.abs(wind) * 4);
+    const n = Math.round(((layer === 'back' ? 18 : 8) + Math.abs(wind) * 4) * (map.detail ?? 1));
     const t = map.time;
     const x0 = view.x0 - 6, w = view.x1 - view.x0 + 12;
     ctx.strokeStyle = '#f8e2b0'; ctx.lineWidth = 0.05;
@@ -365,7 +378,7 @@ const train = {
     }
     // speed lines
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.04;
-    for (let i = 0; i < (layer === 'back' ? 10 : 5); i++) {
+    for (let i = 0; i < Math.round((layer === 'back' ? 10 : 5) * (map.detail ?? 1)); i++) {
       const x = view.x0 + wrap(hash(i, 5) * 80 - t * 60, view.x1 - view.x0 + 8) - 4, y = hash(i, 6) * 14 - 1;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 2.5, y); ctx.stroke();
     }
@@ -575,8 +588,7 @@ const frozen = {
     for (let i = 0; i < 70; i++) { ctx.fillStyle = `rgba(255,255,255,${0.3 + hash(i, 9) * 0.5})`; ctx.fillRect(wrap(hash(i) * w - px * 0.02, w), hash(i, 2) * h * 0.5, 1.5, 1.5); }
     // snowy peaks with white caps
     const peaks = (base, amp, color, cap, par, seed) => {
-      ridge(ctx, w, h, { base, amp, freq: 1.5, seed, color, px: px * par });
-      ctx.save(); ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = cap; ctx.fillRect(0, 0, w, h * (base - amp * 0.4)); ctx.restore();
+      ridge(ctx, w, h, { base, amp, freq: 1.5, seed, color, px: px * par, cap: { color: cap, y: h * (base - amp * 0.4) } });
     };
     peaks(0.62, 0.2, '#4a6a98', 'rgba(230,245,255,0.85)', 0.05, 3);
     ridge(ctx, w, h, { base: 0.78, amp: 0.08, freq: 2.4, seed: 6, color: '#2a4a6a', px: px * 0.15 });
@@ -692,7 +704,8 @@ const factory = {
       for (const x of [s.x0 + 0.35, s.x0 + s.w - 0.35]) { ctx.beginPath(); ctx.arc(x, p.y, p.hh * 0.85, 0, TAU); ctx.fill(); }
       ctx.save();
       ctx.beginPath(); ctx.rect(s.x0 + 0.7, s.y0, s.w - 1.4, s.h); ctx.clip();
-      const dir = Math.sign(p.conveyor), off = wrap(map.time * p.conveyor * 0.5, 1.2);
+      // round clock: the belt (and its chevrons) only start at "GO!"
+      const dir = Math.sign(p.conveyor), off = wrap(map.roundTime * p.conveyor * 0.5, 1.2);
       ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 0.1;
       for (let x = s.x0 - 1.2 + off; x < s.x0 + s.w + 1.2; x += 1.2) { ctx.beginPath(); ctx.moveTo(x - dir * 0.25, p.y + 0.25); ctx.lineTo(x + dir * 0.1, p.y); ctx.lineTo(x - dir * 0.25, p.y - 0.25); ctx.stroke(); }
       ctx.restore();
@@ -819,7 +832,7 @@ const graveyard = {
   ambient(ctx, map, view, layer) {
     const t = map.time;
     // drifting fog wisps
-    for (let i = 0; i < (layer === 'back' ? 6 : 3); i++) {
+    for (let i = 0; i < Math.round((layer === 'back' ? 6 : 3) * (map.detail ?? 1)); i++) {
       const x = view.x0 + wrap(hash(i, 3) * 60 + t * (0.6 + hash(i) * 0.6), view.x1 - view.x0 + 12) - 6, y = -1 + hash(i, 4) * 3;
       ctx.fillStyle = radial(ctx, x, y, 0, 4, [[0, 'rgba(160,255,200,0.12)'], [1, 'rgba(160,255,200,0)']]);
       ctx.fillRect(x - 4, y - 4, 8, 8);

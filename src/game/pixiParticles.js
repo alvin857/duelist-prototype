@@ -203,16 +203,19 @@ export class SpriteLayer {
 
 let core = null; // { PIXI, renderer, soft, glow, softRoot, glowRoot, m }
 let coreStarting = false;
+let coreGen = 0;
 
 function startCore() {
   if (coreStarting) return;
   coreStarting = true;
+  const gen = coreGen;
   loadPixi().then(async (PIXI) => {
     if (!PIXI) return;
     const renderer = await PIXI.autoDetectRenderer({
       preference: 'webgl', width: 64, height: 64, resolution: 1,
       backgroundAlpha: 0, antialias: false, preserveDrawingBuffer: true,
     });
+    if (gen !== coreGen) { renderer.destroy({ removeView: true, releaseGlobalResources: false }); return; } // released while starting
     const atlas = makeAtlas(PIXI);
     const soft = new SpriteLayer(PIXI, atlas, 'normal');
     const glow = new SpriteLayer(PIXI, atlas, 'add');
@@ -225,9 +228,21 @@ function startCore() {
 }
 
 // True once Pixi particles can be drawn (starts loading on first call).
-export function particlesReady() {
-  if (!core) startCore();
+// start: begin loading the renderer if it isn't running (false: only report).
+export function particlesReady(start = true) {
+  if (!core && start) startCore();
   return !!core;
+}
+
+// Free this renderer (the PixiJS game renderer draws its particles itself); it starts again the next
+// time the Canvas 2D path needs it.
+export function releaseParticles() {
+  coreGen++;
+  coreStarting = false;
+  if (!core) return;
+  const c = core;
+  core = null;
+  try { c.renderer.destroy({ removeView: true, releaseGlobalResources: false }); } catch { /* already gone */ }
 }
 
 // Start a batch for a 2D context: add sprites in the context's current (local) coordinates with

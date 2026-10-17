@@ -102,7 +102,7 @@ export default function Hud({ hud, paused, onPause, onHome, onRestart, online = 
   const scoreEl = (s, i) => (hud.gunGame ? (
     <span key={i} className="hud-gun" title={`${players[i]?.name}: ${players[i]?.weapon}`}>
       <span key={s} className="hud-score" style={{ color: players[i]?.color }}>{s}</span>
-      <span className="hud-gun-icon"><WeaponPreview key={players[i]?.weaponKey} weaponKey={players[i]?.weaponKey} color={players[i]?.color} /></span>
+      <span className="hud-gun-icon"><WeaponPreview key={players[i]?.weaponKey} weaponKey={players[i]?.weaponKey} color={players[i]?.color} flat /></span>
       <span className="hud-gun-step">{Math.min(s + 1, hud.goal)}/{hud.goal}</span>
     </span>
   ) : (

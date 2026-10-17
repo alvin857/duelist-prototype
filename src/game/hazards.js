@@ -12,7 +12,8 @@ import { ARENA_SCALE as A } from './constants.js';
 //   lava rocks        arena.rocks: { every }: burning rocks fall from the sky (Engine only)
 //   sudden death      the hazard (water / lava / void) rises in the last 30 s of a 90 s round
 // Everything time-based is a pure function of the round time, so clients and the predictor draw
-// and simulate the same thing as the server without extra messages.
+// and simulate the same thing as the server without extra messages. The round time only starts at
+// "GO!": during READY the arena holds still (ArenaRuntime.hold).
 
 export const CRUMBLE = { delay: 0.7, fall: 1.4, respawn: 6 }; // s
 export const SUDDEN = { start: 60, length: 30 }; // s into a round
@@ -85,6 +86,19 @@ export class ArenaRuntime {
         it.x = pos.x; it.y = pos.y;
       }
       if (p.crumble && authoritative) this.crumble(it, dt);
+    }
+  }
+
+  // Before "GO!": moving platforms settle at their round-start position (t = 0) and wait there;
+  // nothing else runs (no crumbling, belts or wind), so nobody is carried off during READY.
+  hold(dt) {
+    for (const it of this.items) {
+      const { p } = it;
+      if (!p.move) continue;
+      const o = moveOffset(p, 0);
+      const pos = it.body.getPosition();
+      it.body.setLinearVelocity(new Vec2((p.x + o.x - pos.x) / dt, (p.y + o.y - pos.y) / dt));
+      it.x = pos.x; it.y = pos.y;
     }
   }
 

@@ -12,12 +12,20 @@ import { mixRGB, particleBatch, rgbOf } from './pixiParticles.js';
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
+// Canvas 2D renderer: draws through the shared blit batch (pixiParticles.js) into ctx.
 // sparkles: players whose special is ready (orbiting twinkles at the weapon tip).
 // Returns false when Pixi isn't ready, so render.js falls back to the 2D particles.
 export function drawGameParticles(ctx, list, sparkles, time) {
   const b = particleBatch(ctx);
   if (!b) return false;
-  const { soft, glow } = b;
+  emitGameParticles(b.soft, b.glow, list, sparkles, time);
+  b.flush();
+  return true;
+}
+
+// The particle sprites, in world units, into a pair of sprite layers (normal + additive): the
+// blit batch above, or the PixiJS game renderer's own layers (src/render/pixi/particles.js).
+export function emitGameParticles(soft, glow, list, sparkles, time) {
   for (const pt of list) {
     const k = clamp01(pt.life / (pt.max ?? 0.5));
     const a = Math.min(1, k * 1.6);
@@ -75,6 +83,4 @@ export function drawGameParticles(ctx, list, sparkles, time) {
       glow.put('TWINKLE', x, y, s * 7, s * 7, time * 3 + i, mixRGB(rgb, 0.6), 0.8);
     }
   }
-  b.flush();
-  return true;
 }

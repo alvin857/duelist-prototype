@@ -126,13 +126,36 @@ void main() {
 }`;
 
 let pixi = null; // { renderer, mesh, u, size }
+let flat = false;
+
+const KEEP_GLOBALS = { removeView: true, releaseGlobalResources: false };
+
+// Free this renderer (the PixiJS game renderer draws footballs as meshes in its own scene); it
+// starts again the next time a Canvas 2D drawing needs it.
+export function releaseFootball() {
+  gen++;
+  starting = false;
+  if (!pixi) return;
+  const p = pixi;
+  pixi = null;
+  try { p.renderer.destroy(KEEP_GLOBALS); } catch { /* already gone */ }
+}
+
+// Run fn with the plain 2D football art (no shader, and without starting its WebGL renderer):
+// for static icons, such as the stage HUD portraits drawn while a match is running.
+export function withFlatFootball(fn) {
+  flat = true;
+  try { return fn(); } finally { flat = false; }
+}
 let starting = false;
 
+let gen = 0;
 function start() {
   if (starting || typeof document === 'undefined') return;
   starting = true;
+  const mine = gen;
   loadPixi().then(async (PIXI) => {
-    if (!PIXI) return;
+    if (!PIXI || mine !== gen) return;
     const { autoDetectRenderer, Mesh, MeshGeometry, Shader, UniformGroup } = PIXI;
     const size = 128;
     const renderer = await autoDetectRenderer({
@@ -154,8 +177,42 @@ function start() {
     });
     const mesh = new Mesh({ geometry, shader });
     mesh.scale.set(size);
+    if (mine !== gen) { renderer.destroy(KEEP_GLOBALS); return; } // released while starting
     pixi = { renderer, mesh, group: ball, u: ball.uniforms, size };
   }).catch((err) => console.warn('[football] PixiJS unavailable, keeping the 2D art', err));
+}
+
+// Ball look for a screen-space spin `ang` (radians, canvas y-down), the team colour, an optional
+// ready glow ([r, g, b]) and the on-screen radius in device pixels (outline width).
+export function setFootballUniforms(u, ang, team, glow, rp) {
+  // Spin about an axis tipped toward the viewer: q = Rz(ang) * Rx(-TILT) * n maps a view normal
+  // to ball space. Row-major R, uploaded column-major.
+  const ca = Math.cos(ang), sa = Math.sin(ang), ct = Math.cos(TILT), st = Math.sin(TILT);
+  const R = [
+    [ca, -sa * ct, -sa * st],
+    [sa, ca * ct, ca * st],
+    [0, -st, ct],
+  ];
+  const rot = u.uRot;
+  for (let col = 0; col < 3; col++) for (let row = 0; row < 3; row++) rot[col * 3 + row] = R[row][col];
+  u.uTeam.set(teamRGB(team));
+  if (glow) { u.uGlow[0] = glow[0]; u.uGlow[1] = glow[1]; u.uGlow[2] = glow[2]; u.uGlow[3] = 0.85; }
+  else u.uGlow[3] = 0;
+  u.uOutline = Math.max(0.07, 1.6 / Math.max(1e-3, rp));
+}
+
+// The ball as a mesh for a PixiJS scene in world units (y up): a quad of ±FOOTBALL_EXT ball radii
+// running the same shader. Used by the PixiJS game renderer (src/render/pixi/football.js).
+export const FOOTBALL_EXT = EXT;
+export function createFootballShader(PIXI) {
+  const ball = new PIXI.UniformGroup({
+    uRot: { value: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]), type: 'mat3x3<f32>' },
+    uTeam: { value: new Float32Array([1, 0.24, 0.24]), type: 'vec3<f32>' },
+    uGlow: { value: new Float32Array(4), type: 'vec4<f32>' },
+    uPx: { value: 0.02, type: 'f32' },
+    uOutline: { value: 0.09, type: 'f32' },
+  });
+  return { shader: PIXI.Shader.from({ gl: { vertex: VERTEX, fragment: fragment() }, resources: { ball } }), group: ball };
 }
 
 const teamCache = new Map();
@@ -181,6 +238,7 @@ export function rainbowRGB(t) {
 // spin follows the frame's rotation; lighting stays fixed on screen. glow: [r, g, b] or null.
 // Returns false when Pixi is not ready, so the caller can fall back to its 2D art.
 export function drawFootball(c, x, y, r, team, glow = null) {
+  if (flat) return false;
   if (!pixi) { start(); return false; }
   const m = c.getTransform();
   const sx = m.a * x + m.c * y + m.e;
@@ -199,22 +257,8 @@ export function drawFootball(c, x, y, r, team, glow = null) {
     pixi.size = size;
   }
 
-  // Screen-space spin of the local frame (canvas is y-down), about an axis tipped toward the
-  // viewer: q = Rz(ang) * Rx(-TILT) * n maps a view normal to ball space.
-  const ang = Math.atan2(m.b, m.a);
-  const ca = Math.cos(ang), sa = Math.sin(ang), ct = Math.cos(TILT), st = Math.sin(TILT);
-  // Row-major R = Rz(ang) * Rx(-TILT), uploaded column-major.
-  const R = [
-    [ca, -sa * ct, -sa * st],
-    [sa, ca * ct, ca * st],
-    [0, -st, ct],
-  ];
-  const rot = u.uRot;
-  for (let col = 0; col < 3; col++) for (let row = 0; row < 3; row++) rot[col * 3 + row] = R[row][col];
-  u.uTeam.set(teamRGB(team));
-  if (glow) { u.uGlow[0] = glow[0]; u.uGlow[1] = glow[1]; u.uGlow[2] = glow[2]; u.uGlow[3] = 0.85; }
-  else u.uGlow[3] = 0;
-  u.uOutline = Math.max(0.07, 1.6 / rp);
+  // Screen-space spin of the local frame (canvas is y-down).
+  setFootballUniforms(u, Math.atan2(m.b, m.a), team, glow, rp);
   pixi.group.update();
 
   renderer.render(mesh);

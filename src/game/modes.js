@@ -6,8 +6,8 @@
 //             the spot. A K.O. with the last weapon wins the match. No rounds: K.O.'d fighters
 //             respawn after RESPAWN_TIME s, invulnerable for a moment.
 export const GAME_MODES = {
-  classic: { name: 'Classic', desc: 'Last one standing wins the round; first to the round target wins the match.' },
-  gunGame: { name: 'Gun Game', desc: 'Every K.O. moves you up a 10-weapon ladder on the spot, and K.O.\'d fighters respawn. Score a K.O. with the final weapon, the Dagger, to win.' },
+  classic: { name: 'Classic' },
+  gunGame: { name: 'Gun Game' },
 };
 export const GAME_MODE_KEYS = Object.keys(GAME_MODES);
 

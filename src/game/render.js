@@ -5,6 +5,7 @@ import { drawGameParticles } from './particleArt.js';
 import { particlesReady } from './pixiParticles.js';
 import { MAP_ART } from './mapArt.js';
 import { drawWeapon } from './weaponArt.js';
+import { displayPrefs, visibleParticles } from '../render/prefs.js';
 
 // Visual style follows community-wiki screenshots: flat-colour stickmen with a dark outline
 // (S_PlayerController.OutlineSprites), round heads, chunky limbs, and themed arenas.
@@ -35,6 +36,19 @@ export function worldToScreen(engine, p) {
 // opts.plates: the stage HUD is up (skip the 2D ability panel),
 // opts.names: name tags (default on), opts.tags: overhead tags at all (off for map previews).
 export function render(ctx, engine, w, h, dpr, opts = {}) {
+  const f = beginFrame(engine, w, h);
+  drawBack(ctx, f, dpr);
+  drawPlatforms(ctx, f, dpr);
+  drawFront(ctx, f, dpr, opts);
+}
+
+// One frame in three phases, so the PixiJS renderer (src/render/pixi) can put native layers
+// between them: drawBack (sky, background decor, back ambient), drawPlatforms, drawFront
+// (everything over the platforms, then the screen-space overlay). Each phase sets its own
+// transform from the frame f.
+
+// Camera / map state for a frame (also sets engine.screen, which input uses for mouse aiming).
+export function beginFrame(engine, w, h) {
   const cam = engine.camera;
   const art = MAP_ART[engine.arena.theme];
   const theme = art ?? THEMES[engine.arena.theme] ?? THEMES.plain;
@@ -44,19 +58,10 @@ export function render(ctx, engine, w, h, dpr, opts = {}) {
   const cv = cam.view ?? cam;
   const span = cv.span ?? engine.arena.minSpan ?? 20;
   const scale = Math.max(w, h * 0.75) / span;
-  const shake = engine.shake * scale * 0.4;
+  // Screen shake is a display preference (Settings, off by default).
+  const prefs = displayPrefs();
+  const shake = prefs.shake ? engine.shake * scale * 0.4 : 0;
   engine.screen = { scale, w, h, cx: cv.x, cy: cv.y };
-
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (art) art.sky(ctx, engine, w, h);
-  else drawSky(ctx, engine, theme, w, h);
-
-  ctx.translate(w / 2 + (Math.random() - 0.5) * shake, h * 0.58 + (Math.random() - 0.5) * shake);
-  ctx.scale(scale, -scale);
-  ctx.translate(-cv.x, -cv.y);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
   // Static map art is authored at the unscaled layout and drawn under ARENA_SCALE. Moving and
   // crumbling platforms come from the engine (or the server snapshots) each frame.
   const raw = engine.arena.raw;
@@ -68,34 +73,130 @@ export function render(ctx, engine, w, h, dpr, opts = {}) {
   const map = {
     arena: raw, time: engine.time, roundTime: engine.roundTime ?? 0, platformView,
     hazardY: (engine.hazardY ?? engine.arena.deathY) / A,
+    // share of the ambient map particles drawn (Settings → Visual effects)
+    detail: prefs.tier.ambient,
   };
   const view = { x0: (cv.x - span) / A, x1: (cv.x + span) / A };
+  return {
+    engine, art, theme, w, h, cv, span, scale, map, view,
+    // One shake offset per frame, shared by every phase.
+    sx: shake ? (Math.random() - 0.5) * shake : 0, sy: shake ? (Math.random() - 0.5) * shake : 0,
+  };
+}
+
+// World transform (y up, world units) for frame f.
+export function worldTransform(ctx, f, dpr) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.translate(f.w / 2 + f.sx, f.h * 0.58 + f.sy);
+  ctx.scale(f.scale, -f.scale);
+  ctx.translate(-f.cv.x, -f.cv.y);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+}
+
+export function drawBack(ctx, f, dpr) {
+  drawSkyLayer(ctx, f, dpr);
+  drawBackDecor(ctx, f, dpr);
+}
+
+// The sky (screen space) and the background decor + back ambient (world space): drawBack's two
+// parts, separate for renderers that give the sky its own depth.
+export function drawSkyLayer(ctx, f, dpr) {
+  const { engine, art, theme, w, h } = f;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (art) art.sky(ctx, engine, w, h);
+  else drawSky(ctx, engine, theme, w, h);
+}
+
+export function drawBackDecor(ctx, f, dpr) {
+  const { art, theme, map, view } = f;
+  worldTransform(ctx, f, dpr);
   ctx.save();
   ctx.scale(A, A);
   if (art) art.back(ctx, map, view); else drawDecorBack(ctx, map, theme, view);
   if (art) art.ambient(ctx, map, view, 'back'); else drawAmbient(ctx, map, view, 'back');
-  for (const p of platformView) {
+  ctx.restore();
+}
+
+export function drawPlatforms(ctx, f, dpr) {
+  worldTransform(ctx, f, dpr);
+  ctx.save();
+  ctx.scale(A, A);
+  for (const p of f.map.platformView) {
     if (p.state === 2 && p.fall > 4) continue; // dropped out of sight
     ctx.save();
     if (p.state === 2) ctx.globalAlpha = Math.max(0, 1 - p.fall / 4);
     if (p.state === 1) ctx.translate((Math.random() - 0.5) * 0.12 * (0.3 + p.shake), (Math.random() - 0.5) * 0.05);
-    if (art) art.platform(ctx, p, map); else drawPlatform(ctx, p, theme, map);
+    drawPlatformArt(ctx, p, f);
     ctx.restore();
   }
   ctx.restore();
-  // Zones and barriers behind the fighters, projectiles / summons / ropes in front.
-  for (const e of engine.entities) if (e.layer === 'back') e.draw(ctx, fxArt);
+}
+
+// One platform's art in map units (also used to bake platform textures for PixiJS).
+export function drawPlatformArt(ctx, p, f) {
+  if (f.art) f.art.platform(ctx, p, f.map); else drawPlatform(ctx, p, f.theme, f.map);
+}
+
+// Everything over the platforms: drawUnder (zones and barriers behind the fighters), drawFighters
+// (swing trails and stickmen with their weapons), drawOver (projectiles, summons, ropes, effects,
+// hazard, particles, numbers, then the screen-space overlay).
+export function drawFront(ctx, f, dpr, opts = {}) {
+  drawUnder(ctx, f, dpr);
+  drawFighters(ctx, f, dpr);
+  drawOver(ctx, f, dpr, opts);
+}
+
+export const hasUnder = (engine) => engine.entities.some((e) => e.layer === 'back');
+
+export function drawUnder(ctx, f, dpr) {
+  worldTransform(ctx, f, dpr);
+  for (const e of f.engine.entities) if (e.layer === 'back') e.draw(ctx, fxArt);
+}
+
+export function drawFighters(ctx, f, dpr) {
+  const { engine } = f;
+  worldTransform(ctx, f, dpr);
   for (const p of engine.players) drawTrail(ctx, p);
   for (const p of engine.players) drawStickman(ctx, p, engine.time);
+}
+
+export function drawOver(ctx, f, dpr, opts = {}) {
+  const { engine } = f;
+  worldTransform(ctx, f, dpr);
   // PixiJS particles (particleArt.js) also draw the ready twinkles; the 2D versions are the
   // fallback until Pixi has loaded.
-  const sparkles = engine.players.filter((p) => p.alive && p.readyColor && !p.weaponIsHidden);
-  const pixiFx = particlesReady();
+  const sparkles = readySparkles(engine);
+  const particles = visibleParticles(engine.particles);
+  // opts.pixiParticles === false: plain 2D particles, without starting the PixiJS particle renderer
+  // (GameView, while its PixiJS game renderer is starting).
+  const pixiFx = particlesReady(opts.pixiParticles !== false);
   if (!pixiFx) for (const p of sparkles) drawReadySparkle(ctx, p, engine.time);
+  drawFrontEntities(ctx, f);
+  drawEffects(ctx, engine);
+  drawMapFront(ctx, f);
+  if (!pixiFx || !drawGameParticles(ctx, particles, sparkles, engine.time)) drawParticles(ctx, particles);
+  drawAmbientFront(ctx, f);
+  for (const p of engine.players) drawShieldRing(ctx, p);
+  drawNumbers(ctx, engine);
+  drawScreenOverlay(ctx, f, dpr, opts);
+}
+
+// Pieces of drawOver, for renderers that draw some of them natively (src/render/pixi). The world
+// pieces expect the world transform (worldTransform) to be set.
+export const readySparkles = (engine) => engine.players.filter((p) => p.alive && p.readyColor && !p.weaponIsHidden);
+
+// Projectiles, summons and ropes, plus the aim guides.
+export function drawFrontEntities(ctx, f) {
+  const { engine } = f;
   for (const e of engine.entities) if (e.layer !== 'back') e.draw(ctx, fxArt);
   for (const p of engine.players) if (p.alive && p.weapon.aimArc && p.readyColor) drawAimArc(ctx, p);
   for (const p of engine.players) if (p.alive && p.arcade && p.weapon.kit?.laserSight) drawLaserSight(ctx, p);
-  drawEffects(ctx, engine);
+}
+
+// Map foreground and the hazard (water / lava band, or the sudden-death field).
+export function drawMapFront(ctx, f) {
+  const { art, theme, map, view } = f;
   ctx.save();
   ctx.scale(A, A);
   if (art?.front) art.front(ctx, map, view);
@@ -104,36 +205,57 @@ export function render(ctx, engine, w, h, dpr, opts = {}) {
   else if (map.hazardY > map.arena.deathY + 0.05) drawRisingField(ctx, map, view, art?.rise ?? '#ff3c5a');
   if (art?.afterHazard) art.afterHazard(ctx, map, view);
   ctx.restore();
+}
 
-  if (!pixiFx || !drawGameParticles(ctx, engine.particles, sparkles, engine.time)) drawParticles(ctx, engine.particles);
+export function drawAmbientFront(ctx, f) {
+  const { art, map, view } = f;
   ctx.save();
   ctx.scale(A, A);
   if (art) art.ambient(ctx, map, view, 'front'); else drawAmbient(ctx, map, view, 'front');
   ctx.restore();
-  for (const p of engine.players) drawShieldRing(ctx, p);
-  drawNumbers(ctx, engine);
+}
 
+// Screen-space overlay (CSS pixels): overhead tags, K.O. blasts, off-screen bubbles, the 2D
+// ability panel (when the stage HUD is off) and screen flashes.
+export function drawScreenOverlay(ctx, f, dpr, opts = {}) {
+  const { engine, w, h } = f;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // Overhead tags (names on by default; the menu backdrop turns them off) and your marker.
-  const names = opts.names ?? true;
-  const local = opts.local ?? [];
   if (opts.tags !== false) {
-    engine.players.forEach((p, i) => {
-      const n = local.indexOf(i);
-      drawTag(ctx, engine, p, n < 0 ? null : local.length === 1 ? 'YOU' : `P${n + 1}`, names);
-    });
+    const names = opts.names ?? true;
+    engine.players.forEach((p, i) => drawTag(ctx, engine, p, tagLabel(i, opts.local), names));
   }
   for (const fx of engine.effects) if (fx.kind === 'koblast') drawKoBlast(ctx, engine, fx, w, h);
   drawOffscreen(ctx, engine, w, h, dpr);
-  // opts.plates: the PixiJS HUD plates (src/ui/stage/hud.js) show the next special instead.
+  drawAbilityPanels(ctx, f, opts);
+  drawFlashes(ctx, f);
+}
+
+export function tagLabel(i, local = []) {
+  const n = local.indexOf(i);
+  return n < 0 ? null : local.length === 1 ? 'YOU' : `P${n + 1}`;
+}
+
+// opts.plates: the PixiJS HUD plates (src/ui/stage/hud.js) show the next special instead.
+export function drawAbilityPanels(ctx, f, opts = {}) {
+  const { engine, w, h } = f;
   if (!opts.plates) for (const i of opts.local ?? []) if (engine.players[i]) drawAbilityPanel(ctx, engine.players[i], i, w, h, opts.local.length, opts.panelTop);
-  const strike = art?.flash?.(engine.time) ?? 0;
-  if (strike > 0) { ctx.fillStyle = `rgba(220,230,255,${strike})`; ctx.fillRect(0, 0, w, h); }
-  for (const fx of engine.effects) {
-    if (fx.kind !== 'flash') continue;
-    ctx.globalAlpha = (fx.life / fx.max) * 0.35;
-    ctx.fillStyle = fx.color;
-    ctx.fillRect(0, 0, w, h);
+}
+
+// Lightning strikes (map art) and 'flash' effects over the whole screen.
+export function screenFlashes(f) {
+  const out = [];
+  const strike = f.art?.flash?.(f.engine.time) ?? 0;
+  if (strike > 0) out.push({ color: '#dce6ff', alpha: strike });
+  for (const fx of f.engine.effects) if (fx.kind === 'flash') out.push({ color: fx.color, alpha: (fx.life / fx.max) * 0.35 });
+  return out;
+}
+
+function drawFlashes(ctx, f) {
+  for (const fl of screenFlashes(f)) {
+    ctx.globalAlpha = fl.alpha;
+    ctx.fillStyle = fl.color;
+    ctx.fillRect(0, 0, f.w, f.h);
   }
   ctx.globalAlpha = 1;
 }
@@ -272,7 +394,7 @@ function drawKoBlast(ctx, engine, fx, w, h) {
 
 // Off-screen bubbles: a fighter outside the view shows up in a round magnifier at the screen edge,
 // with a pointer toward them; the bubble shrinks the further away they are.
-function drawOffscreen(ctx, engine, w, h, dpr) {
+export function drawOffscreen(ctx, engine, w, h, dpr) {
   const m = 48;
   for (const p of engine.players) {
     if (!p.alive) continue;
@@ -472,7 +594,7 @@ function drawReadySparkle(ctx, p, time) {
 function drawAmbient(ctx, map, view, layer) {
   const theme = map.arena.theme;
   const t = map.time;
-  const n = layer === 'back' ? 26 : 10;
+  const n = Math.round((layer === 'back' ? 26 : 10) * (map.detail ?? 1));
   const x0 = view.x0 - 4, w = view.x1 - view.x0 + 8;
   const top = 18, bottom = map.arena.deathY - 1;
   const hgt = top - bottom;
@@ -537,7 +659,7 @@ function drawEnergyBall(ctx, p, time) {
   ctx.restore();
 }
 
-function drawStickman(ctx, p, time) {
+export function drawStickman(ctx, p, time) {
   if (p.alive && p.has('ball')) { drawEnergyBall(ctx, p, time); return; }
   const color = p.alive ? p.color : '#8c8f99';
   const t = RIG.thickness * 1.15;

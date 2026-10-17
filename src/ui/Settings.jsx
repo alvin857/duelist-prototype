@@ -1,5 +1,6 @@
 import { ArrowIcon, CheckIcon, CrossIcon, HomeIcon } from './icons.jsx';
 import StageMount from './stage/StageMount.jsx';
+import { EFFECT_LEVELS } from '../render/prefs.js';
 
 // Match parameters from the recovered ParamManager / S_Data_GameSettings fields
 // (Gravity, InstantKO, DamageMultiplier, jumpTime, jumpForce), presented as the game's
@@ -18,10 +19,17 @@ const TOGGLES = [
   { key: 'Music', label: 'Music', def: true },
   { key: 'Sfx', label: 'Sound effects', def: true },
   { key: 'LegacyMenu', label: 'Classic menu', def: false },
+  { key: 'PixiRenderer', label: 'PixiJS renderer', def: true },
+  { key: 'ScreenShake', label: 'Screen shake', def: false },
   { key: 'Arcade', label: 'Arcade controls' },
   { key: 'Gravity', label: 'Gravity' },
   { key: 'InstantKO', label: 'Instant KO' },
   { key: 'EnergyShield', label: 'Shield (hold down)' },
+];
+
+// Pick-one settings, cycled with the arrows.
+const CHOICES = [
+  { key: 'Effects', label: 'Visual effects', options: EFFECT_LEVELS, def: 'high' },
 ];
 
 function ParamCard({ label, children }) {
@@ -57,6 +65,21 @@ export default function Settings({ settings, setSettings, touch, setTouch, onBac
             {touch ? <CheckIcon size={64} /> : <CrossIcon size={64} />}
           </button>
         </ParamCard>
+        {CHOICES.map((c) => {
+          const i = Math.max(0, c.options.indexOf(settings[c.key] ?? c.def));
+          const step = (d) => set(c.key, c.options[(i + d + c.options.length) % c.options.length]);
+          return (
+            <ParamCard key={c.key} label={c.label}>
+              <button className="icon-btn" onClick={() => step(-1)} aria-label="Previous">
+                <ArrowIcon dir={-1} size={40} />
+              </button>
+              <span className="param-value">{c.options[i]}</span>
+              <button className="icon-btn" onClick={() => step(1)} aria-label="Next">
+                <ArrowIcon dir={1} size={40} />
+              </button>
+            </ParamCard>
+          );
+        })}
         {STEPPERS.map((p) => {
           const v = settings[p.key] ?? p.def;
           return (

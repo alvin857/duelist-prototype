@@ -3,6 +3,7 @@ import { playMusic, setVolumes } from './audio/sound.js';
 import GameCanvas from './GameCanvas.jsx';
 import { DEFAULT_SETTINGS } from './game/constants.js';
 import { COLORS } from './game/engine.js';
+import { setDisplayPrefs } from './render/prefs.js';
 import { MoveBanner } from './ui/AbilityBanner.jsx';
 import Catalog from './ui/Catalog.jsx';
 import Hud from './ui/Hud.jsx';
@@ -49,6 +50,8 @@ export default function App() {
       sfx: settings.Sfx === false ? 0 : settings.SfxVolume ?? 0.8,
     });
   }, [settings.MusicVolume, settings.SfxVolume, settings.Music, settings.Sfx]);
+  // Display preferences (screen shake, effects level) for the game renderers.
+  useEffect(() => setDisplayPrefs(settings), [settings.ScreenShake, settings.Effects]);
   // Scene music (in a match, the arena track starts with each round's event).
   useEffect(() => {
     if (screen === 'menu' || screen === 'catalog' || screen === 'settings') playMusic('menu');
