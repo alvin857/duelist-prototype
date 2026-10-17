@@ -449,7 +449,7 @@ export const RANGED = {
   shuriken: {
     name: 'Shuriken', category: 'ranged', hit: P.shuriken, select: 'manual',
     attach: main(held(0.25, 0.25, P.shuriken, 0.25)),
-    summary: 'Among the strongest weapons: shurikens pass through objects, stick in enemies and stack damage.',
+    summary: 'Shurikens pass through objects, stick in enemies and stack damage; three throws light up a Fireball you can ride.',
     primary: {
       name: 'Shuriken Throw', cooldown: 0.7,
       fire(ctx) {
@@ -534,7 +534,7 @@ export const RANGED = {
   snowball: {
     name: 'Snowball', category: 'ranged', hit: D.ranged,
     attach: main(orb(0.3, hit(0.04, 6, 30, 25, 25), 0.3)),
-    summary: 'Throw snowballs that roll and grow; two colliding snowballs build a snowman with its own health bar.',
+    summary: 'Heavy packed snowballs that slow whoever they hit, and a giant snowman that hops around lobbing more.',
     primary: {
       name: 'Snowball Throw', cooldown: 2.75,
       fire(ctx) {

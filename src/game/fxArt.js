@@ -1,5 +1,4 @@
 import { CHAR_SCALE as S } from './constants.js';
-import { drawFootball } from './pixiFootball.js';
 import { drawWeaponArt } from './weaponArt.js';
 
 // Drawing for ability entities (world coordinates, y up). Styles are keyed by the `style`
@@ -33,10 +32,13 @@ function trail(c, e) {
 const PROJ = {
   orb(c, e) { glowOn(c, e.color); disc(c, 0, 0, e.r, e.color, null); disc(c, 0, 0, e.r * 0.5, '#ffffff', null); glowOff(c); },
   bubble(c, e) { disc(c, 0, 0, e.r, alpha(e.color, 0.35), e.color, 0.05); disc(c, -e.r * 0.35, e.r * 0.35, e.r * 0.2, 'rgba(255,255,255,0.7)', null); },
+  // A crackling bolt; drawScale stretches it lengthwise (Electric Discharge's long bolts).
   lightning(c, e) {
+    const L = 0.6 * (e.o?.drawScale ?? 1);
     glowOn(c, e.color);
-    c.strokeStyle = e.color; c.lineWidth = 0.08; c.beginPath(); c.moveTo(-0.6, 0);
-    for (let i = 1; i <= 6; i++) c.lineTo(-0.6 + i * 0.2, (Math.random() - 0.5) * 0.3);
+    c.strokeStyle = e.color; c.lineWidth = 0.08; c.beginPath(); c.moveTo(-L, 0);
+    const n = Math.max(6, Math.round(L * 10));
+    for (let i = 1; i <= n; i++) c.lineTo(-L + (i * 2 * L) / n, (Math.random() - 0.5) * 0.3);
     c.stroke(); glowOff(c);
   },
   lightningball(c, e) { glowOn(c, e.color, 20); disc(c, 0, 0, e.r, '#ffffff', e.color, 0.06); PROJ.lightning(c, e); glowOff(c); },
@@ -56,7 +58,23 @@ const PROJ = {
     c.translate(0, 0.6);
     drawWeaponArt(c, e.o.artKey, e.owner.color, null, e.age);
   },
-  soul(c, e) { glowOn(c, e.color, 18); disc(c, 0, 0, e.r, alpha(e.color, 0.8), null); disc(c, 0.08, 0.06, 0.06, '#ffffff', null); glowOff(c); },
+  // Soul orb: a ghostly wisp with hollow eyes and a flickering tail streaming behind it.
+  soul(c, e) {
+    const r = e.r, t = e.age;
+    glowOn(c, e.color, 22);
+    c.fillStyle = alpha(e.color, 0.45);
+    c.beginPath();
+    c.moveTo(r * 0.2, r);
+    for (let i = 0; i <= 8; i++) { const k = i / 8; c.lineTo(-r * (0.4 + k * 1.6), r * (1 - 2 * k) * (1 - k * 0.5) + Math.sin(t * 14 + k * 6) * r * 0.18); }
+    c.lineTo(r * 0.2, -r); c.closePath(); c.fill();
+    disc(c, 0, 0, r, alpha('#e6d8ff', 0.9), null);
+    disc(c, 0, 0, r * 0.82, alpha(e.color, 0.85), null);
+    glowOff(c);
+    c.fillStyle = '#1a1030';
+    for (const s of [-1, 1]) { c.beginPath(); c.ellipse(r * 0.28, s * r * 0.3, r * 0.17, r * 0.24, 0, 0, Math.PI * 2); c.fill(); }
+    c.beginPath(); c.ellipse(r * 0.55, 0, r * 0.12, r * 0.08 + Math.abs(Math.sin(t * 9)) * r * 0.08, 0, 0, Math.PI * 2); c.fill();
+    disc(c, -r * 0.3, r * 0.4, r * 0.14, 'rgba(255,255,255,0.6)', null);
+  },
   wave(c, e) { c.strokeStyle = e.color; c.lineWidth = 0.1; for (const k of [0.6, 0.85, 1]) { c.beginPath(); c.arc(-e.r, 0, e.r * k, -0.9, 0.9); c.stroke(); } },
   thrust(c, e) { glowOn(c, e.color); c.fillStyle = alpha(e.color, 0.6); c.fillRect(-0.6, -0.08, 1.2, 0.16); glowOff(c); },
   bullet(c, e) { c.fillStyle = e.color ?? '#ffe8a0'; c.fillRect(-0.18, -0.05, 0.36, 0.1); },
@@ -78,7 +96,7 @@ const PROJ = {
     c.strokeStyle = '#ff3c3c'; c.lineWidth = 0.06; c.strokeRect(-0.7, -0.45, 1.4, 0.9);
   },
   // Centred on the physics circle (the held art sits 0.3 up its weapon frame).
-  football(c, e) { if (!drawFootball(c, 0, 0, e.r, e.owner.color)) { c.translate(0, 0.3); drawWeaponArt(c, 'football', e.owner.color, null, e.age); } },
+  football(c, e) { c.translate(0, 0.3); drawWeaponArt(c, 'football', e.owner.color, null, e.age); },
   shell(c, e) { c.translate(0, 0.3); drawWeaponArt(c, 'shell', e.owner.color, e.color, e.age); },
   blueshell(c, e) { c.translate(0, 0.3); drawWeaponArt(c, 'shell', e.owner.color, '#3c8cff', e.age); c.fillStyle = '#ffffff'; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * 0.32, -0.15, 0.18, 0.08, s * 0.5, 0, Math.PI * 2); c.fill(); } },
   shuriken(c, e) { c.translate(0, 0.25); drawWeaponArt(c, 'shuriken', e.owner.color, null, e.age); },
@@ -383,6 +401,45 @@ function drawDragon(c, e) {
 // Projectile art in its own frame (origin at the projectile, x along its rotation, units of
 // CHAR_SCALE × its size): what fxArt.projectile draws after placing it. The dragon is drawn in
 // world space by fxArt.projectile itself.
+// Pickaxe blocks in the pickaxe's pixel style: an 8×8 grid of shaded cells.
+const cellHash = (i, j, k) => { const v = Math.sin(i * 12.9898 + j * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
+function pixelBlock(c, b, w, h) {
+  const N = 8, cw = w / N, ch = h / N;
+  const team = b.owner?.color ?? '#ffffff';
+  const cell = (i, j, col) => { c.fillStyle = col; c.fillRect(-w / 2 + i * cw, -h / 2 + j * ch, cw + 0.002, ch + 0.002); };
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N; j++) {
+      const r = cellHash(i, j, b.style.length);
+      let col;
+      if (b.style === 'stone') col = r < 0.3 ? '#7d838b' : r < 0.75 ? '#8d939b' : '#a3a9b1';
+      else if (b.style === 'piston') col = j >= N - 2 ? (r < 0.5 ? '#c8935a' : '#b07a44') : r < 0.4 ? '#7d838b' : '#8d939b';
+      else col = j >= 3 && j <= 4 ? '#f4f4f4' : r < 0.5 ? '#d8343a' : '#c22a30';
+      cell(i, j, col);
+    }
+  }
+  if (b.style === 'tnt') {
+    // "TNT" in pixels across the white band
+    c.fillStyle = O;
+    const px = cw * 0.5;
+    const glyphs = ['111 010 010', '101 111 101', '111 010 010']; // T N T (3×3 each)
+    glyphs.forEach((g, k) => g.split(' ').forEach((row, y) => [...row].forEach((v, x) => { if (v === '1') c.fillRect(-w / 2 + cw * 1 + k * px * 4 + x * px, -h / 2 + ch * 3 + y * (ch * 2 / 3), px, ch * 2 / 3); })));
+    // fuse on top
+    c.fillStyle = '#5a4a3a'; c.fillRect(-cw * 0.25, h / 2, cw * 0.5, ch * 0.9);
+    c.fillStyle = Math.random() < 0.5 ? '#ffe23c' : '#ff8a2a'; c.fillRect(-cw * 0.3, h / 2 + ch * 0.9, cw * 0.6, ch * 0.45);
+  }
+  if (b.style === 'piston') {
+    // the pushing face in the owner's colour, on the side it moves toward
+    const dir = Math.sign(b.o?.vel?.x ?? 1) || 1;
+    c.fillStyle = team; c.fillRect(dir > 0 ? w / 2 - cw : -w / 2, -h / 2 + ch, cw, h - ch * 2);
+  }
+  if (b.style === 'stone') {
+    // team-coloured spike underneath
+    c.fillStyle = team;
+    c.beginPath(); c.moveTo(-cw * 1.5, -h / 2); c.lineTo(0, -h / 2 - ch * 3); c.lineTo(cw * 1.5, -h / 2); c.fill();
+  }
+  c.strokeStyle = O; c.lineWidth = 0.05; c.strokeRect(-w / 2, -h / 2, w, h);
+}
+
 export function projectileBody(c, e) {
   (PROJ[e.style] ?? PROJ.orb)(c, e);
 }
@@ -391,6 +448,9 @@ export const fxArt = {
   projectile(c, e) {
     if (e.style === 'dragon') { drawDragon(c, e); return; }
     if (e.trail?.length) trail(c, e);
+    // Yoyo: the string back to the thrower's hand.
+    const from = e.stringFrom;
+    if (from) { c.strokeStyle = 'rgba(244,244,244,0.9)'; c.lineWidth = 0.04 * S; c.beginPath(); c.moveTo(from.x, from.y); c.lineTo(e.pos.x, e.pos.y); c.stroke(); }
     const p = e.pos;
     c.save();
     c.translate(p.x, p.y);
@@ -455,6 +515,7 @@ export const fxArt = {
       return;
     }
     const w = b.w, h = b.h;
+    if (b.style === 'stone' || b.style === 'piston' || b.style === 'tnt') { pixelBlock(c, b, w, h); c.restore(); return; }
     const fills = { stone: '#8d939b', piston: '#a87a4a', tnt: '#d8343a', steel: '#9aa3ad', crate: '#a0703c', prison: alpha(b.color, 0.55), energy: alpha(b.color, 0.6), wall: alpha(b.color, 0.6) };
     if (b.style === 'energy' || b.style === 'prison') glowOn(c, b.color, 16);
     c.fillStyle = fills[b.style] ?? fills.wall;

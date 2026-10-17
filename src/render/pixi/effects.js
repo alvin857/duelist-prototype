@@ -1,9 +1,11 @@
 import { CHAR_SCALE as S, CONTROL } from '../../game/constants.js';
+import { fistShape, quakePath } from '../../game/render.js';
 
 // Native world-space effects (world units, inside the camera container), drawn like render.js
 // drawEffects / drawShieldRing / drawNumbers:
 //   blast    expanding ring with a faint fill            ring    shockwave (flat on the water)
 //   slash    fading stroke                                text    K.O. callouts (K.O.!, RING OUT!)
+//   fist     Barrage's ghost punches                      quake   Dribble Quake's rolling waves
 //   shields  energy-shield charge ring closing around a fighter
 //   numbers  floating damage numbers
 // Effects are the engine's (or the online world's) effect records; text objects are kept per
@@ -67,6 +69,16 @@ export class EffectLayer {
       } else if (fx.kind === 'slash') {
         g.moveTo(fx.a.x * K, fx.a.y * K).lineTo(fx.b.x * K, fx.b.y * K)
           .stroke({ color: fx.color, alpha: k, width: Math.max(0.0001, 0.35 * k) * K, cap: 'round' });
+      } else if (fx.kind === 'fist') {
+        const s = fistShape(fx, k);
+        for (const [a, b] of s.lines) g.moveTo(a.x * K, a.y * K).lineTo(b.x * K, b.y * K);
+        g.stroke({ color: 0xffffff, alpha: 0.8 * s.alpha, width: 0.05 * S * K, cap: 'round' });
+        g.circle(s.x * K, s.y * K, s.r * K).fill({ color: fx.color, alpha: s.alpha }).stroke({ color: OUTLINE, alpha: s.alpha, width: 0.05 * S * K });
+        g.circle((s.x - s.r * 0.3) * K, (s.y + s.r * 0.3) * K, s.r * 0.3 * K).fill({ color: 0xffffff, alpha: 0.45 * s.alpha });
+      } else if (fx.kind === 'quake') {
+        const pts = quakePath(fx, k).flatMap((q) => [q.x * K, q.y * K]);
+        const a = Math.min(1, k * 2);
+        g.poly(pts).fill({ color: fx.color, alpha: a }).stroke({ color: OUTLINE, alpha: a, width: 0.05 * S * K });
       } else if (fx.kind === 'text') {
         seen.add(fx);
         this.callout(fx, k);

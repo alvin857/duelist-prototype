@@ -157,8 +157,9 @@ export function drawUnder(ctx, f, dpr) {
 export function drawFighters(ctx, f, dpr) {
   const { engine } = f;
   worldTransform(ctx, f, dpr);
-  for (const p of engine.players) drawTrail(ctx, p);
-  for (const p of engine.players) drawStickman(ctx, p, engine.time);
+  const fighters = engine.fighters ?? engine.players; // players and their clones
+  for (const p of fighters) drawTrail(ctx, p);
+  for (const p of fighters) drawStickman(ctx, p, engine.time);
 }
 
 export function drawOver(ctx, f, dpr, opts = {}) {
@@ -189,7 +190,7 @@ export const readySparkles = (engine) => engine.players.filter((p) => p.alive &&
 // Projectiles, summons and ropes, plus the aim guides.
 export function drawFrontEntities(ctx, f) {
   const { engine } = f;
-  for (const e of engine.entities) if (e.layer !== 'back') e.draw(ctx, fxArt);
+  for (const e of engine.entities) if (e.layer !== 'back' && e.layer !== 'none') e.draw(ctx, fxArt);
   for (const p of engine.players) if (p.alive && p.weapon.aimArc && p.readyColor) drawAimArc(ctx, p);
   for (const p of engine.players) if (p.alive && p.arcade && p.weapon.kit?.laserSight) drawLaserSight(ctx, p);
 }
@@ -631,36 +632,37 @@ function drawAmbient(ctx, map, view, layer) {
 }
 const fract = (v) => v - Math.floor(v);
 
-// Dagger Energy Ball: a crackling ball of energy in place of the fighter.
-function drawEnergyBall(ctx, p, time) {
+// Shuriken Fireball: a roaring ball of fire in place of the fighter (flame tongues licking out
+// from a white-hot core, ringed in the fighter's colour).
+export const fireTongues = (time) => Array.from({ length: 11 }, (_, i) => {
+  const a = (i / 11) * Math.PI * 2 + time * 1.6;
+  return { a, len: 1.25 + 0.35 * Math.abs(Math.sin(time * 9 + i * 2.3)) + 0.2 * Math.sin(time * 23 + i) };
+});
+function drawFireball(ctx, p, time) {
   const c = p.center;
-  const r = 1.25 * S;
+  const r = 1.2 * S;
   ctx.save();
-  ctx.shadowColor = '#a07cff'; ctx.shadowBlur = 30;
-  const g = ctx.createRadialGradient(c.x, c.y, r * 0.1, c.x, c.y, r);
-  g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#d8c8ff'); g.addColorStop(0.7, '#8c5cff'); g.addColorStop(1, 'rgba(90,40,200,0.15)');
+  ctx.shadowColor = '#ff7a1f'; ctx.shadowBlur = 30;
+  ctx.fillStyle = '#ff5a1f';
+  ctx.beginPath();
+  for (const { a, len } of fireTongues(time)) {
+    ctx.lineTo(c.x + Math.cos(a - 0.22) * r * 0.85, c.y + Math.sin(a - 0.22) * r * 0.85);
+    ctx.lineTo(c.x + Math.cos(a) * r * len, c.y + Math.sin(a) * r * len);
+    ctx.lineTo(c.x + Math.cos(a + 0.22) * r * 0.85, c.y + Math.sin(a + 0.22) * r * 0.85);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+  const g = ctx.createRadialGradient(c.x, c.y, r * 0.05, c.x, c.y, r);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, '#fff3a0'); g.addColorStop(0.65, '#ffb02e'); g.addColorStop(1, '#ff5a1f');
   ctx.fillStyle = g;
   ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.shadowBlur = 0;
-  // rim in the fighter's colour, and arcs of lightning crawling over it
   ctx.strokeStyle = p.color; ctx.lineWidth = 0.1 * S;
-  ctx.beginPath(); ctx.arc(c.x, c.y, r * 0.92, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.05 * S;
-  for (let k = 0; k < 4; k++) {
-    const a0 = time * (3 + k) + k * 1.7;
-    ctx.beginPath();
-    for (let i = 0; i <= 6; i++) {
-      const a = a0 + i * 0.35, rr = r * (0.55 + 0.45 * Math.abs(Math.sin(time * 20 + i * 2.1 + k)));
-      const x = c.x + Math.cos(a) * rr, y = c.y + Math.sin(a) * rr;
-      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-    }
-    ctx.stroke();
-  }
+  ctx.beginPath(); ctx.arc(c.x, c.y, r * 0.95, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
 }
 
 export function drawStickman(ctx, p, time) {
-  if (p.alive && p.has('ball')) { drawEnergyBall(ctx, p, time); return; }
+  if (p.alive && p.has('ball')) { drawFireball(ctx, p, time); return; }
   const color = p.alive ? p.color : '#8c8f99';
   const t = RIG.thickness * 1.15;
   const head = p.parts.head;
@@ -691,6 +693,8 @@ export function drawStickman(ctx, p, time) {
   ctx.fill();
 
   if (!p.weaponIsHidden) {
+    const head = p.weaponBodies.find((wb) => wb.art === 'flailHead');
+    if (head) drawChain(ctx, flailChain(p, head));
     for (const wb of p.weaponBodies) {
       if (p.has('dash') || p.has('spin')) { ctx.shadowColor = '#fff3a0'; ctx.shadowBlur = 18; }
       const cyc = (time + p.id * 0.83) % 3;
@@ -703,6 +707,23 @@ export function drawStickman(ctx, p, time) {
   }
   ctx.restore();
   drawStatus(ctx, p, time);
+}
+
+// Flail: the chain from the handle's ring to the spiked head (links along the segment).
+export function flailChain(p, head) {
+  const main = p.weaponBodies[0];
+  const a = main.body.getWorldPoint({ x: 0, y: -0.86 * p.artScale.l });
+  const b = head.body.getPosition();
+  const d = Math.hypot(b.x - a.x, b.y - a.y);
+  const n = Math.max(2, Math.round(d / 0.16));
+  return Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n }));
+}
+function drawChain(ctx, pts) {
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = OUTLINE; ctx.lineWidth = 0.12 * S;
+  ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke();
+  ctx.strokeStyle = '#c8ced8'; ctx.lineWidth = 0.06 * S;
+  for (let i = 0; i < pts.length - 1; i += 2) { ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[i + 1].x, pts[i + 1].y); ctx.stroke(); }
 }
 
 // Small overlays for crowd-control states.
@@ -802,9 +823,54 @@ function drawEffects(ctx, engine) {
       ctx.moveTo(fx.a.x, fx.a.y);
       ctx.lineTo(fx.b.x, fx.b.y);
       ctx.stroke();
+    } else if (fx.kind === 'fist') {
+      // Barrage: a ghostly fist punching out along its angle, with speed lines behind it.
+      const s = fistShape(fx, k);
+      ctx.globalAlpha = s.alpha;
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 0.05 * S;
+      for (const [a, b] of s.lines) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      ctx.fillStyle = fx.color; ctx.strokeStyle = OUTLINE; ctx.lineWidth = 0.05 * S;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.beginPath(); ctx.arc(s.x - s.r * 0.3, s.y + s.r * 0.3, s.r * 0.3, 0, Math.PI * 2); ctx.fill();
+    } else if (fx.kind === 'quake') {
+      // Dribble Quake: a wave of earth bursting up from the floor and rolling outward.
+      ctx.globalAlpha = Math.min(1, k * 2);
+      ctx.fillStyle = fx.color;
+      ctx.strokeStyle = OUTLINE; ctx.lineWidth = 0.05 * S;
+      ctx.beginPath(); quakePath(fx, k).forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
     ctx.globalAlpha = 1;
   }
+}
+
+// Barrage fist, shared with the PixiJS renderer: centre, radius, speed lines, opacity.
+export function fistShape(fx, k) {
+  const t = 1 - k;
+  const ux = Math.cos(fx.angle), uy = Math.sin(fx.angle);
+  const x = fx.x + ux * t * 0.6, y = fx.y + uy * t * 0.6;
+  const r = 0.28 * S * (0.8 + 0.4 * t);
+  const nx = -uy, ny = ux;
+  const lines = [-1, 0, 1].map((o) => [
+    { x: x - ux * r * 1.2 + nx * o * r * 0.5, y: y - uy * r * 1.2 + ny * o * r * 0.5 },
+    { x: x - ux * r * (2.4 + Math.abs(o) * 0.4) + nx * o * r * 0.5, y: y - uy * r * (2.4 + Math.abs(o) * 0.4) + ny * o * r * 0.5 },
+  ]);
+  return { x, y, r, lines, alpha: Math.min(1, k * 2.5) * 0.85 };
+}
+
+// Dribble Quake wave outline (world points), rising then sinking as it rolls outward.
+export function quakePath(fx, k) {
+  const t = 1 - k;
+  const hgt = fx.r * 1.4 * Math.sin(Math.min(1, t * 1.6) * Math.PI);
+  const w = fx.r * 1.2;
+  const x0 = fx.x + fx.dir * t * 0.8;
+  const pts = [{ x: x0 - w, y: fx.y }];
+  for (let i = 1; i < 8; i++) {
+    const u = i / 8;
+    pts.push({ x: x0 - w + u * 2 * w, y: fx.y + hgt * Math.sin(u * Math.PI) * (1 + 0.25 * Math.sin(u * 9 + fx.dir)) });
+  }
+  pts.push({ x: x0 + w, y: fx.y });
+  return pts;
 }
 
 function drawLaserSight(ctx, p) {

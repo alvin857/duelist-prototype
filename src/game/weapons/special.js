@@ -2,13 +2,14 @@ import { Vec2 } from 'planck';
 import { DMG, S, barrier, bullet, dash, explode, rot, shoot, summon, teleport, tether, throwWeapon, unit, v2, watch, zone } from '../fx.js';
 import { D, P, PP, held, hit, main, orb, pole } from './shapes.js';
 
-// Special weapons: utility, traps, status effects and control (community-wiki behaviour, paraphrased).
+// The weapons the wiki lists as Special: utility, traps, status effects and control (community-wiki
+// behaviour, paraphrased). Since v10.1 each is melee or ranged by its primary (category below).
 
 const pullTo = (point, strength) => (z, b) => Vec2.mul(unit(Vec2.sub(point(), b.getPosition())), strength);
 
 export const SPECIAL = {
   anchor: {
-    name: 'Anchor', category: 'special', hit: D.special, select: 'random',
+    name: 'Anchor', category: 'melee', wasSpecial: true, hit: D.special, select: 'random',
     attach: main(pole(1.4, 0.45, 0.3, hit(0.07, 10, 60, 55, 50), null, 0.06)),
     summary: 'A ship\'s anchor that can be thrown, spun, or turned into a chain shield.',
     abilities: [
@@ -36,7 +37,7 @@ export const SPECIAL = {
   },
 
   atom: {
-    name: 'Atom', category: 'special', hit: hit(0.035, 6, 20, 20, 20), select: 'random',
+    name: 'Atom', category: 'ranged', wasSpecial: true, hit: hit(0.035, 6, 20, 20, 20), select: 'random',
     attach: main(orb(0.4, hit(0.035, 6, 20, 20, 20), 0.4)),
     summary: 'A large but weak melee hitbox with three strong size-changing abilities.',
     abilities: [
@@ -65,7 +66,7 @@ export const SPECIAL = {
   },
 
   battleAxe: {
-    name: 'Battle Axe', category: 'special', hit: P.battleAxe, select: 'random',
+    name: 'Battle Axe', category: 'melee', wasSpecial: true, hit: P.battleAxe, select: 'random',
     attach: main([{ hx: 0.06, hy: 1.0, cy: 1.0, hit: P.battleAxeHandle }, { hx: 0.45, hy: 0.35, cy: 1.9, ox: 0.25, hit: P.battleAxe, density: 2 }]),
     summary: 'Modelled on Stormbreaker: three abilities that reward skill and knowledge.',
     abilities: [
@@ -96,9 +97,9 @@ export const SPECIAL = {
   },
 
   basketball: {
-    name: 'Basketball', category: 'special', hit: D.special, select: 'aim',
+    name: 'Basketball', category: 'ranged', wasSpecial: true, hit: D.special, select: 'aim',
     attach: main(orb(0.33, hit(0.05, 6, 30, 25, 25), 0.33)),
-    summary: 'No luck needed: the ability depends on where you aim and whether you are airborne.',
+    summary: 'Pass it, dribble a quake or slam-dunk it: the special depends on where you aim, and needs the ball in your hands.',
     pick(ctx) {
       if (ctx.dir.y < -0.45) return 1;
       if (!ctx.grounded && ctx.dir.y > 0.45) return 2;
@@ -136,7 +137,7 @@ export const SPECIAL = {
   },
 
   grapple: {
-    name: 'Grapple', category: 'special', hit: P.grapple,
+    name: 'Grapple', category: 'ranged', wasSpecial: true, hit: P.grapple,
     attach: main(held(0.22, 0.35, P.grapple, 0.3)),
     summary: 'A hook launcher: hook anything with collision and get pulled to it.',
     abilities: [{
@@ -159,7 +160,7 @@ export const SPECIAL = {
   },
 
   gauntlet: {
-    name: 'Gauntlet', category: 'special', hit: P.gauntlet, select: 'random',
+    name: 'Gauntlet', category: 'melee', wasSpecial: true, hit: P.gauntlet, select: 'random',
     attach: main(held(0.2, 0.28, P.gauntlet, 0.22)),
     summary: 'The most versatile weapon: five Infinity Stone abilities.',
     abilities: [
@@ -207,7 +208,7 @@ export const SPECIAL = {
   },
 
   guitar: {
-    name: 'Guitar', category: 'special', hit: P.guitar, select: 'random',
+    name: 'Guitar', category: 'melee', wasSpecial: true, hit: P.guitar, select: 'random',
     attach: main([{ hx: 0.05, hy: 0.6, cy: 0.6, hit: null }, { hx: 0.35, hy: 0.45, cy: 1.5, hit: P.guitar }]),
     summary: 'An electric guitar whose coloured notes push, float and freeze time.',
     abilities: [
@@ -243,7 +244,7 @@ export const SPECIAL = {
   },
 
   harp: {
-    name: 'Harp', category: 'special', hit: P.harp, select: 'random',
+    name: 'Harp', category: 'ranged', wasSpecial: true, hit: P.harp, select: 'random',
     attach: main(held(0.35, 0.45, P.harp, 0.4)),
     summary: 'Works like the Guitar: notes that hit hard or bind the enemy.',
     abilities: [
@@ -275,7 +276,7 @@ export const SPECIAL = {
   },
 
   hoverboard: {
-    name: 'Hoverboard', category: 'special', hit: P.hoverboard, select: 'manual',
+    name: 'Hoverboard', category: 'melee', wasSpecial: true, hit: P.hoverboard, select: 'manual',
     attach: main(held(0.55, 0.12, P.hoverboard, 0.25)),
     summary: 'Held as a melee board; a charge bar powers flight and a board throw.',
     passiveDesc: 'A charge bar drains while you fly and refills on foot; more charge means longer flight.',
@@ -306,7 +307,7 @@ export const SPECIAL = {
   },
 
   lantern: {
-    name: 'Lantern', category: 'special', hit: P.lantern, select: 'timed', cycleTime: 3,
+    name: 'Lantern', category: 'ranged', wasSpecial: true, hit: P.lantern, select: 'timed', cycleTime: 3,
     attach: main(held(0.25, 0.3, P.lantern, 0.4)),
     summary: 'Gleam: every 3 s it flickers to a random ability. Unconventional, high-risk control tools.',
     abilities: [
@@ -342,7 +343,7 @@ export const SPECIAL = {
   },
 
   lightWheels: {
-    name: 'Light Wheels', category: 'special', hit: P.wheel,
+    name: 'Light Wheels', category: 'melee', wasSpecial: true, hit: P.wheel,
     attach: [{ hand: 'shinL', pieces: orb(0.3, P.wheel, 0.15), art: 'wheel' }, { hand: 'shinR', pieces: orb(0.3, P.wheel, 0.15), art: 'wheel' }],
     summary: 'Wheels on your feet. Releasing switches into a fast car mode with boosted damage.',
     abilities: [{
@@ -359,7 +360,7 @@ export const SPECIAL = {
   },
 
   magnet: {
-    name: 'Magnet', category: 'special', hit: P.magnet, select: 'random',
+    name: 'Magnet', category: 'melee', wasSpecial: true, hit: P.magnet, select: 'random',
     attach: main(held(0.35, 0.3, P.magnet, 0.3)),
     summary: 'Strong melee for a special weapon, with three abilities that hinder movement.',
     abilities: [
@@ -398,7 +399,7 @@ export const SPECIAL = {
   },
 
   paintBrush: {
-    name: 'Paint Brush', category: 'special', hit: P.paintbrush,
+    name: 'Paint Brush', category: 'melee', wasSpecial: true, hit: P.paintbrush,
     attach: main([{ hx: 0.05, hy: 0.8, cy: 0.8, hit: P.paintbrushHandle }, { hx: 0.16, hy: 0.25, cy: 1.75, hit: P.paintbrush }]),
     summary: 'One skill, three outcomes depending on what the paint beam hits.',
     abilities: [{
@@ -426,7 +427,7 @@ export const SPECIAL = {
   },
 
   portalGun: {
-    name: 'Portal Gun', category: 'special', hit: P.portalGun, select: 'cycle',
+    name: 'Portal Gun', category: 'melee', wasSpecial: true, hit: P.portalGun, select: 'cycle',
     attach: main(held(0.2, 0.4, P.portalGun, 0.3)),
     summary: 'The only weapon that teleports between two placed portals.',
     abilities: [
@@ -444,7 +445,7 @@ export const SPECIAL = {
   },
 
   potion: {
-    name: 'Potion', category: 'special', hit: P.potion, select: 'random',
+    name: 'Potion', category: 'ranged', wasSpecial: true, hit: P.potion, select: 'random',
     attach: main(held(0.2, 0.3, P.potion, 0.3)),
     summary: 'Throw a green bottle or drink the purple one to grow (three uses).',
     abilities: [
@@ -473,7 +474,7 @@ export const SPECIAL = {
   },
 
   scepter: {
-    name: 'Scepter', category: 'special', hit: P.scepter, select: 'timed', cycleTime: 3,
+    name: 'Scepter', category: 'ranged', wasSpecial: true, hit: P.scepter, select: 'timed', cycleTime: 3,
     attach: main([{ hx: 0.05, hy: 0.9, cy: 0.9, hit: null }, { hx: 0.22, hy: 0.22, cy: 1.95, hit: P.scepter }]),
     summary: 'One of the oldest, most powerful weapons; automatically cycles between three magic skills.',
     abilities: [
@@ -502,7 +503,7 @@ export const SPECIAL = {
   },
 
   shovel: {
-    name: 'Shovel', category: 'special', hit: D.special, select: 'cycle',
+    name: 'Shovel', category: 'melee', wasSpecial: true, hit: D.special, select: 'cycle',
     attach: main([{ hx: 0.05, hy: 0.75, cy: 0.75, hit: null }, { hx: 0.34, hy: 0.52, cy: 2.04, hit: hit(0.06, 8, 40, 40, 35) }]),
     summary: 'A Shovel Knight homage whose abilities cycle in a fixed order.',
     abilities: [
@@ -537,7 +538,7 @@ export const SPECIAL = {
   },
 
   snowflake: {
-    name: 'Snowflake', category: 'special', hit: P.snowflake,
+    name: 'Snowflake', category: 'ranged', wasSpecial: true, hit: P.snowflake,
     attach: main(held(0.35, 0.35, P.snowflake, 0.35)),
     summary: 'A giant snowflake that fires ice spikes.',
     abilities: [{
@@ -551,7 +552,7 @@ export const SPECIAL = {
   },
 
   soap: {
-    name: 'Soap', category: 'special', hit: D.special, select: 'random',
+    name: 'Soap', category: 'ranged', wasSpecial: true, hit: D.special, select: 'random',
     attach: main(held(0.3, 0.18, hit(0.06, 6, 30, 30, 30), 0.2)),
     summary: 'Bubbles for hindrance, shielding and an invincible rush. Extreme recovery.',
     abilities: [
@@ -586,7 +587,7 @@ export const SPECIAL = {
   },
 
   spring: {
-    name: 'Spring', category: 'special', hit: D.special, select: 'random',
+    name: 'Spring', category: 'ranged', wasSpecial: true, hit: D.special, select: 'random',
     attach: main(held(0.3, 0.3, hit(0.05, 8, 40, 35, 35), 0.3)),
     summary: 'A Sonic-style spring: punch with it, throw it, or place floating trampolines.',
     abilities: [
@@ -627,7 +628,7 @@ export const SPECIAL = {
   },
 
   trident: {
-    name: 'Trident', category: 'special', hit: D.special, select: 'random',
+    name: 'Trident', category: 'melee', wasSpecial: true, hit: D.special, select: 'random',
     attach: main([{ hx: 0.05, hy: 1.4, cy: 1.3, hit: null }, { hx: 0.3, hy: 0.3, cy: 2.75, hit: hit(0.07, 8, 45, 40, 40) }]),
     summary: 'A pure white trident that lights up in the ready ability\'s colour.',
     abilities: [
@@ -657,7 +658,7 @@ export const SPECIAL = {
   },
 
   umbrella: {
-    name: 'Umbrella', category: 'special', hit: hit(0.03, 6, 15, 15, 15), select: 'random',
+    name: 'Umbrella', category: 'melee', wasSpecial: true, hit: hit(0.03, 6, 15, 15, 15), select: 'random',
     attach: main([{ hx: 0.04, hy: 0.9, cy: 0.9, hit: null }, { hx: 0.55, hy: 0.15, cy: 1.85, hit: hit(0.03, 6, 15, 15, 15) }]),
     summary: 'Minimal base damage, but a water stream, a floating shield and a spinning canopy.',
     abilities: [
@@ -698,7 +699,7 @@ export const SPECIAL = {
   },
 
   wrench: {
-    name: 'Wrench', category: 'special', hit: D.special,
+    name: 'Wrench', category: 'melee', wasSpecial: true, hit: D.special,
     attach: main([{ hx: 0.06, hy: 0.7, cy: 0.7, hit: null }, { hx: 0.28, hy: 0.22, cy: 1.55, hit: hit(0.055, 8, 40, 40, 35) }]),
     summary: 'Builds floating turrets that fire normal bullets.',
     abilities: [{

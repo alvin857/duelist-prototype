@@ -1,13 +1,12 @@
 import { CHAR_SCALE as S } from '../../game/constants.js';
 import { projectileBody, summonBody } from '../../game/fxArt.js';
-import { FootballMesh } from './football.js';
 
 // Front entities (projectiles, summons, ropes) and the aim guides, in world units inside the camera
 // container, drawn over the fighters like render.js drawFrontEntities:
 //   projectiles  a sprite per projectile on its (interpolated) body: position and rotation from
 //                the body, art from fxArt's projectile drawer redrawn into the sprite's own small
 //                canvas every frame (so every one of the ~70 styles keeps its exact look and
-//                animation); trails as native strokes; footballs as the shader mesh
+//                animation); trails as native strokes; yoyo strings back to the hand
 //   summons      the same, without rotation
 //   ropes        native strokes between their two ends
 //   aim guides   lob arc dots and laser sights
@@ -36,7 +35,7 @@ export class EntityLayer {
     this.aim = new PIXI.Graphics();
     this.aim.scale.set(1 / K);
     this.container.addChild(this.trails, this.items, this.ropes, this.aim);
-    this.live = new Map(); // entity -> { kind, sprite | football, canvas, source, bounds, sig }
+    this.live = new Map(); // entity -> { kind, sprite, canvas, source, bounds, sig }
   }
 
   // Returns the entities to draw with Canvas 2D instead (in the front bridge layer).
@@ -56,7 +55,7 @@ export class EntityLayer {
     };
     let order = 0;
     for (const e of world.entities) {
-      if (e.layer === 'back') continue;
+      if (e.layer === 'back' || e.layer === 'none') continue;
       kind = null; rec = null;
       dummyCtx.save();
       try { e.draw(dummyCtx, art); } finally { dummyCtx.restore(); }
@@ -68,19 +67,17 @@ export class EntityLayer {
       if ((kind !== 'proj' && kind !== 'summon') || (kind === 'proj' && rec.style === 'dragon')) { fallback.push(e); continue; }
       seen.add(e);
       if (kind === 'proj' && rec.trail?.length) this.trail(trails, rec);
+      const from = kind === 'proj' ? rec.stringFrom : null;
+      if (from) ropes.moveTo(from.x * K, from.y * K).lineTo(rec.pos.x * K, rec.pos.y * K).stroke({ color: '#f4f4f4', alpha: 0.9, width: 0.04 * S * K, cap: 'round' });
       const item = this.item(e, kind, rec);
       item.node.zIndex = order++;
-      if (item.football) {
-        const k = S * (rec.ps ?? 1);
-        const pos = rec.pos;
-        item.football.set(pos.x, pos.y, rec.r * k, rec.body.getAngle(), rec.owner?.color ?? '#ffffff', null, pxPerUnit);
-      } else this.paint(item, kind, rec, pxPerUnit);
+      this.paint(item, kind, rec, pxPerUnit);
     }
     this.items.sortChildren();
     for (const [e, it] of this.live) {
       if (seen.has(e)) continue;
       it.node.parent?.removeChild(it.node);
-      this.retire(() => { it.node.destroy({ texture: !!it.source, textureSource: !!it.source }); it.football?.destroy(); });
+      this.retire(() => it.node.destroy({ texture: true, textureSource: true }));
       this.live.delete(e);
     }
     this.aimGuides(world.players);
@@ -91,16 +88,11 @@ export class EntityLayer {
     let it = this.live.get(e);
     if (it) return it;
     const PIXI = this.PIXI;
-    if (kind === 'proj' && rec.style === 'football') {
-      const football = new FootballMesh(PIXI);
-      it = { kind, football, node: football.mesh };
-    } else {
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 1;
-      const source = new PIXI.CanvasSource({ resource: canvas, scaleMode: 'linear' });
-      const sprite = new PIXI.Sprite(new PIXI.Texture({ source }));
-      it = { kind, canvas, source, sprite, node: sprite, bounds: null, sig: '' };
-    }
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const source = new PIXI.CanvasSource({ resource: canvas, scaleMode: 'linear' });
+    const sprite = new PIXI.Sprite(new PIXI.Texture({ source }));
+    it = { kind, canvas, source, sprite, node: sprite, bounds: null, sig: '' };
     this.items.addChild(it.node);
     this.live.set(e, it);
     return it;
@@ -171,7 +163,7 @@ export class EntityLayer {
   }
 
   destroy() {
-    for (const it of this.live.values()) { it.football?.destroy(); if (it.source && !it.sprite.destroyed) it.sprite.destroy({ texture: true, textureSource: true }); }
+    for (const it of this.live.values()) if (!it.sprite.destroyed) it.sprite.destroy({ texture: true, textureSource: true });
     this.live.clear();
     if (!this.container.destroyed) this.container.destroy({ children: true });
   }

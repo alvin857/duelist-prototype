@@ -29,7 +29,7 @@ export class Interpolator {
       const p = body.getPosition();
       this.prev.set(body, { x: p.x, y: p.y, a: body.getAngle() });
     };
-    for (const p of world.players) {
+    for (const p of world.fighters ?? world.players) {
       for (const part of Object.values(p.parts)) keep(part.body);
       for (const wb of p.weaponBodies) keep(wb.body);
     }
@@ -45,6 +45,8 @@ export class Interpolator {
     // Writes the renderer makes (engine.screen, used by input for aiming) go to the real world.
     Object.defineProperty(out, 'screen', { get: () => world.screen, set: (v) => { world.screen = v; } });
     set(out, 'players', world.players.map((p) => this.player(p, k)));
+    if (world.fighters && world.fighters !== world.players) set(out, 'fighters', world.fighters.map((p) => this.player(p, k)));
+    else set(out, 'fighters', out.players);
     set(out, 'entities', world.entities.map((e) => this.entity(e, k)));
     const live = world.platformView;
     set(out, 'platformView', live && this.prevPlatforms?.length === live.length

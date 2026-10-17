@@ -118,7 +118,204 @@ const semis = (base, k) => base * 2 ** (k / 12);
 
 // ---- Sound effects ------------------------------------------------------------------------------
 
-const MIN_GAP = { cheer: 1.2, hit: 0.03, shot: 0.045, whoosh: 0.06, boom: 0.06, clash: 0.05, step: 0.08, shieldHit: 0.06 };
+const MIN_GAP = { cheer: 1.2, hit: 0.03, shot: 0.045, whoosh: 0.06, boom: 0.06, clash: 0.05, step: 0.08, shieldHit: 0.06, attack: 0.03 };
+
+// ---- Weapon voices ---------------------------------------------------------------------------
+// Every weapon has its own sound: a material (what its swing, hit and specials sound like) and a
+// pitch, so even weapons of one material differ. ev.w (weapon key) comes with 'attack' (primary
+// fired), 'whoosh' (fast swing), 'hit' (the weapon itself landed) and 'special' events.
+const VOICE = {
+  sword: ['blade', 1], katana: ['blade', 1.18], dagger: ['blade', 1.4], rapier: ['blade', 1.55], scythe: ['blade', 0.72],
+  axe: ['heavy', 1.05], hammer: ['heavy', 0.8], pickaxe: ['heavy', 1.25], battleAxe: ['heavy', 0.9], anchor: ['heavy', 0.65],
+  shovel: ['heavy', 1.15], wrench: ['heavy', 1.35], flail: ['chain', 0.8], nunchucks: ['chain', 1.25],
+  laserSword: ['saber', 0.9], dualSaber: ['saber', 1.15], boxingGloves: ['glove', 1], gauntlet: ['glove', 0.8], ironHand: ['glove', 1.25],
+  circularSaw: ['saw', 1], spear: ['pole', 0.95], lance: ['pole', 0.8], trident: ['pole', 1.1], staff: ['wood', 1],
+  football: ['ball', 1], basketball: ['ball', 0.85], snowball: ['snow', 1], lollipop: ['candy', 1], iceCream: ['icy', 1],
+  shield: ['shield', 1], boots: ['boots', 1], lightWheels: ['boots', 1.3], yoyo: ['string', 1], harp: ['string', 1.5],
+  guitar: ['string', 0.7], hoverboard: ['wood', 0.8], umbrella: ['wood', 1.3], paintBrush: ['wood', 1.5], magnet: ['heavy', 1.6],
+  portalGun: ['gun', 1.2], shuriken: ['spin', 1.2], blades: ['spin', 0.9], boomerang: ['spin', 0.75], cards: ['spin', 1.6],
+  kunai: ['throw', 1.3], bomb: ['throw', 0.7], shell: ['throw', 1], potion: ['glass', 1], spring: ['boing', 1],
+  gun: ['gun', 1], sniper: ['gun', 0.7], armCannon: ['gun', 0.85], bazooka: ['gun', 0.6], plasmaGuns: ['magic', 0.8],
+  bow: ['bow', 1], crossbow: ['bow', 0.8], slingshot: ['bow', 1.3], fan: ['throw', 1.1], flashlight: ['magic', 1.4],
+  laptop: ['magic', 1.2], thunderbolt: ['magic', 1.6], atom: ['magic', 1], scepter: ['magic', 0.9], lantern: ['magic', 0.75],
+  snowflake: ['icy', 1.3], soap: ['boing', 1.4], grapple: ['gun', 1.1],
+};
+const voiceOf = (w) => VOICE[w] ?? ['blade', 1];
+
+// A primary attack leaving the hand / the weapon cutting the air.
+function swingVoice(o, w, v = 1) {
+  const [m, k] = voiceOf(w);
+  const now = ctx.currentTime;
+  switch (m) {
+    case 'blade':
+      noise(o, { dur: 0.14, v: 0.16 * v, type: 'bandpass', f0: 800 * k, f1: 3800 * k, q: 2.4 });
+      tone(o, { type: 'sine', f0: 3400 * k, f1: 3000 * k, dur: 0.12, v: 0.025 * v });
+      break;
+    case 'heavy':
+      noise(o, { dur: 0.24, v: 0.2 * v, type: 'lowpass', f0: 350 * k, f1: 1300 * k, q: 1 });
+      tone(o, { type: 'sine', f0: 95 * k, f1: 60 * k, dur: 0.22, v: 0.12 * v });
+      break;
+    case 'saber':
+      tone(o, { type: 'sawtooth', f0: 140 * k, f1: 260 * k, dur: 0.24, v: 0.06 * v });
+      tone(o, { type: 'sawtooth', f0: 147 * k, f1: 250 * k, dur: 0.24, v: 0.05 * v });
+      noise(o, { dur: 0.2, v: 0.08 * v, type: 'bandpass', f0: 600 * k, f1: 2000 * k, q: 3 });
+      break;
+    case 'glove':
+      noise(o, { dur: 0.08, v: 0.2 * v, type: 'bandpass', f0: 600 * k, f1: 1500 * k, q: 1.5 });
+      break;
+    case 'saw':
+      for (let i = 0; i < 3; i++) tone(o, { type: 'sawtooth', f0: 230 * k, f1: 200 * k, dur: 0.05, v: 0.06 * v, t: now + i * 0.045 });
+      noise(o, { dur: 0.15, v: 0.1 * v, type: 'highpass', f0: 2500 * k, q: 0.7 });
+      break;
+    case 'pole':
+      noise(o, { dur: 0.1, v: 0.16 * v, type: 'highpass', f0: 1200 * k, f1: 4200 * k, q: 0.8 });
+      break;
+    case 'wood':
+      noise(o, { dur: 0.16, v: 0.15 * v, type: 'bandpass', f0: 500 * k, f1: 1800 * k, q: 1.8 });
+      tone(o, { type: 'triangle', f0: 320 * k, f1: 280 * k, dur: 0.05, v: 0.04 * v });
+      break;
+    case 'chain':
+      for (let i = 0; i < 4; i++) noise(o, { dur: 0.025, v: 0.12 * v, type: 'highpass', f0: 3500 * k, q: 1, t: now + i * 0.03 });
+      noise(o, { dur: 0.18, v: 0.12 * v, type: 'bandpass', f0: 500 * k, f1: 1600 * k, q: 1.5 });
+      break;
+    case 'ball':
+      tone(o, { type: 'sine', f0: 150 * k, f1: 60 * k, dur: 0.1, v: 0.3 * v });
+      noise(o, { dur: 0.06, v: 0.15 * v, type: 'lowpass', f0: 900 * k, q: 0.8 });
+      break;
+    case 'snow':
+      noise(o, { dur: 0.12, v: 0.2 * v, type: 'bandpass', f0: 2600 * k, q: 0.8 });
+      break;
+    case 'candy':
+      tone(o, { type: 'triangle', f0: 420 * k, f1: 760 * k, dur: 0.1, v: 0.06 * v });
+      noise(o, { dur: 0.12, v: 0.1 * v, type: 'bandpass', f0: 900 * k, f1: 2400 * k, q: 2 });
+      break;
+    case 'icy':
+      tone(o, { type: 'triangle', f0: 1800 * k, f1: 2400 * k, dur: 0.12, v: 0.04 * v });
+      noise(o, { dur: 0.14, v: 0.12 * v, type: 'highpass', f0: 3000 * k, q: 0.7 });
+      break;
+    case 'shield':
+      noise(o, { dur: 0.16, v: 0.16 * v, type: 'lowpass', f0: 500 * k, f1: 1400 * k });
+      tone(o, { type: 'triangle', f0: 320 * k, f1: 300 * k, dur: 0.12, v: 0.04 * v });
+      break;
+    case 'boots':
+      tone(o, { type: 'square', f0: 900 * k, f1: 1400 * k, dur: 0.05, v: 0.04 * v });
+      noise(o, { dur: 0.12, v: 0.14 * v, type: 'bandpass', f0: 700 * k, f1: 2000 * k, q: 1.5 });
+      break;
+    case 'string':
+      tone(o, { type: 'sawtooth', f0: 600 * k, f1: 1800 * k, dur: 0.12, v: 0.04 * v });
+      break;
+    case 'spin':
+      noise(o, { dur: 0.16, v: 0.12 * v, type: 'bandpass', f0: 1800 * k, f1: 3200 * k, q: 4 });
+      break;
+    case 'gun':
+      tone(o, { type: 'square', f0: 2200 * k, dur: 0.02, v: 0.05 * v });
+      noise(o, { dur: 0.03, v: 0.1 * v, type: 'highpass', f0: 4000 });
+      break;
+    case 'bow':
+      tone(o, { type: 'triangle', f0: 220 * k, f1: 110 * k, dur: 0.12, v: 0.08 * v });
+      break;
+    case 'glass':
+      tone(o, { type: 'sine', f0: 1600 * k, f1: 1500 * k, dur: 0.1, v: 0.05 * v });
+      break;
+    case 'boing':
+      tone(o, { type: 'sine', f0: 200 * k, f1: 600 * k, dur: 0.14, v: 0.1 * v });
+      break;
+    case 'magic':
+      tone(o, { type: 'sine', f0: 660 * k, f1: 990 * k, dur: 0.08, v: 0.05 * v });
+      tone(o, { type: 'sine', f0: 990 * k, f1: 1320 * k, dur: 0.08, v: 0.04 * v, t: now + 0.04 });
+      break;
+    default:
+      noise(o, { dur: 0.12, v: 0.14 * v, type: 'bandpass', f0: 600 * k, f1: 2400 * k, q: 1.6 });
+  }
+}
+
+// The weapon itself landing a hit (layered over the body thump).
+function hitVoice(o, w, k0) {
+  const [m, k] = voiceOf(w);
+  const now = ctx.currentTime;
+  const v = 0.6 + 0.6 * k0;
+  switch (m) {
+    case 'blade':
+      tone(o, { type: 'triangle', f0: 2700 * k, f1: 2450 * k, dur: 0.2, v: 0.06 * v });
+      tone(o, { type: 'sine', f0: 4100 * k, dur: 0.25, v: 0.025 * v });
+      break;
+    case 'heavy':
+      tone(o, { type: 'square', f0: 140 * k, f1: 70 * k, dur: 0.2, v: 0.1 * v });
+      noise(o, { dur: 0.2, v: 0.2 * v, type: 'lowpass', f0: 700 * k, f1: 150 });
+      break;
+    case 'saber':
+      tone(o, { type: 'sawtooth', f0: 900 * k, f1: 300 * k, dur: 0.1, v: 0.07 * v });
+      noise(o, { dur: 0.08, v: 0.14 * v, type: 'highpass', f0: 3500 });
+      break;
+    case 'glove':
+      noise(o, { dur: 0.05, v: 0.35 * v, type: 'bandpass', f0: 1200 * k, q: 3 });
+      break;
+    case 'saw':
+      for (let i = 0; i < 3; i++) tone(o, { type: 'sawtooth', f0: 320 * k + i * 40, dur: 0.04, v: 0.06 * v, t: now + i * 0.035 });
+      break;
+    case 'pole':
+      noise(o, { dur: 0.07, v: 0.25 * v, type: 'bandpass', f0: 2300 * k, f1: 800 * k, q: 2.5 });
+      break;
+    case 'wood':
+      tone(o, { type: 'triangle', f0: 520 * k, f1: 420 * k, dur: 0.06, v: 0.12 * v });
+      noise(o, { dur: 0.05, v: 0.2 * v, type: 'bandpass', f0: 1400 * k, q: 3 });
+      break;
+    case 'chain':
+      for (let i = 0; i < 3; i++) noise(o, { dur: 0.03, v: 0.14 * v, type: 'highpass', f0: 3000 * k, t: now + i * 0.04 });
+      break;
+    case 'ball':
+      tone(o, { type: 'sine', f0: 320 * k, f1: 180 * k, dur: 0.12, v: 0.12 * v });
+      break;
+    case 'snow':
+      noise(o, { dur: 0.16, v: 0.3 * v, type: 'bandpass', f0: 2000 * k, q: 0.6 });
+      break;
+    case 'candy':
+      noise(o, { dur: 0.04, v: 0.25 * v, type: 'bandpass', f0: 3200 * k, q: 3 });
+      tone(o, { type: 'triangle', f0: 880 * k, f1: 1320 * k, dur: 0.08, v: 0.05 * v });
+      break;
+    case 'icy':
+      tone(o, { type: 'triangle', f0: 2400 * k, f1: 3000 * k, dur: 0.1, v: 0.05 * v });
+      noise(o, { dur: 0.06, v: 0.2 * v, type: 'highpass', f0: 5000 });
+      break;
+    case 'shield':
+      tone(o, { type: 'triangle', f0: 220 * k, dur: 0.4, v: 0.1 * v });
+      tone(o, { type: 'sine', f0: 440 * k * 1.01, dur: 0.3, v: 0.05 * v });
+      break;
+    case 'boots':
+      tone(o, { type: 'sine', f0: 120 * k, f1: 55, dur: 0.12, v: 0.2 * v });
+      break;
+    case 'string':
+      tone(o, { type: 'triangle', f0: 1500 * k, dur: 0.05, v: 0.06 * v });
+      break;
+    default:
+  }
+}
+
+// A special's flourish over the ready jingle: the material, plus a few signature sounds.
+function specialVoice(o, w, id) {
+  const [m, k] = voiceOf(w);
+  const now = ctx.currentTime;
+  const sig = `${w}.${id}`;
+  if (sig === 'boots.kick' || sig === 'sword.rocket') {
+    noise(o, { dur: 0.6, v: 0.25, type: 'bandpass', f0: 300, f1: 2600, q: 0.8, a: 0.05 }); // jet roar
+  } else if (sig === 'boxingGloves.barrage') {
+    for (let i = 0; i < 14; i++) noise(o, { dur: 0.03, v: 0.22, type: 'bandpass', f0: 1100 + (i % 2) * 200, q: 3, t: now + i * 0.08 });
+  } else if (sig === 'hammer.gyra' || sig === 'lollipop.sticky') {
+    for (let i = 0; i < 3; i++) noise(o, { dur: 0.3, v: 0.16, type: 'bandpass', f0: 300 * k, f1: 1400 * k, q: 2, t: now + i * 0.33 });
+  } else if (sig === 'laserSword.throw' || sig === 'spear.throw' || sig === 'circularSaw.toss') {
+    tone(o, { type: 'sawtooth', f0: 300 * k, f1: 900 * k, dur: 0.35, v: 0.06, t: now + 0.12 });
+    noise(o, { dur: 0.35, v: 0.15, type: 'bandpass', f0: 1200 * k, f1: 400 * k, q: 2, t: now + 0.12 });
+  } else if (sig === 'basketball.purple') {
+    noise(o, { dur: 0.7, v: 0.16, type: 'bandpass', f0: 700, f1: 1300, q: 0.6, a: 0.2 }); // the crowd's "whoa"
+  } else if (sig === 'staff.clone') {
+    [0, 7, 12, 19].forEach((sm, i) => tone(o, { type: 'sine', f0: semis(523 * k, sm), dur: 0.2, v: 0.06, t: now + i * 0.07 }));
+  } else if (sig === 'shuriken.fireball') {
+    noise(o, { dur: 0.8, v: 0.22, type: 'lowpass', f0: 600, f1: 2400, q: 0.7, a: 0.08 }); // whoomph of flame
+  } else {
+    swingVoice(o, w, 1.2);
+  }
+}
+
 
 // ev: { name, x, v (intensity), style, color } as emitted by the engine. pan: -1..1.
 export function sfx(ev, pan = 0) {
@@ -132,9 +329,13 @@ export function sfx(ev, pan = 0) {
   switch (ev.name) {
     case 'whoosh': {
       const k = Math.min(1.4, v);
+      if (ev.w) { swingVoice(o, ev.w, k); break; }
       noise(o, { dur: 0.16, v: 0.16 * k, type: 'bandpass', f0: 500 + 600 * k, f1: 2600 + 1500 * k, q: 1.6 });
       break;
     }
+    case 'attack':
+      swingVoice(o, ev.w, 1);
+      break;
     case 'hit': {
       const k = Math.min(1, v / 0.12); // damage dealt
       // A body thump under every hit, then a layer by what hit: blade, blunt, energy, bullet,
@@ -174,6 +375,7 @@ export function sfx(ev, pan = 0) {
         default:
           noise(o, { dur: 0.06 + 0.05 * k, v: 0.25 + 0.2 * k, type: 'highpass', f0: 1800, q: 0.7 });
       }
+      if (ev.w) hitVoice(o, ev.w, k);
       if (k > 0.6) {
         tone(o, { type: 'square', f0: 120, f1: 40, dur: 0.22, v: 0.16 });
         noise(o, { dur: 0.25, v: 0.22, type: 'lowpass', f0: 1200, f1: 150, q: 0.8 });
@@ -247,6 +449,7 @@ export function sfx(ev, pan = 0) {
       const base = semis(392, hue(ev.color));
       [0, 4, 7, 12].forEach((s, i) => tone(o, { type: i % 2 ? 'triangle' : 'square', f0: semis(base, s), dur: 0.16, v: 0.09, t: now + i * 0.045 }));
       noise(o, { dur: 0.35, v: 0.12, type: 'bandpass', f0: 600, f1: 5000, q: 1.5 });
+      if (ev.w) specialVoice(o, ev.w, ev.id);
       break;
     }
     case 'ko':

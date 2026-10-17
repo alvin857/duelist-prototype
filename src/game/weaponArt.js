@@ -7,7 +7,6 @@ import {
   DARK, GOLD, O, STEEL, STEEL2, WOOD, WOOD2, circle, ellipse, glow, grip, lighten, line, noGlow, parseColor, poly, rect, shade, shape,
 } from './artKit.js';
 import { HD } from './weaponArtHD.js';
-import { drawFootball, rainbowRGB } from './pixiFootball.js';
 
 // Each drawer: (ctx, team colour, ready ability colour | null, time).
 export const ART = {
@@ -348,12 +347,30 @@ export const ART = {
     glow(c, rdy ?? '#fff7a0'); rect(c, -0.18, -0.68, 0.18, -0.72, lighten(rdy ?? '#fff7a0', 0.3)); noGlow(c);
     rect(c, -0.12, -0.1, 0.12, -0.2, team);
   },
+  // Strictly flat 2D, drawn like the Basketball: a white ball with black panels and thin seams.
   football(c, team, rdy, t) {
-    if (drawFootball(c, 0, -0.3, 0.32, team, rdy ? rainbowRGB(t) : null)) return;
-    circle(c, 0, -0.3, 0.32, '#ffffff');
-    const pent = (x, y, r) => { const p = []; for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 - Math.PI / 2; p.push([x + Math.cos(a) * r, y + Math.sin(a) * r]); } poly(c, p, O); };
-    pent(0, -0.3, 0.1);
-    if (rdy) { glow(c, rainbow(t)); circle(c, 0, -0.3, 0.33, 'rgba(0,0,0,0)'); noGlow(c); }
+    const cy = -0.3, R = 0.32;
+    if (rdy) { glow(c, rainbow(t), 16); circle(c, 0, cy, R + 0.01, rainbow(t)); noGlow(c); }
+    circle(c, 0, cy, R, '#f6f6f2');
+    const pent = (x, y, r, rot = 0) => { const p = []; for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 - Math.PI / 2 + rot; p.push([x + Math.cos(a) * r, y + Math.sin(a) * r]); } return p; };
+    c.save();
+    c.beginPath(); c.arc(0, cy, R - 0.02, 0, Math.PI * 2); c.clip();
+    // centre panel, five half-hidden panels round the rim, seams joining them
+    const mid = pent(0, cy, 0.105);
+    c.fillStyle = O;
+    c.beginPath(); mid.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill();
+    c.strokeStyle = O; c.lineWidth = 0.025;
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+      const ox = Math.cos(a) * 0.3, oy = cy + Math.sin(a) * 0.3;
+      const outer = pent(ox, oy, 0.1, Math.PI);
+      c.beginPath(); outer.forEach(([x, y], j) => (j ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(mid[i][0], mid[i][1]); c.lineTo(mid[i][0] * 2.05, cy + (mid[i][1] - cy) * 2.05); c.stroke();
+    }
+    c.restore();
+    c.strokeStyle = O; c.lineWidth = 0.045;
+    c.beginPath(); c.arc(0, cy, R, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.ellipse(-0.11, cy + 0.12, 0.07, 0.04, -0.6, 0, Math.PI * 2); c.fill();
   },
   gun(c, team, rdy) {
     // Compact pistol, side view: slide along -y (muzzle at the far end), grip angled back at -x.

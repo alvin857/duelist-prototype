@@ -83,7 +83,8 @@ export function updateAbilities(user, dt, buttons, ctx, announce) {
   if (user.arcade) {
     const { primary } = def.kit;
     const blocked = primary.needsWeapon && user.weaponIsHidden;
-    if (buttons.primary && ab.pcd <= 0 && !blocked && (!primary.requires || primary.requires(user))) {
+    if (buttons.primary && ab.pcd <= 0 && !blocked && !primary.none && (!primary.requires || primary.requires(user))) {
+      ctx.engine.sound?.('attack', user.weaponTip, { w: user.weaponKey });
       const res = primary.fire(ctx);
       ab.pcd = res?.cooldown ?? primary.cooldown;
       user.buf.primary = 0;

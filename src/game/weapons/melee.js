@@ -19,13 +19,17 @@ export const MELEE = {
     summary: 'A double-bladed labrys. Releasing the stick launches you upward, then you plummet and explode on landing.',
     abilities: [{
       id: 'crash', name: 'Axe Crash', color: '#ff5a3c', tags: ['Burst', 'Knockback'], cooldown: 4,
-      desc: 'Fly up, then slam down until you touch a surface. The impact explodes for high damage and high knockback.',
+      desc: 'Drop your momentum and fly up twice as high as before, the axe raised over your head, then slam down until you touch a surface. The impact explodes for 18 damage and high knockback.',
+      dmg: '18',
       fire(ctx) {
-        ctx.user.setVelocity(v2(ctx.dir.x * 3, 15));
+        const { user } = ctx;
+        // Momentum is reset first, so the launch is always the same height.
+        user.setVelocity(v2(ctx.dir.x * 3, 27));
+        user.startAct('slash', 0.75, { side: user.facing });
         watch(ctx, 0.4, () => false, () => {
-          ctx.user.setVelocity(v2(ctx.dir.x * 4, -22));
-          ctx.user.addStatus('dash', 1.2);
-          onLanding(ctx, 2, () => explode(ctx, ctx.user.endPoint('shinL'), { r: 2.8, damage: DMG.high, push: 95, color: '#ff8a3c' }));
+          user.setVelocity(v2(ctx.dir.x * 4, -26));
+          user.addStatus('dash', 1.2);
+          onLanding(ctx, 2.4, () => { user.clearStatus('dash'); explode(ctx, user.endPoint('shinL'), { r: 2.8, damage: 0.18, push: 95, color: '#ff8a3c', exact: true }); });
         });
       },
     }],
@@ -34,7 +38,7 @@ export const MELEE = {
   boots: {
     name: 'Boots', category: 'melee', hit: P.boot,
     attach: [{ hand: 'shinL', pieces: held(0.22, 0.2, P.boot, 0.08) }, { hand: 'shinR', pieces: held(0.22, 0.2, P.boot, 0.08) }],
-    summary: 'Worn on your feet: bouncier walking, faster steps and higher jumps. Glide where you release the stick and explode on contact.',
+    summary: 'Worn on your feet: bouncier walking, faster steps and higher jumps. No primary attack: everything goes into one devastating Flying Kick.',
     passiveDesc: 'Walking gets a bouncy rhythm, steps are slightly faster and jumps go higher than with other weapons.',
     passive(user) { user.statusData.jumpMul = 1.35; user.statusData.speedMul = 1.15; },
     abilities: [{
@@ -125,7 +129,7 @@ export const MELEE = {
   dagger: {
     name: 'Dagger', category: 'melee', hit: P.dagger, select: 'cycle',
     attach: main(blade(0.95, 0.07, P.dagger, 0.3)),
-    summary: 'A short, versatile blade with one dash ability that comes in two stages.',
+    summary: 'A short, quick blade: lunging stabs up close, and an upgraded Thrust that dashes blade-first in a straight line.',
     abilities: [
       {
         id: 'thrust', name: 'Thrust', color: '#38e0ff', tags: ['Burst', 'Mobility'], cooldown: 0.35,
@@ -147,7 +151,7 @@ export const MELEE = {
       dual: [{ hand: 'handL', pieces: blade(1.6, 0.06, P.saber, 0.28), art: 'saber' }, { hand: 'handR', pieces: blade(1.6, 0.06, P.saber, 0.28), art: 'saber' }],
       staff: main([{ hx: 0.06, hy: 1.4, cy: 0.2, hit: P.saber }, grip(0.3)], { art: 'saberstaff' }),
     },
-    summary: 'Two lightsabers. Every release swaps between Dual Wield and a Saberstaff; it also inherits Force Push and Electric Discharge from the Laser Sword.',
+    summary: 'Two team-coloured lightsabers: quick whole-arm slashes and a five-bolt Electric Discharge that cuts through terrain and weapons.',
     primary: {
       name: 'Form Swap', cooldown: 0.4,
       fire(ctx) {
@@ -173,17 +177,25 @@ export const MELEE = {
 
   flail: {
     name: 'Flail', category: 'melee', hit: P.flail,
-    attach: main([{ hx: 0.05, hy: 0.4, cy: 0.4, hit: null }, { r: 0.32, cy: 1.35, hit: P.flail, density: 3 }]),
-    summary: 'A spiked ball on a chain. Its single ability anchors the head in place with a shockwave.',
+    // The spiked head swings on its own chain from the handle (a separate body), so it can be
+    // pinned in place while you swing from the handle.
+    attach: main([{ hx: 0.065, hy: 0.42, cy: 0.42, hit: null }], { art: 'flailHandle', chain: { from: 0.84, gap: 0.42, r: 0.32, hit: P.flail, density: 3, art: 'flailHead' } }),
+    summary: 'A spiked ball on a chain. Its single ability anchors the head in place with a big shockwave, leaving you hanging from the handle.',
     abilities: [{
-      id: 'lock', name: 'Anchor Lock', color: '#b06bff', tags: ['Knockback', 'Mobility'], cooldown: 3,
-      desc: 'Lock the flail head where it is and emit a brief shockwave. Lets you stall mid-air or swap directions mid-jump.',
+      id: 'lock', name: 'Anchor Lock', color: '#b06bff', tags: ['Knockback', 'Mobility', 'AoE'], cooldown: 3, dmg: '6',
+      desc: 'Pin the flail head where it is with a big shockwave (6 damage, twice the old radius). The chain lets out and you swing from the handle around the anchored head: stall mid-air or swing round to change direction.',
       fire(ctx) {
-        const head = ctx.user.mainWeaponBody;
-        const pos = ctx.user.weaponTip;
-        explode(ctx, pos, { r: 1.8, damage: DMG.med, push: 70, color: '#b06bff' });
+        const { user } = ctx;
+        const head = user.chainBody;
+        if (!head) return;
+        explode(ctx, head.getPosition(), { r: 3.6, damage: 0.06, push: 70, color: '#b06bff', exact: true });
         head.setType('static');
-        watch(ctx, 0.9, () => false, () => head.setType('dynamic'));
+        user.chainRope?.setMaxLength(2.6);
+        watch(ctx, 1.4, () => false, () => {
+          if (user.chainBody !== head) return;
+          head.setType('dynamic');
+          user.chainRope?.setMaxLength(user.chainRest);
+        });
       },
     }],
   },
@@ -315,7 +327,7 @@ export const MELEE = {
   lance: {
     name: 'Lance', category: 'melee', hit: P.lance, select: 'random',
     attach: main([{ hx: 0.06, hy: 1.3, cy: 1.0, hit: P.lanceHandle }, { hx: 0.16, hy: 0.4, cy: 2.5, hit: P.lance }]),
-    summary: 'A long jousting lance with two electric abilities and a parry: melee hits coming from where the lance points are turned aside.',
+    summary: 'A long jousting lance that thrusts from the elbow, fires a big electric orb through anything, and parries melee hits coming from where it points.',
     passiveDesc: 'Parry: a melee hit from the direction the lance is pointing is parried (no damage, "PARRY!"), bumping the attacker back. Ready again after 6 s.',
     abilities: [
       {
@@ -339,7 +351,7 @@ export const MELEE = {
   laserSword: {
     name: 'Laser Sword', category: 'melee', hit: P.laserSword, select: 'random',
     attach: main(blade(2.0, 0.07, P.laserSword, 0.4)),
-    summary: 'A lightsaber that deflects almost every projectile, with three randomly chosen powers.',
+    summary: 'A red lightsaber: it sends shots back, turns blocked swings back on whoever swung them, and can be thrown clean across the stage.',
     abilities: [
       {
         id: 'lightning', name: 'Force Lightning', color: '#ffe23c', tags: ['Control', 'Stun'], cooldown: 6,
@@ -362,7 +374,7 @@ export const MELEE = {
   lollipop: {
     name: 'Lollipop', category: 'melee', hit: P.lollipop,
     attach: main([{ hx: 0.04, hy: 0.7, cy: 0.7, hit: null }, { r: 0.45, cy: 1.75, hit: P.lollipop }]),
-    summary: 'A sticky candy that works like a grappler: if it lands, it counts.',
+    summary: 'A sticky candy that works like a grappler: if it lands, it counts. Blocking with it charges an exploding Sugar Shot.',
     abilities: [{
       id: 'sticky', name: 'Sticky Spin', color: '#ff6bd8', tags: ['Control', 'Mobility', 'Burst'], cooldown: 4,
       desc: 'Dash slightly and make the candy sticky. Touching the opponent grabs them, spins 3 times and hurls them. Parrying a weapon or projectile instead charges and fires a big exploding bullet.',
@@ -433,30 +445,30 @@ export const MELEE = {
   pickaxe: {
     name: 'Pickaxe', category: 'melee', hit: P.pickaxe, select: 'random',
     attach: main([{ hx: 0.06, hy: 0.75, cy: 0.75, hit: P.pickaxeHandle }, { hx: 0.72, hy: 0.15, cy: 1.52, hit: P.pickaxe }]),
-    summary: 'A blocky pickaxe that builds Stone, Piston and TNT blocks (up to two at once).',
+    summary: 'A blocky pickaxe swung in big overhead chops that builds large Stone, Piston and TNT blocks (up to two at once).',
     abilities: [
       {
-        id: 'stone', name: 'Stone', color: '#9aa3ad', tags: ['Defense', 'Zoning'], cooldown: 3,
-        desc: 'Place a stone block that stops bullets, has a team-coloured spike underneath and works as a stepping platform. It breaks after a few hits.',
+        id: 'stone', name: 'Stone', color: '#9aa3ad', tags: ['Defense', 'Zoning'], cooldown: 3, dmg: '4 every 0.3 s (spike)',
+        desc: 'Place a big stone block that stops bullets, has a team-coloured spike underneath (4 damage every 0.3 s) and works as a stepping platform. It breaks after a few hits.',
         fire(ctx) {
           const b = placeBlock(ctx, { style: 'stone', hp: 5, life: 8 });
-          zone(ctx, { follow: () => Vec2.add(b.pos, v2(0, -0.8)), r: 0.55, life: 8, every: 0.3, damage: DMG.low, push: 45, style: 'none' });
+          zone(ctx, { follow: () => Vec2.add(b.pos, v2(0, -0.8 * BLOCK)), r: 0.55 * BLOCK, life: 8, every: 0.3, damage: 0.04, exact: true, push: 45, style: 'none' });
         },
       },
       {
-        id: 'piston', name: 'Piston', color: '#d8b46a', tags: ['Control', 'Knockback'], cooldown: 3,
-        desc: 'Place a piston block that keeps moving forward, shoving the opponent back for minor damage.',
+        id: 'piston', name: 'Piston', color: '#d8b46a', tags: ['Control', 'Knockback'], cooldown: 3, dmg: '5 every 0.3 s',
+        desc: 'Place a big piston block that keeps moving forward, shoving the opponent back (5 damage every 0.3 s).',
         fire(ctx) {
           const b = placeBlock(ctx, { style: 'piston', hp: 4, life: 5, type: 'kinematic', vel: Vec2.mul(ctx.dir, 6) });
-          zone(ctx, { follow: () => b.pos, r: 1.1, life: 5, every: 0.3, damage: PP.piston * 1.6, push: 115, style: 'none' });
+          zone(ctx, { follow: () => b.pos, r: 1.1 * BLOCK, life: 5, every: 0.3, damage: 0.055, exact: true, push: 115, style: 'none' });
         },
       },
       {
-        id: 'tnt', name: 'TNT', color: '#ff3c3c', tags: ['Burst', 'Knockback'], cooldown: 3,
-        desc: 'Place a TNT block that explodes on contact (or after a few seconds) for burst damage and strong push.',
+        id: 'tnt', name: 'TNT', color: '#ff3c3c', tags: ['Burst', 'Knockback', 'AoE'], cooldown: 3, dmg: '18',
+        desc: 'Place a big TNT block that explodes on contact (or after 2 s) in a huge blast: 18 damage and strong push.',
         fire(ctx) {
-          const b = placeBlock(ctx, { style: 'tnt', hp: 1, life: 2, onExpire: (w) => explode(ctx, w.pos, { r: 3, damage: DMG.vhigh, push: 120, color: '#ff6a3c' }) });
-          zone(ctx, { follow: () => b.pos, r: 1.5, life: 2, once: true, style: 'none', onTouch: () => b.expire() });
+          const b = placeBlock(ctx, { style: 'tnt', hp: 1, life: 2, onExpire: (w) => explode(ctx, w.pos, { r: 3 * BLOCK, damage: 0.18, exact: true, push: 120, color: '#ff6a3c' }) });
+          zone(ctx, { follow: () => b.pos, r: 1.5 * BLOCK, life: 2, once: true, style: 'none', onTouch: () => b.expire() });
         },
       },
     ],
@@ -514,15 +526,16 @@ export const MELEE = {
 
   scythe: {
     name: 'Scythe', category: 'melee', hit: P.scythe,
-    attach: main([{ hx: 0.05, hy: 1.3, cy: 1.3, hit: null }, { hx: 0.75, hy: 0.16, cy: 2.58, ox: 0.7, hit: P.scythe }]),
-    summary: 'A reaper\'s scythe that fires returning soul orbs.',
+    // Held backwards, reaper style: the blade hooks back toward the wielder.
+    attach: main([{ hx: 0.05, hy: 1.3, cy: 1.3, hit: null }, { hx: 0.75, hy: 0.16, cy: 2.58, ox: -0.7, hit: P.scythe }]),
+    summary: 'A reaper\'s scythe, held backwards, that fires big returning soul orbs.',
     abilities: [{
-      id: 'soul', name: 'Soul Orb', color: '#9a6bff', tags: ['Skill Shot', 'Damage', 'Control', 'AoE'], cooldown: 6,
-      desc: 'Fire a soul orb along a mid-range path, damaging enemies it passes. At max distance it returns to the Scythe, dragging caught enemies with continuous damage.',
+      id: 'soul', name: 'Soul Orb', color: '#9a6bff', tags: ['Skill Shot', 'Damage', 'Control', 'AoE'], cooldown: 6, dmg: '2 every 0.125 s',
+      desc: 'Fire a big, fast soul orb (1.5× bigger and faster than before) that damages enemies it passes twice as often (2 damage every 0.125 s). At max distance it flies back to the Scythe, dragging caught enemies along.',
       fire(ctx) {
         const { user } = ctx;
-        const p = shoot(ctx, { speed: 11, r: 0.35, life: 4, returnAfter: 0.7, returnSpeed: 12, pierce: true, hitEvery: 0.25, tick: true, damage: DMG.low * 0.6, push: 8, style: 'soul', color: '#b48cff', trail: 10, blockable: false });
-        zone(ctx, { follow: () => p.pos, r: 1.3, life: 4, style: 'none',
+        const p = shoot(ctx, { speed: 16.5, r: 0.525, life: 4, returnAfter: 0.7, returnSpeed: 18, pierce: true, hitEvery: 0.125, tick: true, damage: 0.02, exact: true, push: 8, style: 'soul', color: '#b48cff', trail: 12, blockable: false });
+        zone(ctx, { follow: () => p.pos, r: 1.95, life: 4, style: 'none',
           force: (z, b) => (p.age > 0.7 && p.alive ? Vec2.mul(unit(Vec2.sub(user.weaponTip, b.getPosition())), 40) : null),
           onUpdate: (z) => { if (!p.alive) z.life = 0; } });
       },
@@ -549,12 +562,15 @@ export const MELEE = {
       {
         id: 'pink', name: 'Shield Throw', color: '#ff6bd8', tags: ['Skill Shot', 'Damage'], cooldown: 3.5,
         desc: 'Throw the shield where you aim. It returns after hitting the enemy or reaching its range, and bounces off walls.',
-        fire(ctx) { throwWeapon(ctx, { speed: 23, spin: 14, r: 0.6, life: 3, hide: 3, returnAfter: 0.7, damage: 0.09, push: 90, solid: true, bounce: 0.8, terrain: 'bounce', onHit: (p, t) => { p.o.returnAfter = 0; t.addStatus('stun', 0.4); } }); },
+        dmg: '9',
+        // 1.5× faster than before (the same reach comes back sooner), with more knockback
+        fire(ctx) { ctx.user.startAct('throw', 0.22); throwWeapon(ctx, { speed: 34.5, spin: 18, r: 0.6, life: 3, hide: 3, returnAfter: 0.47, returnSpeed: 26, damage: 0.09, exact: true, push: 135, solid: true, bounce: 0.8, terrain: 'bounce', onHit: (p, t) => { p.o.returnAfter = 0; t.addStatus('stun', 0.4); } }); },
       },
       {
         id: 'red', name: 'Vibration Wave', color: '#ff3c3c', tags: ['Damage', 'Defense'], cooldown: 3.5,
         desc: 'Send out a wide vibration wave that damages the enemy and destroys every projectile it passes through.',
-        fire(ctx) { shoot(ctx, { speed: 14, r: 0.8, life: 1.2, damage: 0.08, push: 70, pierce: true, style: 'wave', color: '#ff6a6a', onProjectile: (p, other) => { other.expire('blocked'); }, blockable: false }); },
+        dmg: '8',
+        fire(ctx) { shoot(ctx, { speed: 14, r: 1.2, life: 1.2, damage: 0.08, exact: true, push: 70, pierce: true, style: 'wave', color: '#ff6a6a', onProjectile: (p, other) => { other.expire('blocked'); }, blockable: false }); },
       },
     ],
   },
@@ -614,7 +630,7 @@ export const MELEE = {
   staff: {
     name: 'Staff', category: 'melee', hit: P.staff,
     attach: main([{ hx: 0.06, hy: 1.1, cy: 0.9, hit: P.staff }]),
-    summary: 'A quarterstaff that extends like the Monkey King\'s Ruyi Jingu Bang.',
+    summary: 'A quarterstaff that extends like the Monkey King\'s Ruyi Jingu Bang, and can call up a clone of its wielder.',
     abilities: [{
       id: 'expand', name: 'Staff Expansion', color: '#ffd23c', tags: ['Zoning', 'Defense', 'Mobility'], cooldown: 3,
       desc: 'Extend the staff to the second-longest melee reach. Pins enemies, blocks bullets and arrows, and releasing it downward can vault you back to safety.',
@@ -638,12 +654,12 @@ export const MELEE = {
   },
 
   yoyo: {
-    name: 'Yoyo', category: 'melee', hit: hit(0.04, 5, 30, 25, 25), select: 'random',
+    name: 'Yoyo', category: 'ranged', hit: hit(0.04, 5, 30, 25, 25), select: 'random',
     attach: main([{ r: 0.32, cy: 0.35, hit: hit(0.04, 5, 30, 25, 25) }]),
-    summary: 'Low damage but excellent mobility and resistance to projectile spam.',
+    summary: 'A yoyo on a string: low damage but excellent mobility, and a string aura that swats away projectile spam.',
     primary: {
       name: 'Yoyo Throw', cooldown: 0.8,
-      fire(ctx) { throwWeapon(ctx, { speed: 16, r: 0.32, life: 1.5, hide: 1.5, returnAfter: 0.45, damage: PP.yoyoBlast, push: 20, style: 'weapon', onHit: (p) => { p.o.returnAfter = 0; } }); },
+      fire(ctx) { ctx.user.startAct('throw', 0.2); throwWeapon(ctx, { speed: 16, r: 0.32, life: 1.5, hide: 1.5, returnAfter: 0.45, damage: PP.yoyoBlast, push: 20, style: 'weapon', string: true, onHit: (p) => { p.o.returnAfter = 0; } }); },
     },
     abilities: [
       {
@@ -672,13 +688,16 @@ export const MELEE = {
   },
 };
 
+// Pickaxe blocks are 1.5× their original size (v10.1), and everything about them scales with it.
+const BLOCK = 1.5;
+
 // Pickaxe helper: blocks spawn ahead of the weapon; only two per player (oldest removed).
 function placeBlock(ctx, o) {
   const { user } = ctx;
   user.statusData.blocks = (user.statusData.blocks ?? []).filter((b) => b.alive);
   if (user.statusData.blocks.length >= 2) user.statusData.blocks.shift().expire();
-  const pos = Vec2.add(user.weaponTip, Vec2.mul(ctx.dir, 0.9));
-  const b = barrier(ctx, { pos, w: 1, h: 1, ...o });
+  const pos = Vec2.add(user.weaponTip, Vec2.mul(ctx.dir, 0.9 * BLOCK));
+  const b = barrier(ctx, { pos, w: BLOCK, h: BLOCK, ...o });
   user.statusData.blocks.push(b);
   return b;
 }

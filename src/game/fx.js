@@ -89,6 +89,8 @@ export class Projectile extends Entity {
 
   get pos() { return this.body.getPosition(); }
   get vel() { return this.body.getLinearVelocity(); }
+  // Yoyo throws: the string is drawn back to the thrower's hand.
+  get stringFrom() { return this.o.string && this.owner.alive ? this.owner.endPoint('handL') : null; }
 
   contactBegin(ud, fixture, point) {
     this.events.push({ ud, fixture, point });
@@ -104,9 +106,11 @@ export class Projectile extends Entity {
     if ((this.lastHit.get(target) ?? -9) > now - (this.o.hitEvery ?? 0.35)) return false;
     this.lastHit.set(target, now);
     const dir = unit(this.vel.length() > 0.5 ? this.vel : Vec2.sub(target.center, this.pos));
-    const kitMul = this.engine.party ? this.owner.weapon.kit?.projMul ?? 1 : 1; // per-weapon tuning
-    const dmg = (this.o.damage ?? DMG.med) * (this.o.damageScale?.(this) ?? 1) * (this.ps > 1 ? PROJ_DAMAGE : 1) * kitMul;
-    this.engine.damage(target, dmg, { attacker: this.owner, point, dir, push: (this.o.push ?? 30) * this.scale, body, src: this.style });
+    // exact: the damage is dealt as written (the number a weapon's description quotes)
+    const exact = this.o.exact;
+    const kitMul = this.engine.party && !exact ? this.owner.weapon.kit?.projMul ?? 1 : 1; // per-weapon tuning
+    const dmg = (this.o.damage ?? DMG.med) * (this.o.damageScale?.(this) ?? 1) * (this.ps > 1 && !exact ? PROJ_DAMAGE : 1) * kitMul;
+    this.engine.damage(target, dmg, { attacker: this.owner, point, dir, push: (this.o.push ?? 30) * this.scale, body, src: this.style, exact });
     this.o.onHit?.(this, target, point, body);
     return true;
   }
@@ -135,18 +139,21 @@ export class Projectile extends Entity {
         if (hit && o.stick && !this.stuck) this.stickTo(fixture.getBody(), p);
         else if (hit && !o.pierce && !o.stick) { this.expire('hit'); }
       } else if (ud?.kind === 'weapon' && ud.owner !== this.owner && !ud.owner.weaponIsHidden) {
-        const refl = ud.owner.weapon.kit?.reflects;
-        if (this.engine.party && (typeof refl === 'function' ? refl(ud.owner) : refl) && o.reflectable !== false) {
-          // Arcade deflector blades (Laser Sword, Dual Saber) send the shot back as their own.
+        const kit = this.engine.party ? ud.owner.weapon.kit : null;
+        const refl = kit?.reflects;
+        if ((typeof refl === 'function' ? refl(ud.owner) : refl) && o.reflectable !== false) {
+          // Arcade deflectors (Laser Sword, the enlarged Shield) send the shot back as their own.
           this.body.setLinearVelocity(Vec2.mul(this.vel, -1.1));
           this.claimBy(ud.owner);
           this.engine.spark(p, '#bfe9ff', 6);
+          if (kit.reflectLabel) this.engine.label(ud.owner, p, kit.reflectLabel, '#8fe8ff');
           continue;
         }
         if (o.onWeapon) { o.onWeapon(this, ud.owner, p); continue; }
         const block = o.blockable ?? 'destroy';
         if (block === 'destroy') { this.engine.spark(p, '#ffe680', 6); this.expire('blocked'); }
         else if (block === 'deflect') this.body.setLinearVelocity(Vec2.mul(this.vel, -0.8));
+        if (block) kit?.onBlock?.(ud.owner, this.engine, p); // (Lollipop's passive)
       } else if (ud?.kind === 'ground' || ud?.kind === 'barrier') {
         if (ud.barrier && ud.barrier.owner !== this.owner) ud.barrier.hurt(1);
         if (ud.barrier?.passable?.(this)) continue;
@@ -287,7 +294,8 @@ export class Zone extends Entity {
     if (this.delay > 0) { this.delay -= dt; return; }
     this.life -= dt;
     const o = this.o;
-    const targets = this.engine.players.filter((p) => p.alive && (o.affects === 'all' || (o.affects === 'self' ? p === this.owner : p !== this.owner)));
+    const allied = (p) => p === this.owner || !!this.engine.allied?.(p, this.owner);
+    const targets = (this.engine.fighters ?? this.engine.players).filter((p) => p.alive && (o.affects === 'all' || (o.affects === 'self' ? p === this.owner : !allied(p))));
     this.tickT -= dt;
     const tick = this.tickT <= 0;
     if (tick) this.tickT = o.every ?? 0.25;
@@ -303,7 +311,7 @@ export class Zone extends Entity {
       if (tick && (o.damage || o.status)) {
         if (o.once && this.hits.has(t)) continue;
         this.hits.set(t, true);
-        if (o.damage) this.engine.damage(t, o.damage, { attacker: this.owner, point: inside[0].getPosition(), dir: unit(Vec2.sub(t.center, this.pos)), push: o.push ?? 0, body: inside[0] });
+        if (o.damage) this.engine.damage(t, o.damage, { attacker: this.owner, point: inside[0].getPosition(), dir: unit(Vec2.sub(t.center, this.pos)), push: o.push ?? 0, body: inside[0], exact: o.exact });
         if (o.status) for (const [s, sec] of Object.entries(o.status)) t.addStatus(s, sec);
         o.onTouch?.(this, t);
       }
@@ -513,13 +521,14 @@ export const tether = (ctx, o) => new Tether(ctx.engine, ctx.user, o);
 export const summon = (ctx, o) => new Summon(ctx.engine, ctx.user, o);
 
 // Radial blast: damages and knocks every stickman part in range (user only if `hitsOwner`).
-export function explode(ctx, pos, { r = 2, damage = DMG.med, push = 60, color, hitsOwner = false, status, selfPush, selfStatus } = {}) {
+export function explode(ctx, pos, { r = 2, damage = DMG.med, push = 60, color, hitsOwner = false, status, selfPush, selfStatus, exact } = {}) {
   const { engine, user } = ctx;
   r *= S;
   engine.blast(pos, r, color ?? user.color);
   engine.hitStop(r > 2 ? 3 : 2);
-  for (const p of engine.players) {
+  for (const p of engine.fighters ?? engine.players) {
     if (!p.alive || (p === user && !hitsOwner)) continue;
+    if (p !== user && engine.allied?.(p, user)) continue; // a clone isn't hurt by its owner's blasts
     const near = p.partBodies.filter((b) => Vec2.distance(b.getPosition(), pos) < r);
     if (!near.length) continue;
     const dir = unit(Vec2.sub(p.center, pos));
@@ -528,7 +537,7 @@ export function explode(ctx, pos, { r = 2, damage = DMG.med, push = 60, color, h
       if (selfStatus) for (const [s, sec] of Object.entries(selfStatus)) p.addStatus(s, sec);
       continue;
     }
-    engine.damage(p, damage, { attacker: user, point: near[0].getPosition(), dir, push, body: near[0], src: 'blast' });
+    engine.damage(p, damage, { attacker: user, point: near[0].getPosition(), dir, push, body: near[0], src: 'blast', exact });
     for (const b of near.slice(1)) b.applyLinearImpulse(Vec2.mul(dir, push * 0.03), b.getWorldCenter(), true);
     if (status) for (const [s, sec] of Object.entries(status)) p.addStatus(s, sec);
   }
@@ -610,6 +619,7 @@ export function nearestFoe(engine, user) {
 class Watcher extends Entity {
   constructor(engine, owner, life, fn, onEnd) {
     super(engine, owner);
+    this.layer = 'none'; // nothing to draw
     this.life = life;
     this.fn = fn;
     this.onEnd = onEnd;

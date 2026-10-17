@@ -17,7 +17,7 @@ export class BotAi {
     this.self = self;
     const base = LEVELS[level] ?? LEVELS[2];
     // Ranged and special weapons fight from further away (tuned).
-    const range = { ranged: 3.2, special: 1.4 }[self.weapon.category] ?? 1;
+    const range = self.weapon.category === 'ranged' ? 3.2 : self.weapon.wasSpecial ? 1.4 : 1;
     this.cfg = { ...base, keepDist: base.keepDist * range * (0.4 + 0.6 * CHAR_SCALE) };
     this.tick = 0;
     this.state = 'approach';
@@ -120,7 +120,7 @@ const ARCADE_LEVELS = {
   2: { think: 7, aimError: 0.22, attack: 0.7, special: 0.3, weave: 0.85, react: 0.6 },
   3: { think: 3, aimError: 0.08, attack: 0.95, special: 0.5, weave: 1, react: 1 },
 };
-const RANGE_BY_CATEGORY = { melee: 2.3, ranged: 7, magic: 6, special: 3 };
+const RANGE_BY_CATEGORY = { melee: 2.3, ranged: 7 };
 const G = 9.81 * 1.5;
 
 // Policy parameters: [default, min, max].

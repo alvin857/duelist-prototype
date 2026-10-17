@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react';
 import { ARENAS } from '../game/arenas.js';
 import { Engine } from '../game/engine.js';
 import { render } from '../game/render.js';
-import { withFlatFootball } from '../game/pixiFootball.js';
 import { mixRGB, particleBatch, rgbOf } from '../game/pixiParticles.js';
 import { drawWeaponArt } from '../game/weaponArt.js';
 import { WEAPONS } from '../game/weapons/index.js';
@@ -256,8 +255,7 @@ function burst(ctx, fx, x, y, k, color) {
 
 // Weapon art: long weapons diagonally (blade up-right, like the in-game cards), small ones upright.
 // Hovering the surrounding card / button plays a looping attack animation.
-// flat: plain 2D football art (in-match icons, so they don't start the separate football renderer).
-export function WeaponPreview({ weaponKey, color, ready = null, flat = false }) {
+export function WeaponPreview({ weaponKey, color, ready = null }) {
   const ref = useRef(null);
   useEffect(() => {
     const c = ref.current;
@@ -268,11 +266,10 @@ export function WeaponPreview({ weaponKey, color, ready = null, flat = false }) 
     const w = c.clientWidth, h = c.clientHeight;
     let raf = 0, t0 = 0, hover = false;
     const frame = (now) => {
-      const paint = () => paintWeapon(ctx, w, h, dpr, weaponKey, color, ready, ((now - t0) / 1150) % 1);
-      if (flat) withFlatFootball(paint); else paint();
+      paintWeapon(ctx, w, h, dpr, weaponKey, color, ready, ((now - t0) / 1150) % 1);
       if (hover) raf = requestAnimationFrame(frame);
     };
-    const still = () => (flat ? withFlatFootball : (fn) => fn())(() => paintWeapon(ctx, w, h, dpr, weaponKey, color, ready, -1));
+    const still = () => paintWeapon(ctx, w, h, dpr, weaponKey, color, ready, -1);
     const host = c.closest('button, .lobby-weapon');
     const enter = () => { hover = true; t0 = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); };
     const leave = () => { hover = false; cancelAnimationFrame(raf); still(); };
@@ -284,7 +281,7 @@ export function WeaponPreview({ weaponKey, color, ready = null, flat = false }) 
       host?.removeEventListener('pointerenter', enter);
       host?.removeEventListener('pointerleave', leave);
     };
-  }, [weaponKey, color, ready, flat]);
+  }, [weaponKey, color, ready]);
   return <canvas ref={ref} className="preview-canvas" />;
 }
 

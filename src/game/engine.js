@@ -98,6 +98,7 @@ export class Engine {
       if (this.party) p.statusCap = { stun: 1.2, bind: 1.5, freeze: 1.2, trip: 1, slow: 3 };
     }
     this.bots = this.players.map((p, i) => (this.roster[i].bot ? this.makeBot(p, this.roster[i].level, this.roster[i].policy) : null));
+    this.minions = []; // clones fighting for a player (Staff), outside the round / score logic
     this.hitCooldowns = new Map();
     this.pendingHits = [];
     this.deferred = []; // ability hooks raised inside contact callbacks (world is locked there)
@@ -139,18 +140,79 @@ export class Engine {
     this.entities.push(e);
   }
 
+  // Everyone fighting: the players plus their clones.
+  get fighters() { return this.minions.length ? [...this.players, ...this.minions] : this.players; }
+
+  // Same side: a fighter and its clones.
+  allied(a, b) { return a === b || (a.owner ?? a) === (b.owner ?? b); }
+
   // Nearest living opponent (to `from`, default the user). Falls back to any opponent.
   foeOf(user, from = user.center) {
     let best = null, bestD = Infinity;
-    for (const p of this.players) {
-      if (p === user || !p.alive) continue;
+    for (const p of this.fighters) {
+      if (this.allied(p, user) || !p.alive) continue;
       const d = Vec2.distance(p.center, from);
       if (d < bestD) { best = p; bestD = d; }
     }
-    return best ?? this.players.find((p) => p !== user);
+    return best ?? this.players.find((p) => !this.allied(p, user));
   }
 
-  foesOf(user) { return this.players.filter((p) => p !== user && p.alive); }
+  foesOf(user) { return this.fighters.filter((p) => !this.allied(p, user) && p.alive); }
+
+  // Staff Clone: a bot-driven copy of the user with the same weapon, fighting on their side for
+  // `life` seconds and dealing `damage` × their damage. Not a player: no score, HUD or K.O.s.
+  spawnClone(user, { life = 12, level = 2, damage = 0.25, hp = 0.5 } = {}) {
+    const c = user.center;
+    const footY = Math.min(user.endPoint('shinL').y, user.endPoint('shinR').y);
+    const x = c.x - user.facing * 1.4;
+    const clone = new Stickman(this.world, { id: user.id, name: user.name, x, groundY: footY, color: user.color, weaponKey: user.weaponKey, isBot: true, facing: user.facing });
+    clone.isClone = true;
+    clone.owner = user;
+    clone.dealtScale = damage;
+    clone.hp = hp;
+    clone.life = life;
+    clone.nid = this.nextId++;
+    initAbilities(clone, this.party);
+    if (this.party) clone.statusCap = user.statusCap;
+    clone.bot = new ArcadeBot(clone, level);
+    this.minions.push(clone);
+    user.statusData.clone = clone;
+    this.spark(clone.center, '#ffd23c', 24, { speed: 7, shape: 'star', life: 0.6 });
+    this.addEffect({ kind: 'ring', x: clone.center.x, y: clone.center.y, r: 2.4, color: '#ffd23c', life: 0.4, max: 0.4 });
+    return clone;
+  }
+
+  // A clone's time is up (or it was beaten / fell): it vanishes in a puff.
+  removeClone(m) {
+    if (m.gone) return;
+    m.gone = true;
+    m.alive = false;
+    const c = m.center;
+    this.spark(c, '#ffd23c', 20, { speed: 6, shape: 'star', life: 0.5 });
+    this.spark(c, '#ffffff', 12, { speed: 4, shape: 'smoke', life: 0.6 });
+  }
+
+  // Clones think and act like a player each step (after the players).
+  stepMinions() {
+    for (const m of this.minions) {
+      if (!m.alive) continue;
+      const input = { x: 0, y: 0, jump: false, down: false, ability: false, primary: false, special: false, ...m.bot.update(this) };
+      const res = m.control(input, this.settings, FIXED_DT, m.weapon.passive, this.controlMode);
+      if (!m.alive) continue;
+      const ctx = { engine: this, user: m, foe: this.foeOf(m), dir: Vec2.clone(m.aim), tip: m.weaponTip, color: m.color, grounded: res.grounded };
+      m.readyColor = readyAbility(m, ctx)?.color ?? null;
+      updateAbilities(m, FIXED_DT, res, ctx, () => {});
+      m.life -= FIXED_DT;
+      if (m.life <= 0 || !m.owner.alive || m.center.y < this.hazardY) this.removeClone(m);
+    }
+  }
+
+  // Bodies of clones that are gone are destroyed between steps (never inside a physics step).
+  sweepMinions() {
+    if (!this.minions.some((m) => m.gone)) return;
+    for (const m of this.minions) if (m.gone) { m.shield?.expire(); m.destroy(); }
+    this.minions = this.minions.filter((m) => !m.gone);
+  }
 
   // ---- Contacts ------------------------------------------------------------------------------
   onContact(contact, begin) {
@@ -166,6 +228,16 @@ export class Engine {
     }
     for (const [w, v, fw, fv] of [[a, b, fa, fb], [b, a, fb, fa]]) {
       if (w.kind !== 'weapon' || w.owner === v.owner || w.owner.weaponIsHidden || w.owner.weaponPhased) continue;
+      // A ghost weapon (Gyra-Smash, Rocket Impulse) sweeps through weapons without clashing.
+      if (v.kind === 'weapon' && (w.owner.weaponGhost || v.owner?.weaponGhost)) continue;
+      // Rocket Impulse: the first clash turns the blade ghost for a moment instead of stopping it.
+      if (v.kind === 'weapon' && w.owner.statusData.slipWeapons > 0) {
+        const u = w.owner, d = u.statusData.slipWeapons;
+        u.statusData.slipWeapons = 0;
+        this.deferred.push(() => { u.setWeaponGhost(true); this.timer(d, () => u.setWeaponGhost(false)); });
+        continue;
+      }
+      if (w.owner.isClone && v.owner && this.allied(w.owner, v.owner)) continue;
       this.meleeContact(w, v, fw, fv, point);
     }
   }
@@ -232,6 +304,16 @@ export class Engine {
         h.wBody.applyLinearImpulse(Vec2.neg(imp), h.point, true);
         this.spark(h.point, '#ffe680', 10, { speed: 9, shape: 'streak' });
         this.sound('clash', h.point);
+        const blocker = h.v.owner, swinger = h.w.owner;
+        const kit = this.party ? blocker.weapon.kit : null;
+        if (kit?.deflectMelee && swinger.alive && (blocker.deflectReadyAt ?? 0) <= this.time) {
+          // Laser Sword: the blocked swing's damage goes back to whoever swung it.
+          blocker.deflectReadyAt = this.time + kit.deflectMelee;
+          const k = clamp(speed / PARTY.meleeRefSpeed, PARTY.meleeMinMul, PARTY.meleeMaxMul);
+          const amount = hit.damage * k * (swinger.weapon.kit?.meleeMul ?? 1) * (swinger.weapon.kit?.power ?? 1);
+          this.damage(swinger, amount, { attacker: blocker, point: h.point, dir: Vec2.neg(dir), push: 40, exact: true, label: 'DEFLECTED!' });
+        }
+        kit?.onBlock?.(blocker, this, h.point); // (Lollipop's passive)
         continue;
       }
       // Party rules: faster swings hit harder.
@@ -249,7 +331,9 @@ export class Engine {
 
   // Central damage: invulnerability, size/dash multipliers, settings, knockback, stun, effects.
   // src: what hit (projectile style, 'blast'...), for the hit sound; melee hits pass `zone`.
-  damage(target, amount, { attacker, point, dir, push = 0, body, zone, src } = {}) {
+  // exact: amount is final (no per-weapon power or attacker boosts; the match damage setting and
+  // the target's size still apply). label: text shown instead of the damage number.
+  damage(target, amount, { attacker, point, dir, push = 0, body, zone, src, exact, label } = {}) {
     if (!target?.alive) return;
     const p = point ?? target.center;
     if (target.has('invuln')) { this.spark(p, '#ffffff', 4); return; }
@@ -275,24 +359,27 @@ export class Engine {
     }
     if (attacker && attacker !== target) target.lastHit = { by: attacker, t: this.time };
     if (amount > 0) {
-      const power = this.party ? attacker?.weapon.kit?.power ?? 1 : 1; // per-weapon balance
-      const mul = this.settings.DamageMultiplier * target.damageTakenMul * (attacker?.damageDealtMul ?? 1) * power;
+      const power = this.party && !exact ? attacker?.weapon.kit?.power ?? 1 : 1; // per-weapon balance
+      const mul = this.settings.DamageMultiplier * target.damageTakenMul * (exact ? 1 : attacker?.damageDealtMul ?? 1) * power;
       const dealt = amount * mul;
       target.hp = this.settings.InstantKO ? 0 : Math.max(0, target.hp - dealt);
       if (zone) target.addStatus('stun', zone === 'head' ? 0.36 : 0.12); // S_PlayerStun
       this.spark(p, target.color, 8 + Math.round(push / 10), { shape: 'streak' });
       this.spark(p, '#ffffff', 3 + Math.round(dealt * 40), { speed: 4, shape: 'star', life: 0.5 });
       this.shake = Math.min(0.6, this.shake + (push + amount * 400) / 400);
-      this.sound('hit', p, { v: dealt, kind: hitKind(attacker, zone, src) });
+      // w: the weapon that landed it, when it was the weapon itself (its own hit voice)
+      this.sound('hit', p, { v: dealt, kind: hitKind(attacker, zone, src), w: zone || src === 'weapon' ? attacker?.weaponKey : undefined });
       if (dealt >= 0.08) this.addEffect({ kind: 'ring', x: p.x, y: p.y, r: 1.2 + dealt * 8, color: '#ffffff', life: 0.3, max: 0.3 });
       if (this.party) {
-        this.addEffect({ kind: 'num', x: p.x, y: p.y + 0.6, text: String(Math.max(1, Math.round(dealt * 100))), color: attacker?.color ?? '#ffffff', big: dealt >= PARTY.hitStopDamage, life: 0.8, max: 0.8 });
+        if (label) this.addEffect({ kind: 'num', x: p.x, y: p.y + 0.6, text: `${label} ${Math.max(1, Math.round(dealt * 100))}`, fill: '#8fe8ff', big: true, life: 0.9, max: 0.9 });
+        else this.addEffect({ kind: 'num', x: p.x, y: p.y + 0.6, text: String(Math.max(1, Math.round(dealt * 100))), color: attacker?.color ?? '#ffffff', big: dealt >= PARTY.hitStopDamage, life: 0.8, max: 0.8 });
         if (dealt >= PARTY.hitStopDamage) {
           this.hitStop(3);
           // Smash-style impact: the camera punches in toward a big hit.
           this.addEffect({ kind: 'cam', x: p.x, y: p.y, k: Math.min(0.8, 0.3 + dealt * 2.5), life: 0.3, max: 0.3 });
         }
       }
+      if (target.hp <= 0 && target.isClone) { this.removeClone(target); return; }
       if (target.hp <= 0) {
         target.kill();
         this.hitStop(6);
@@ -301,6 +388,19 @@ export class Engine {
       }
       this.onEvent({ type: 'hit', hp: this.players.map((q) => q.hp) });
     }
+  }
+
+  // Run fn after `seconds` of match time (between steps).
+  timer(seconds, fn) {
+    const w = { alive: true, age: 0, life: seconds, update(dt) { this.life -= dt; if (this.life <= 0) { this.alive = false; fn(); } }, destroy() {}, draw() {}, layer: 'none' };
+    this.addEntity(w);
+  }
+
+  // A short callout over a fighter's action ("REFLECTED!"), at most one every 0.4 s per fighter.
+  label(user, p, text, fill = '#ffe23c') {
+    if ((user.labelAt ?? -1) > this.time) return;
+    user.labelAt = this.time + 0.4;
+    this.addEffect({ kind: 'num', x: p.x, y: p.y + 0.6, text, fill, big: true, life: 0.8, max: 0.8 });
   }
 
   // Parry passive (kit.parry, Lance): a melee hit from an enemy in front of where the weapon points is
@@ -409,7 +509,7 @@ export class Engine {
         const c = p.center;
         this.addEffect({ kind: 'ring', x: c.x, y: c.y, r: 3, color: ability.color ?? p.color, life: 0.45, max: 0.45 });
         this.spark(c, ability.color ?? p.color, 18, { speed: 7, shape: 'star', life: 0.6 });
-        this.sound('special', c, { color: ability.color });
+        this.sound('special', c, { color: ability.color, w: p.weaponKey, id: ability.id });
         this.onEvent({
           type: 'ability', player: p.id, name: p.name, color: p.color, weapon: p.weapon.name, weaponKey: p.weaponKey, category: p.weapon.category, ability,
         });
@@ -418,12 +518,14 @@ export class Engine {
       p.artTint = this.party ? p.weapon.kit?.tint?.(p) ?? null : null;
       this.motionFx(p, res.grounded);
     });
+    if (this.readyTime <= 0) this.stepMinions();
 
     this.world.step(FIXED_DT, VELOCITY_ITERATIONS, POSITION_ITERATIONS);
     this.resolveHits();
     for (const fn of this.deferred.splice(0)) fn();
 
     for (const e of this.entities) if (e.alive) e.update(FIXED_DT);
+    this.sweepMinions();
     if (this.entities.some((e) => !e.alive)) {
       for (const e of this.entities) if (!e.alive) e.destroy();
       this.entities = this.entities.filter((e) => e.alive);
@@ -589,7 +691,7 @@ export class Engine {
     p.whooshCd = Math.max(0, (p.whooshCd ?? 0) - FIXED_DT);
     if (w && !p.weaponIsHidden && p.whooshCd <= 0) {
       const spin = Math.abs(w.getAngularVelocity());
-      if (spin > 13) { this.sound('whoosh', p.weaponTip, { v: spin / 20 }); p.whooshCd = 0.22; }
+      if (spin > 13) { this.sound('whoosh', p.weaponTip, { v: spin / 20, w: p.weaponKey }); p.whooshCd = 0.22; }
     }
   }
 

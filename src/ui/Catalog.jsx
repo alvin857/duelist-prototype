@@ -1,18 +1,26 @@
 import { useState } from 'react';
 import { COLORS } from '../game/engine.js';
 import { CATEGORY_COLORS, WEAPONS } from '../game/weapons/index.js';
+import { moveDamage } from '../game/weapons/damage.js';
 import { TypeChips } from './AbilityBanner.jsx';
 import { HomeIcon } from './icons.jsx';
 import { WeaponPreview } from './Previews.jsx';
 import StageMount from './stage/StageMount.jsx';
 import WeaponBrowser from './WeaponBrowser.jsx';
 
+// Damage line under a move's description.
+function Damage({ text }) {
+  return text ? <div className="ab-dmg"><span>DMG</span>{text}</div> : null;
+}
+
 // Full description of one weapon: its moves (primary, special rotation, passive).
 export function WeaponDetail({ weaponKey, onClose, onPick }) {
   const w = WEAPONS[weaponKey];
   const { kit } = w;
+  // A kit's own passive text replaces the weapon's (and covers its deflector).
+  const passive = kit.passiveDesc ?? w.passiveDesc;
   const traits = [
-    kit.reflects && (typeof kit.reflects === 'function'
+    !kit.passiveDesc && kit.reflects && (typeof kit.reflects === 'function'
       ? 'Deflector: while Enlargement is up, the shield sends projectiles back as your own.'
       : 'Deflector: in arcade mode the blade sends projectiles back as your own.'),
     kit.kbTaken && `Sturdy: takes ${Math.round((1 - kit.kbTaken) * 100)}% less knockback.`,
@@ -34,8 +42,9 @@ export function WeaponDetail({ weaponKey, onClose, onPick }) {
           <div className="ability-row">
             <span className="dot" style={{ background: '#c8ced8' }} />
             <div>
-              <div className="ab-name">{kit.primary.name} <span className="ab-cd">primary · {kit.primary.cooldown}s</span></div>
+              <div className="ab-name">{kit.primary.none ? 'No primary' : kit.primary.name} <span className="ab-cd">{kit.primary.none ? 'left click does nothing' : `primary · ${kit.primary.cooldown}s`}</span></div>
               <div className="ab-desc">{kit.primary.desc}</div>
+              <Damage text={moveDamage(w, kit.primary)} />
             </div>
           </div>
           {kit.specials.map((a, i) => (
@@ -48,21 +57,22 @@ export function WeaponDetail({ weaponKey, onClose, onPick }) {
                 </div>
                 <TypeChips tags={a.tags} />
                 <div className="ab-desc">{a.desc}</div>
+                <Damage text={moveDamage(w, a)} />
               </div>
             </div>
           ))}
-          {(w.passiveDesc || traits.length > 0) && (
+          {(passive || traits.length > 0) && (
             <div className="ability-row">
               <span className="dot" style={{ background: '#8a93a6' }} />
               <div>
                 <div className="ab-name">Passive</div>
-                {w.passiveDesc && <div className="ab-desc">{w.passiveDesc}</div>}
+                {passive && <div className="ab-desc">{passive}</div>}
                 {traits.map((t) => <div key={t} className="ab-desc">{t}</div>)}
               </div>
             </div>
           )}
           <p className="detail-select">
-            {kit.choose ? 'Which special fires depends on the situation: Slam Dunk when airborne and aiming up, Dribble Quake when an enemy is close or you aim down, otherwise Bounce Pass.'
+            {kit.choose ? kit.chooseDesc ?? 'Which special fires depends on the situation.'
               : kit.specials.length < 2 ? ''
                 : kit.order === 'cycle' ? 'Specials fire in this order; the next one is shown in your ability panel.'
                   : 'The special is picked at random each time it recharges; the next one is shown in your ability panel.'}

@@ -30,7 +30,7 @@ export class FighterShadowLayer {
     g.visible = enabled;
     if (!enabled) return;
     const plats = f.map.platformView.filter((p) => !(p.state === 2 && p.fall > 4));
-    for (const p of f.engine.players) {
+    for (const p of f.engine.fighters ?? f.engine.players) {
       const feet = feetOf(p);
       if (!feet) continue;
       // highest platform top under the fighter that isn't above their feet

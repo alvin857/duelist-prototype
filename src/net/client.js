@@ -68,6 +68,9 @@ export class NetClient {
 }
 
 export class RemoteWorld {
+  // Everyone fighting: the players plus their clones (Staff).
+  get fighters() { return this.minions?.length ? [...this.players, ...this.minions] : this.players; }
+
   constructor(start, onEvent) {
     this.onEvent = onEvent;
     this.arcade = start.controlMode !== 'classic';
@@ -161,6 +164,21 @@ export class RemoteWorld {
   apply(a, b, k) {
     if (a.p.length !== this.players.length || b.p.length !== this.players.length) return;
     this.players.forEach((p, i) => p.apply(a.p[i], b.p[i], k));
+    // Clones (Staff): views kept by entity id while they last.
+    this.minionViews ??= new Map();
+    const seen = new Set();
+    for (const m of b.m ?? []) {
+      let v = this.minionViews.get(m.nid);
+      if (!v) {
+        v = new PlayerView({ id: m.id, name: this.players[m.id]?.name ?? '', color: this.players[m.id]?.color, weaponKey: m.wk }, this.arcade);
+        v.isClone = true;
+        this.minionViews.set(m.nid, v);
+      }
+      v.apply(a.m?.find((x) => x.nid === m.nid) ?? m, m, k);
+      seen.add(m.nid);
+    }
+    for (const id of [...this.minionViews.keys()]) if (!seen.has(id)) this.minionViews.delete(id);
+    this.minions = [...this.minionViews.values()];
     this.views = syncEntities(this.views, a, b, k);
     this.entities = [...this.views.values()];
     this.shake = b.sh;

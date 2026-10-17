@@ -372,6 +372,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .detail-head h2 { margin: 2px 0 4px; font-size: 34px; font-weight: normal; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
 .cat-badge { display: inline-block; font-size: 13px; text-transform: uppercase; background: var(--cat); border: 2px solid var(--ink); border-radius: 6px; padding: 1px 8px; }
 .detail-summary, .ab-desc, .detail-select { font-family: system-ui, sans-serif; font-size: 14px; line-height: 1.4; margin: 0; color: #e2ecfa; }
+/* Damage line under a move's description */
+.ab-dmg { display: inline-flex; align-items: center; gap: 6px; margin-top: 5px; font-family: 'Lilita One', system-ui, sans-serif; font-size: 14px; color: #ffe23c; }
+.ab-dmg span { padding: 1px 6px; border-radius: 4px; background: #ff3d5a; color: #fff; font-size: 11px; letter-spacing: 0.04em; }
 .detail-select { margin-top: 6px; color: #ffd34d; font-weight: 700; }
 .ability-list { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
 .ability-row { display: flex; gap: 12px; align-items: flex-start; background: rgba(10, 20, 50, 0.35); border-radius: 12px; padding: 10px 12px; }

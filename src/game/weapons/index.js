@@ -4,6 +4,8 @@ import { RANGED } from './ranged.js';
 import { SPECIAL } from './special.js';
 
 // All 67 weapons listed on the community wiki's Weapons page, in its Melee / Ranged / Special order.
+// v10.1: there is no Special type any more; the old specials are melee or ranged by their primary
+// attack (special.js sets them; `wasSpecial` remembers which they were).
 // Each also gets an arcade kit (weapons/arcade.js): a primary attack plus its abilities on a
 // second button, used by the responsive control mode.
 export const WEAPONS = { ...MELEE, ...RANGED, ...SPECIAL };
@@ -30,4 +32,4 @@ export const CLASSIC_KEYS = new Set([
   'scepter', 'shovel', 'snowflake', 'soap', 'spring', 'trident', 'umbrella', 'wrench',
 ]);
 for (const key of WEAPON_KEYS) WEAPONS[key].classic = CLASSIC_KEYS.has(key);
-export const CATEGORY_COLORS = { melee: '#ff5a2a', ranged: '#2adf8f', special: '#e05cff' };
+export const CATEGORY_COLORS = { melee: '#ff5a2a', ranged: '#2adf8f' };

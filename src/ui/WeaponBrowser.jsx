@@ -9,7 +9,7 @@ import { RandomPreview, WeaponPreview } from './Previews.jsx';
 //   selected roles. Each filter shows how many weapons it would leave.
 // onSelect(key): card pressed. current / randomOn: highlight. onRandom: show a "Random" card.
 
-const TYPES = ['melee', 'ranged', 'special'];
+const TYPES = ['melee', 'ranged'];
 const SETS = ['classic', 'new'];
 const ROLES = ['Damage', 'Mobility', 'Defense', 'Control', 'Burst', 'Knockback', 'Zoning'];
 

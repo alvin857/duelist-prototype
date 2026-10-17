@@ -157,6 +157,26 @@ export const HD = {
     gem(c, 0.32, -1.9, 0.09, rdy ?? team, !!rdy);
     poly(c, [[-0.05, -2.22], [0.05, -2.22], [0, -2.42]], STEEL);
   },
+  // Held part of the flail (the head is its own body on a chain: flailHead).
+  flailHandle(c, team, rdy) {
+    shaft(c, 0, 0.06, -0.78, 0.065);
+    wrap(c, -0.07, 0.07, -0.02, -0.4, team, 0.09);
+    rect(c, -0.08, -0.72, 0.08, -0.82, '#8d97a3');
+    c.strokeStyle = O; c.lineWidth = 0.05; c.beginPath(); c.ellipse(0, -0.86, 0.04, 0.045, 0, 0, TAU); c.stroke();
+    c.strokeStyle = '#c8ced8'; c.lineWidth = 0.025; c.stroke();
+    if (rdy) { glow(c, rdy, 14); rect(c, -0.05, -0.74, 0.05, -0.8, rdy); noGlow(c); }
+  },
+  // The flail's spiked ball, centred on its own body.
+  flailHead(c, team, rdy) {
+    const spikes = [];
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; const r = i % 2 ? 0.3 : 0.42; spikes.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    poly(c, spikes, '#5a626e');
+    circle(c, 0, 0, 0.27, '#3a3f4a');
+    if (rdy) glow(c, rdy, 16);
+    circle(c, 0, 0, 0.1, rdy ?? team);
+    noGlow(c);
+    c.fillStyle = 'rgba(255,255,255,0.4)'; c.beginPath(); c.ellipse(-0.1, 0.11, 0.07, 0.04, -0.6, 0, TAU); c.fill();
+  },
   flail(c, team, rdy) {
     shaft(c, 0, 0.06, -0.78, 0.065);
     wrap(c, -0.07, 0.07, -0.02, -0.4, team, 0.09);
@@ -176,18 +196,26 @@ export const HD = {
     noGlow(c);
     c.fillStyle = 'rgba(255,255,255,0.4)'; c.beginPath(); c.ellipse(-0.1, -1.24, 0.07, 0.04, -0.6, 0, TAU); c.fill();
   },
+  // A reaper's scythe held backwards (v10.1): a dark, gently bent snath with bone grips and a
+  // long black-steel crescent hooking back toward the wielder (−x), its edge glowing violet.
   scythe(c, team, rdy) {
-    // curved snath with grips, and a long reaping blade sweeping out to +x
-    shape(c, () => { c.moveTo(-0.05, 0.05); c.quadraticCurveTo(0.06, -1.3, -0.02, -2.62); c.lineTo(0.08, -2.62); c.quadraticCurveTo(0.16, -1.3, 0.05, 0.05); }, WOOD, 0.04, [-0.05, 0.16]);
-    wrap(c, -0.06, 0.07, -0.05, -0.3, team, 0.09);
-    rect(c, 0.02, -1.1, 0.24, -1.16, WOOD2); // second grip (nib)
-    rect(c, -0.05, -2.48, 0.11, -2.7, '#5a626e');
-    if (rdy) glow(c, rdy, 20);
+    shape(c, () => { c.moveTo(0.05, 0.05); c.quadraticCurveTo(-0.08, -1.3, 0.0, -2.64); c.lineTo(-0.1, -2.64); c.quadraticCurveTo(-0.18, -1.3, -0.05, 0.05); }, '#2a2236', 0.04, [-0.18, 0.05]);
+    wrap(c, -0.07, 0.06, -0.05, -0.32, team, 0.09);
+    rect(c, -0.26, -1.08, -0.02, -1.16, '#e8e0cc'); // bone nib grip
+    circle(c, -0.26, -1.12, 0.05, '#e8e0cc');
+    // collar where the blade meets the snath, with a small skull
+    rect(c, -0.14, -2.46, 0.06, -2.72, '#4a4058');
+    circle(c, -0.04, -2.59, 0.075, '#e8e0cc');
+    circle(c, -0.065, -2.6, 0.017, O); circle(c, -0.015, -2.6, 0.017, O);
+    const lit = rdy ?? '#b06bff';
+    glow(c, lit, rdy ? 22 : 12);
     shape(c, () => {
-      c.moveTo(0.06, -2.5); c.quadraticCurveTo(0.8, -2.36, 1.48, -2.86); c.quadraticCurveTo(0.9, -2.6, 0.08, -2.72);
-    }, rdy ? lighten(rdy, 0.4) : '#c8ced8', 0.045, [0, 1.5]);
+      c.moveTo(-0.08, -2.5); c.quadraticCurveTo(-0.85, -2.34, -1.62, -2.9); c.quadraticCurveTo(-0.98, -2.62, -0.1, -2.74);
+    }, '#3a3446', 0.045, [-1.62, 0]);
     noGlow(c);
-    edge(c, [[0.2, -2.53], [0.85, -2.47], [1.4, -2.82]], 0.03);
+    // glowing cutting edge along the inside of the crescent
+    line(c, [[-0.18, -2.52], [-0.9, -2.44], [-1.55, -2.86]], lighten(lit, 0.35), 0.045);
+    edge(c, [[-0.25, -2.69], [-0.95, -2.6]], 0.02, 0.35);
   },
   spear(c, team, rdy) {
     shaft(c, 0, 0.5, -2.66, 0.05, WOOD);
@@ -240,9 +268,10 @@ export const HD = {
     poly(c, [[-0.035, -0.4], [0.035, -0.4], [0.02, -1.9], [0, -2.02], [-0.02, -1.9]], STEEL);
     if (rdy) { glow(c, rdy, 12); line(c, [[0, -0.5], [0, -1.8]], rdy, 0.025); noGlow(c); }
   },
+  // Always a red blade (v10.1), so it reads apart from the Dual Saber's team-coloured ones.
   laserSword(c, team, rdy) {
     hilt(c, 0.04, -0.4, 0.065, team, rdy);
-    beam(c, -0.42, -2.02, 0.07, rdy ?? team);
+    beam(c, -0.42, -2.02, 0.07, '#ff2a2a');
   },
   saber(c, team, rdy) {
     hilt(c, 0.04, -0.28, 0.06, team, rdy);

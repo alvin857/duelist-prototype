@@ -52,7 +52,8 @@ function encodePlayer(p) {
 function encodeEntity(e) {
   const base = { i: e.nid, c: e.color, oc: e.owner?.color, ag: r2(e.age) };
   if (e instanceof Projectile) {
-    return { ...base, k: 'p', x: r3(e.pos.x), y: r3(e.pos.y), a: r3(e.body.getAngle()), s: e.style, r: e.r, ps: e.ps, sc: r2(e.scale), ak: e.o.artKey, ds: e.o.drawScale, tl: e.o.trail };
+    const from = e.stringFrom;
+    return { ...base, k: 'p', x: r3(e.pos.x), y: r3(e.pos.y), a: r3(e.body.getAngle()), s: e.style, r: e.r, ps: e.ps, sc: r2(e.scale), ak: e.o.artKey, ds: e.o.drawScale, tl: e.o.trail, ...(from ? { st: [r3(from.x), r3(from.y)] } : {}) };
   }
   if (e instanceof Zone) {
     const o = e.o;
@@ -93,6 +94,7 @@ export function encodeSnapshot(engine, tick, events) {
   return {
     t: 'snap', k: tick, sh: r2(engine.shake), sc: engine.score, ...extra,
     p: engine.players.map(encodePlayer),
+    ...(engine.minions?.length ? { m: engine.minions.map((m) => ({ ...encodePlayer(m), id: m.owner.id, nid: m.nid, wk: m.weaponKey })) } : {}),
     e: engine.entities.map(encodeEntity).filter(Boolean),
     fx: engine.fxLog.splice(0).map(roundFx),
     ev: events,
@@ -222,6 +224,8 @@ class ProjectileView extends EntityView {
     this.ps = b.ps ?? 1;
     this.scale = b.sc;
     this.o = { artKey: b.ak, drawScale: b.ds };
+    // yoyo string anchor (the thrower's hand), interpolated with the projectile
+    this.stringFrom = b.st ? { x: a.st ? lerp(a.st[0], b.st[0], t) : b.st[0], y: a.st ? lerp(a.st[1], b.st[1], t) : b.st[1] } : null;
     if (b.tl) {
       const last = this.trail[this.trail.length - 1];
       if (!last || Math.hypot(last.x - this.x, last.y - this.y) > 0.05) this.trail.push({ x: this.x, y: this.y });

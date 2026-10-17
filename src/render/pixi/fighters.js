@@ -1,11 +1,10 @@
 import { CHAR_SCALE as S, RIG, WEAPON_SCALE } from '../../game/constants.js';
-import { rainbowRGB } from '../../game/pixiFootball.js';
-import { FootballMesh } from './football.js';
+import { fireTongues, flailChain } from '../../game/render.js';
 import { ROTATION_DEPENDENT, WeaponCanvas, WeaponTextures, tierFor } from './weaponTextures.js';
 
 // Native fighters: each stickman is PixiJS graphics and sprites that follow its (interpolated)
 // physics bodies every frame, drawn exactly like render.js drawStickman / drawTrail /
-// drawStatus / drawEnergyBall:
+// drawStatus / drawFireball:
 //   trail      fading ribbon behind the weapon tip on fast swings (all fighters, under everyone)
 //   glow       outline silhouette in the glow colour, blurred: invulnerable (white), flying
 //              (orange), or the red danger pulse below 30 % health
@@ -13,7 +12,8 @@ import { ROTATION_DEPENDENT, WeaponCanvas, WeaponTextures, tierFor } from './wea
 //   weapons    sprites with the weapon art (weaponTextures.js) on each weapon body, a soft yellow
 //              glow while dashing / spinning, and the specular glint sweeping down the main weapon
 //   status     stun stars, bind ring, slow arc
-//   ball       the energy-ball form (replaces the body while active)
+//   chain      the Flail's chain from the handle to its spiked head
+//   ball       the Fireball form (replaces the body while active)
 // All positions are world units straight from the bodies (the parent container carries the
 // camera); nothing here touches physics.
 
@@ -37,8 +37,8 @@ function gradients(PIXI) {
       colorStops: [{ offset: 0, color: 'rgba(255,255,255,0)' }, { offset: 0.5, color: 'rgba(255,255,255,0.55)' }, { offset: 1, color: 'rgba(255,255,255,0)' }],
     }),
     ball: new PIXI.FillGradient({
-      type: 'radial', center: { x: 0.5, y: 0.5 }, innerRadius: 0.05, outerCenter: { x: 0.5, y: 0.5 }, outerRadius: 0.5, textureSpace: 'local',
-      colorStops: [{ offset: 0, color: '#ffffff' }, { offset: 0.35, color: '#d8c8ff' }, { offset: 0.7, color: '#8c5cff' }, { offset: 1, color: 'rgba(90,40,200,0.15)' }],
+      type: 'radial', center: { x: 0.5, y: 0.5 }, innerRadius: 0.025, outerCenter: { x: 0.5, y: 0.5 }, outerRadius: 0.5, textureSpace: 'local',
+      colorStops: [{ offset: 0, color: '#ffffff' }, { offset: 0.3, color: '#fff3a0' }, { offset: 0.65, color: '#ffb02e' }, { offset: 1, color: '#ff5a1f' }],
     }),
   };
   return GRADS;
@@ -60,8 +60,9 @@ export class FighterLayer {
     this.textures.tick();
     const seen = new Set();
     this.trailGfx.clear();
-    for (const p of world.players) this.trail(p);
-    for (const p of world.players) {
+    const fighters = world.fighters ?? world.players; // players and their clones
+    for (const p of fighters) this.trail(p);
+    for (const p of fighters) {
       let v = this.views.get(p);
       if (!v) { v = new FighterView(this.PIXI, this.textures); this.views.set(p, v); this.container.addChild(v.root); }
       seen.add(p);
@@ -115,11 +116,12 @@ class FighterView {
     this.glow.filters = [this.glowBlur];
     this.body = fine(PIXI);
     this.weapons = new PIXI.Container();
+    this.chain = fine(PIXI);
     this.status = fine(PIXI);
     this.ball = fine(PIXI);
     this.ballGlow = fine(PIXI);
     this.ballGlow.filters = [new PIXI.BlurFilter({ strength: BLUR * 30, quality: 3 })];
-    this.inner.addChild(this.glow, this.body, this.weapons);
+    this.inner.addChild(this.glow, this.body, this.chain, this.weapons);
     this.root.addChild(this.ballGlow, this.ball, this.inner, this.status);
     this.slots = [];
   }
@@ -173,6 +175,16 @@ class FighterView {
   syncWeapons(p, time, pxPerUnit, team) {
     const PIXI = this.PIXI;
     const list = p.weaponIsHidden ? [] : p.weaponBodies;
+    // Flail chain (render.js drawChain)
+    const ch = this.chain.clear();
+    const head = list.find((wb) => wb.art === 'flailHead');
+    if (head) {
+      const pts = flailChain(p, head);
+      pts.forEach((q, i) => (i ? ch.lineTo(q.x * K, q.y * K) : ch.moveTo(q.x * K, q.y * K)));
+      ch.stroke({ color: OUTLINE, width: 0.12 * S * K, cap: 'round', join: 'round' });
+      for (let i = 0; i < pts.length - 1; i += 2) ch.moveTo(pts[i].x * K, pts[i].y * K).lineTo(pts[i + 1].x * K, pts[i + 1].y * K);
+      ch.stroke({ color: '#c8ced8', width: 0.06 * S * K, cap: 'round' });
+    }
     while (this.slots.length < list.length) {
       // Silhouette in the glow colour, blurred, under the art (a canvas shadow, as in render.js).
       const glowSprite = new PIXI.Sprite();
@@ -187,7 +199,6 @@ class FighterView {
     this.slots.forEach((slot, i) => {
       const wb = list[i];
       slot.sprite.visible = slot.glowSprite.visible = slot.glint.visible = !!wb;
-      if (slot.football) slot.football.mesh.visible = false;
       if (!wb) return;
       const art = wb.art ?? p.weaponKey;
       const ready = p.alive ? p.readyColor ?? null : null;
@@ -197,16 +208,6 @@ class FighterView {
       const res = tierFor(pxPerUnit * Math.max(sc.l, sc.w));
       const T = this.textures;
       const sprite = slot.sprite;
-      if (art === 'football') {
-        // The held ball: the shader mesh (weaponArt.football draws it at (0, −0.3), radius 0.32).
-        if (!slot.football) { slot.football = new FootballMesh(PIXI); this.weapons.addChildAt(slot.football.mesh, this.weapons.getChildIndex(slot.sprite)); }
-        const c = wb.body.getWorldPoint({ x: 0, y: -0.3 * sc.l });
-        slot.football.set(c.x, c.y, 0.32 * Math.sqrt(sc.w * sc.l), angle, team, ready ? rainbowRGB(time) : null, pxPerUnit);
-        sprite.visible = slot.glowSprite.visible = false;
-        const cyc = (time + p.id * 0.83) % 3;
-        this.drawGlint(slot.glint, p.alive && i === 0 && cyc < 0.35 ? cyc / 0.35 : 0, pos, angle, sc);
-        return;
-      }
       if (T.isAnimated(art, team, ready, tint)) {
         slot.canvas ??= new WeaponCanvas(PIXI);
         const bb = T.bounds.get(art);
@@ -306,22 +307,21 @@ class FighterView {
     }
   }
 
+  // Fireball (render.js drawFireball): flame tongues round a white-hot core, team-colour rim.
   drawBall(p, time) {
     const c = p.center;
-    const r = 1.25 * S;
-    this.ballGlow.clear().circle(c.x * K, c.y * K, r * 1.05 * K).fill({ color: '#a07cff', alpha: 0.5 }); // the canvas shadow of a disc fading to 15 % at its rim
-    const g = this.ball.clear();
-    g.circle(c.x * K, c.y * K, r * K).fill(gradients(this.PIXI).ball);
-    g.circle(c.x * K, c.y * K, r * 0.92 * K).stroke({ color: p.color, width: 0.1 * S * K });
-    for (let k = 0; k < 4; k++) {
-      const a0 = time * (3 + k) + k * 1.7;
-      for (let i = 0; i <= 6; i++) {
-        const a = a0 + i * 0.35, rr = r * (0.55 + 0.45 * Math.abs(Math.sin(time * 20 + i * 2.1 + k)));
-        const x = (c.x + Math.cos(a) * rr) * K, y = (c.y + Math.sin(a) * rr) * K;
-        if (i) g.lineTo(x, y); else g.moveTo(x, y);
-      }
+    const r = 1.2 * S;
+    const tongues = [];
+    for (const { a, len } of fireTongues(time)) {
+      tongues.push((c.x + Math.cos(a - 0.22) * r * 0.85) * K, (c.y + Math.sin(a - 0.22) * r * 0.85) * K);
+      tongues.push((c.x + Math.cos(a) * r * len) * K, (c.y + Math.sin(a) * r * len) * K);
+      tongues.push((c.x + Math.cos(a + 0.22) * r * 0.85) * K, (c.y + Math.sin(a + 0.22) * r * 0.85) * K);
     }
-    g.stroke({ color: 0xffffff, width: 0.05 * S * K, cap: 'round', join: 'round' });
+    this.ballGlow.clear().poly(tongues).fill({ color: '#ff7a1f', alpha: 0.6 });
+    const g = this.ball.clear();
+    g.poly(tongues).fill('#ff5a1f');
+    g.circle(c.x * K, c.y * K, r * K).fill(gradients(this.PIXI).ball);
+    g.circle(c.x * K, c.y * K, r * 0.95 * K).stroke({ color: p.color, width: 0.1 * S * K });
   }
 
   destroy(retire) {

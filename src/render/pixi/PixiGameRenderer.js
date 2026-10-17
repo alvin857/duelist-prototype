@@ -2,7 +2,6 @@ import { ARENA_SCALE as A } from '../../game/constants.js';
 import { fxArt } from '../../game/fxArt.js';
 import { beginFrame, drawAmbientFront, drawBack, drawBackDecor, drawMapFront, drawSkyLayer, drawUnder, hasUnder, readySparkles, worldTransform } from '../../game/render.js';
 import { loadPixi, releaseParticles } from '../../game/pixiParticles.js';
-import { releaseFootball } from '../../game/pixiFootball.js';
 import { CanvasLayer } from './canvasLayer.js';
 import { EffectLayer } from './effects.js';
 import { EntityLayer } from './entities.js';
@@ -78,9 +77,8 @@ export class PixiGameRenderer {
     });
     if (app.renderer.type !== PIXI.RendererType.WEBGL) { app.destroy(KEEP_GLOBALS); throw new Error(`no WebGL (got ${app.renderer.name})`); }
     app.ticker.stop(); // rendered by the game loop, in step with physics
-    // The Canvas 2D path's helper renderers aren't needed while this one runs.
+    // The Canvas 2D path's particle renderer isn't needed while this one runs.
     releaseParticles();
-    releaseFootball();
     return new PixiGameRenderer(PIXI, app, host);
   }
 

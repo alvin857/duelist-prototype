@@ -1,6 +1,5 @@
 import { nextSpecial } from '../../game/abilities.js';
 import { MAX_HP } from '../../game/constants.js';
-import { withFlatFootball } from '../../game/pixiFootball.js';
 import { paintWeapon } from '../Previews.jsx';
 import { INK, clamp01, heat, label, para, toNum } from './kit.js';
 
@@ -52,8 +51,7 @@ export class Hud {
     if (!t) {
       const cv = document.createElement('canvas');
       cv.width = 128; cv.height = 128;
-      // (flat football art: a portrait must not start the separate football renderer mid-match)
-      try { withFlatFootball(() => paintWeapon(cv.getContext('2d'), 128, 128, 1, key, color, null, -1, { backdrop: false })); } catch { /* unknown weapon */ }
+      try { paintWeapon(cv.getContext('2d'), 128, 128, 1, key, color, null, -1, { backdrop: false }); } catch { /* unknown weapon */ }
       t = this.PIXI.Texture.from(cv);
       this.icons.set(id, t);
     }
