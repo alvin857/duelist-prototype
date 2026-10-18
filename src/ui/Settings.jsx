@@ -175,6 +175,14 @@ export default function SettingsMenu({ settings, setSettings, touch, setTouch, o
                 <KeyEditor saved={settings.Keys ?? null} onHover={() => setHover('keys')}
                   onChange={(k) => setSettings((s) => ({ ...s, Keys: k }))} />
               )}
+              {current.keys && (
+                <div className="settings-howto">
+                  <span className="sl-label">How to play</span>
+                  <p className="sl-note">{settings.Arcade === false
+                    ? 'Classic controls: your stick drags the weapon hand and your body follows it. Hold up to charge a jump. Hits count when the weapon is swinging fast. On touch screens, drag the joystick; ★ fires the ability.'
+                    : 'Your weapon points where you aim, so flicking the mouse swings it; faster swings hit harder. Hold a button to keep attacking. Specials rotate through your weapon’s abilities; the next one is shown on your health bar. Knockback grows as health drops, so finish fights by knocking people off the arena. On touch screens: left stick moves (push up to jump), right stick aims and attacks, ★ is the special.'}</p>
+                </div>
+              )}
             </div>
             <aside className="settings-desc">
               <h4>{shown.label}</h4>

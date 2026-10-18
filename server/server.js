@@ -4,8 +4,10 @@
 // Each room runs the Engine authoritatively at 50 Hz and sends snapshots at 25 Hz; players send
 // their inputs. Up to 4 fighters per room (players + bots); a player who disconnects mid-match
 // is replaced by a bot.
-//   Quick match: public rooms anyone can be matched into without a code; they start on their own
+//   Quick match: rooms anyone can be matched into without a code; they start on their own
 //   a few seconds after a second player arrives.
+//   Lobby browser (v21): GET /api/lobbies lists public rooms waiting in their lobby (quick-match
+//   rooms, and rooms whose host made them public).
 //   Rematch vote: when a match is won the room holds on the final K.O.; once every player has
 //   voted the next match starts, otherwise everyone goes back to the lobby after VOTE_TIME.
 //   Ping: clients ping every few seconds and report their round-trip time, shown to everyone.
@@ -18,7 +20,7 @@ import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { PLAYTEST, accountFor, creditKill, handleApi, looksFor, ownedFor } from './accounts.js';
+import { PLAYTEST, accountFor, creditKill, creditWin, handleApi, looksFor, ownedFor } from './accounts.js';
 import { ARENAS } from '../src/game/arenas.js';
 import { DEFAULT_SETTINGS } from '../src/game/constants.js';
 import { COLORS, Engine, MAX_PLAYERS } from '../src/game/engine.js';
@@ -53,7 +55,27 @@ function privacyPage() {
     .replace('{{contact}}', email ? `Email <a href="mailto:${esc(email)}">${esc(email)}</a>.` : 'Leave a comment on the game’s itch.io page, or message the developer there.');
 }
 
+// Open lobbies for the lobby browser (v21): public rooms waiting in their lobby with room to join.
+function lobbyList() {
+  return [...rooms.values()]
+    .filter((r) => r.public && r.state === 'lobby' && r.slots.length < MAX_PLAYERS && humansOf(r).length > 0)
+    .map((r) => {
+      const host = r.slots.find((s) => s.clientId === r.hostId);
+      return {
+        code: r.code, quick: r.quick, host: host?.name ?? 'Player', players: r.slots.length, humans: humansOf(r).length, max: MAX_PLAYERS,
+        mode: r.config.gameMode, arena: r.config.randomArena ? null : r.config.arena, rounds: r.config.settings.winScore,
+      };
+    })
+    .sort((a, b) => b.humans - a.humans || a.code.localeCompare(b.code))
+    .slice(0, 50);
+}
+
 const server = createServer((req, res) => {
+  if (new URL(req.url, 'http://x').pathname === '/api/lobbies' && req.method === 'GET') {
+    res.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ lobbies: lobbyList() }));
+    return;
+  }
   if (handleApi(req, res)) return;
   if (new URL(req.url, 'http://x').pathname.replace(/\/$/, '') === '/privacy') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...SECURITY });
@@ -96,14 +118,17 @@ const validWeapon = (k) => (typeof k === 'string' && WEAPONS[k] ? k : null);
 const ownWeapon = (c, k) => (validWeapon(k) && (!c.owned || c.owned.has(k)) ? k : null);
 const randomOf = (list) => list[Math.floor(Math.random() * list.length)];
 
-function createRoom(host, isPublic = false) {
+// quick: a quick-match room (starts by itself). public: listed in the lobby browser (v21); quick
+// rooms always are, other rooms when their host says so.
+function createRoom(host, quick = false) {
   const room = {
     code: newCode(),
-    public: isPublic,
+    quick,
+    public: quick,
     hostId: host.id,
     clients: new Map(),
     slots: [], // { name, weapon, random, clientId | null, bot, level }
-    config: { arena: 'dojo', randomArena: isPublic, controlMode: 'arcade', gameMode: 'classic', settings: { ...DEFAULT_SETTINGS } },
+    config: { arena: 'dojo', randomArena: quick, controlMode: 'arcade', gameMode: 'classic', settings: { ...DEFAULT_SETTINGS } },
     state: 'lobby',
     engine: null,
     events: [],
@@ -118,7 +143,7 @@ const pingOf = (room, s) => (s.clientId !== null ? room.clients.get(s.clientId)?
 
 function roomInfo(room, you) {
   return {
-    t: 'room', code: room.code, you, host: room.hostId, state: room.state, config: room.config, public: room.public,
+    t: 'room', code: room.code, you, host: room.hostId, state: room.state, config: room.config, quick: room.quick, public: room.public,
     countdown: room.autoAt ? Math.max(0, room.autoAt - Date.now()) : null,
     vote: room.vote ? { yes: room.slots.map((s, i) => (room.vote.yes.has(s.clientId) ? i : -1)).filter((i) => i >= 0), need: humansOf(room).length, left: Math.max(0, room.vote.deadline - Date.now()) } : null,
     players: room.slots.map((s, i) => ({ slot: i, name: s.name, weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, human: s.clientId !== null, color: COLORS[i], host: s.clientId === room.hostId, ping: pingOf(room, s) })),
@@ -127,13 +152,13 @@ function roomInfo(room, you) {
 
 // Quick-match rooms start by themselves a few seconds after a second player shows up.
 function scheduleAutoStart(room) {
-  const ready = room.public && room.state === 'lobby' && humansOf(room).length >= 2;
+  const ready = room.quick && room.state === 'lobby' && humansOf(room).length >= 2;
   if (!ready) { clearTimeout(room.autoTimer); room.autoTimer = null; room.autoAt = null; return; }
   if (room.autoTimer) return;
   room.autoAt = Date.now() + QUICK_START;
   room.autoTimer = setTimeout(() => {
     room.autoTimer = null; room.autoAt = null;
-    if (room.public && room.state === 'lobby' && humansOf(room).length >= 2) startMatch(room);
+    if (room.quick && room.state === 'lobby' && humansOf(room).length >= 2) startMatch(room);
     else broadcastRoom(room);
   }, QUICK_START);
 }
@@ -294,11 +319,12 @@ function tick(room, step) {
   for (const c of own) { const p = engine.players[c.slot]; if (p) p.ack = c.sq !== undefined ? [c.sq, step - c.sqStep] : null; }
   if (step % SNAPSHOT_EVERY === 0) {
     const events = room.events.splice(0);
-    // Leaderboard: K.O.s scored by signed-in players (not their stand-in bots).
+    // Leaderboard and quests: K.O.s and match wins of signed-in players (not their stand-in bots).
+    const accountOf = (slot) => { const s = room.slots[slot]; return s && s.clientId !== null ? room.clients.get(s.clientId)?.account : null; };
+    const rules = room.config.settings;
     for (const e of events) {
-      if (e.type !== 'elim' || e.by === null || e.by === e.player) continue;
-      const s = room.slots[e.by];
-      if (s && s.clientId !== null) creditKill(room.clients.get(s.clientId)?.account);
+      if (e.type === 'elim' && e.by !== null && e.by !== e.player) creditKill(accountOf(e.by), { instantKO: !!rules.InstantKO });
+      if (e.type === 'ko' && e.matchWinner !== null && room.config.gameMode === 'classic' && !rules.InstantKO) creditWin(accountOf(e.matchWinner), rules.winScore);
     }
     const msg = encodeSnapshot(engine, step, events);
     if (step % 50 === 0) msg.pg = room.slots.map((s) => pingOf(room, s));
@@ -332,7 +358,7 @@ function onMessage(c, m) {
     }
     case 'quick': {
       if (room) leave(c);
-      const open = [...rooms.values()].find((r) => r.public && r.state === 'lobby' && humansOf(r).length < MAX_PLAYERS);
+      const open = [...rooms.values()].find((r) => r.quick && r.state === 'lobby' && humansOf(r).length < MAX_PLAYERS);
       if (!open && rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'Server is full.' });
       const r = open ?? createRoom(c, true);
       identify(c, m);
@@ -373,6 +399,7 @@ function onMessage(c, m) {
       if (typeof m.randomArena === 'boolean') room.config.randomArena = m.randomArena;
       if (m.controlMode === 'arcade' || m.controlMode === 'classic') room.config.controlMode = m.controlMode;
       if (m.gameMode === 'classic' || m.gameMode === 'gunGame') room.config.gameMode = m.gameMode;
+      if (typeof m.public === 'boolean' && !room.quick) room.public = m.public;
       if (m.settings && typeof m.settings === 'object') {
         const s = room.config.settings;
         s.winScore = clampNum(m.settings.winScore, 1, 10, s.winScore);

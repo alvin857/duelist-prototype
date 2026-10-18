@@ -18,6 +18,10 @@
 //   flipped with /api/offers/flip, bought with /api/offers/buy). Accounts with Google connected get
 //   the Early Tester Cape; HALLOWEEN_KOS K.O.s in one October (v20, counted in u.halloween) earn the
 //   Ghost Cape.
+//   Quests (v21, src/game/quests.js): K.O.s and 5+ round wins count towards the daily and weekly
+//   quests (u.quests); /api/quests lists them with the special-event rewards, /api/quests/claim
+//   pays a finished one. Bot matches report their rules: Instant KO pays nothing and counts for
+//   nothing, damage above ×1 pays half.
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -29,6 +33,7 @@ import { BOX_COST, STARTER_WEAPONS, boxPool, matchCoins } from '../src/game/econ
 import { WEAPONS, WEAPON_KEYS } from '../src/game/weapons/index.js';
 import { COSMETIC, COSMETIC_KEYS, HALLOWEEN_KOS, SLOTS, WEAPON_PRICE, basePrice, cleanLooks, dealOffers, forSale, nextOfferReset, offerDay, offerPrice, priceOf } from '../src/game/cosmetics/catalog.js';
 import { GOOGLE_CLIENT_ID, verifyGoogleToken } from './google.js';
+import { QUESTS, QUEST_BY_ID, WIN_ROUNDS, questPeriod } from '../src/game/quests.js';
 
 const scryptAsync = promisify(scrypt);
 export const PLAYTEST = /^(1|true|yes)$/i.test(process.env.PLAYTEST ?? '');
@@ -71,13 +76,48 @@ function halloweenKos(u, now = new Date()) {
   return now.getUTCMonth() === 9 && u.halloween?.year === now.getUTCFullYear() ? u.halloween.kos : 0;
 }
 
-// Count K.O.s on the account (leaderboard, and in October towards the Ghost Cape).
+// Count K.O.s on the account (leaderboard, quests, and in October towards the Ghost Cape).
 function addKos(u, n) {
   if (!n) return;
   u.kills = (u.kills ?? 0) + n;
   const now = new Date();
   if (now.getUTCMonth() === 9) u.halloween = { year: now.getUTCFullYear(), kos: halloweenKos(u, now) + n };
+  questProgress(u, { kos: n });
   grant(u);
+}
+
+// ---- Quests (v21) ------------------------------------------------------------------------------
+// u.quests = { daily: { period, kos, wins, claimed: [ids] }, weekly: { … } }, started afresh each period.
+function questState(u, kind) {
+  const period = questPeriod(kind).id;
+  u.quests ??= {};
+  if (u.quests[kind]?.period !== period) u.quests[kind] = { period, kos: 0, wins: 0, claimed: [] };
+  return u.quests[kind];
+}
+function questProgress(u, { kos = 0, wins = 0 }) {
+  for (const kind of Object.keys(QUESTS)) {
+    const q = questState(u, kind);
+    q.kos += kos;
+    q.wins += wins;
+  }
+  persist();
+}
+// A won game counts for the win quests when it was played to WIN_ROUNDS or more.
+export function creditWin(u, rounds) {
+  if (u && rounds >= WIN_ROUNDS) questProgress(u, { wins: 1 });
+}
+
+function questsView(u) {
+  const out = {};
+  for (const [kind, list] of Object.entries(QUESTS)) {
+    const q = questState(u, kind);
+    out[kind] = {
+      resetsAt: questPeriod(kind).resetsAt,
+      items: list.map((d) => ({ id: d.id, progress: Math.min(d.goal, q[d.kind]), claimed: q.claimed.includes(d.id) })),
+    };
+  }
+  out.special = { halloweenKos: halloweenKos(u), october: new Date().getUTCMonth() === 9, google: !!u.google };
+  return out;
 }
 const publicView = (u) => {
   grant(u);
@@ -144,10 +184,12 @@ export function looksFor(token, looks) {
   return cleanLooks(looks, new Set(u.cosmetics));
 }
 
-// An online K.O. scored by a signed-in player (counted by the game server itself).
-export function creditKill(u) {
+// An online K.O. scored by a signed-in player (counted by the game server itself). Instant KO
+// games count on the leaderboard but not for quests.
+export function creditKill(u, { instantKO = false } = {}) {
   if (!u) return;
-  addKos(u, 1);
+  if (instantKO) u.kills = (u.kills ?? 0) + 1;
+  else addKos(u, 1);
   boardCache = null;
   persist();
 }
@@ -269,6 +311,7 @@ async function route(req, res, path) {
   if (!u && !PLAYTEST) return send(res, 401, { error: 'Not signed in' });
 
   if (path === 'me') return send(res, 200, { account: acct() });
+  if (path === 'quests' && req.method === 'GET') return send(res, 200, u ? questsView(u) : { admin: true });
   if (path === 'offers' && req.method === 'GET') return send(res, 200, u ? offersView(u) : { cards: [], resetsAt: nextOfferReset(), admin: true });
 
   if (path === 'logout') {
@@ -328,7 +371,13 @@ async function route(req, res, path) {
     // A few open matches per account at most (abandoned ones fall off, oldest first).
     const open = [...matches].filter(([, m]) => m.user === owner);
     for (const [k] of open.slice(0, Math.max(0, open.length - 4))) matches.delete(k);
-    matches.set(id, { user: owner, start: Date.now(), botLevel: [1, 2, 3].includes(body.botLevel) ? body.botLevel : 2, gameMode: body.gameMode === 'gunGame' ? 'gunGame' : 'classic' });
+    matches.set(id, {
+      user: owner, start: Date.now(), botLevel: [1, 2, 3].includes(body.botLevel) ? body.botLevel : 2, gameMode: body.gameMode === 'gunGame' ? 'gunGame' : 'classic',
+      // the match's rules (v21): coins and quests depend on them
+      rounds: Number.isInteger(body.rounds) ? Math.max(1, Math.min(10, body.rounds)) : 1,
+      instantKO: body.instantKO === true,
+      damage: Number.isFinite(body.damage) ? Math.max(0.5, Math.min(3, body.damage)) : 1,
+    });
     return send(res, 200, { id });
   }
 
@@ -340,14 +389,27 @@ async function route(req, res, path) {
     const num = (v, hi) => (Number.isFinite(v) ? Math.max(0, Math.min(hi, v)) : 0);
     // Stats can't beat the clock: survival at most the time elapsed, a K.O. at most every 1.5 s.
     const kills = Math.floor(num(body.kills, 1 + elapsed / 1.5));
+    const won = !!body.won && elapsed > 5;
     const result = matchCoins({
       survived: num(body.survived, elapsed),
       kills,
-      won: !!body.won && elapsed > 5,
+      won,
       gameMode: m.gameMode,
       botLevel: m.botLevel,
+      instantKO: m.instantKO,
+      damage: m.damage,
     });
-    if (u) { u.coins += result.coins; addKos(u, kills); boardCache = null; persist(); }
+    if (u) {
+      u.coins += result.coins;
+      if (m.instantKO) u.kills = (u.kills ?? 0) + kills; // on the leaderboard, but no quest progress
+      else {
+        addKos(u, kills);
+        // a win needs time for its rounds (a few seconds each at the very least)
+        if (won && m.gameMode === 'classic' && elapsed >= m.rounds * 4) creditWin(u, m.rounds);
+      }
+      boardCache = null;
+      persist();
+    }
     return send(res, 200, { ...result, account: acct() });
   }
 
@@ -362,6 +424,21 @@ async function route(req, res, path) {
     boardCache = null;
     persist();
     return send(res, 200, { weapon, name: WEAPONS[weapon].name, account: acct() });
+  }
+
+  if (path === 'quests/claim') {
+    if (!u) return send(res, 400, { error: 'The playtest admin has nothing to claim' });
+    const d = QUEST_BY_ID[body.id];
+    if (!d) return send(res, 400, { error: 'No such quest' });
+    const kind = Object.keys(QUESTS).find((k) => QUESTS[k].includes(d));
+    const q = questState(u, kind);
+    if (q.claimed.includes(d.id)) return send(res, 400, { error: 'Already claimed' });
+    if (q[d.kind] < d.goal) return send(res, 400, { error: 'Not finished yet' });
+    q.claimed.push(d.id);
+    u.coins += d.coins;
+    boardCache = null;
+    persist();
+    return send(res, 200, { ...questsView(u), account: acct(), coins: d.coins });
   }
 
   // ---- Cosmetics and the shop (v19) ----

@@ -118,7 +118,7 @@ export default function Skins({ onBack, onShop }) {
                 );
               })}
             </div>
-            {!signedIn && <p className="sl-note">Sign in to collect skins. They change how you look, never how you play.</p>}
+            {!signedIn && <p className="sl-note">Sign in to collect skins. Cosmetics do not affect gameplay.</p>}
           </div>
           <div className={`sl-filters sk-filters ${filtersOpen ? 'open' : ''}`}>
             <div className="sl-search-row">

@@ -4,6 +4,7 @@ import GameCanvas from '../GameCanvas.jsx';
 import { DEFAULT_SETTINGS } from '../game/constants.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
 import { ITCH_URL, SITE_URL, onItch } from '../site.js';
+import { CHANGES, WHATS_NEW } from '../news.js';
 import { CoinGlyph } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
 
@@ -16,20 +17,6 @@ const BATTLE = {
   weapons: [], randomWeapons: [true, true], randomArena: true, arena: 'dojo',
 };
 
-// Newest first; shown in the "What's new" panel.
-const CHANGES = [
-  ['v20', '13 new skins, including Halloween specials: a witch’s hat, vampire fangs, a black cat tail and a Ghost Cape for 1,000 K.O.s this October. Redesigned headphones.'],
-  ['v19', 'Skins! Hats, capes and gloves to wear in every match, a daily shop of discounted cards to flip, and the shop split into tabs.'],
-  ['v18', 'Now called Stickmen Party! Links between stickmen.party and the itch.io page, and website tidy-ups.'],
-  ['v17', 'Smarter bots that find their way between platforms, a new HUD and a kill feed. Now at stickmen.party!'],
-  ['v16', 'Sign in with Google, or link Google to your existing account.'],
-  ['v15', 'New settings: key rebinding, reduce flashing, FPS counter, interface size, touch options and more.'],
-  ['v14', 'A new .io look: rounded panels, chunky buttons and a blue theme.'],
-  ['v13', 'The Shop and its Classic box: a classic weapon you don’t own yet, every time.'],
-  ['v12', 'Leaderboard for K.O.s, weapons and coins. Reworked match setup.'],
-  ['v11', 'Accounts and coins: earn them against the CPU, spend them on weapons.'],
-  ['v10', 'Every classic weapon reworked, with new moves, sounds and balance.'],
-];
 
 function MenuBattle() {
   return (
@@ -46,13 +33,14 @@ const ICONS = {
   leaderboard: 'M7 4h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 15.9V18h3v2H8v-2h3v-2.1A5 5 0 0 1 8.3 13H8a4 4 0 0 1-4-4V6h3zm0 4H6v1a2 2 0 0 0 1 1.7zm10 0v2.7A2 2 0 0 0 18 9V8z',
   settings: 'M12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM10.6 2h2.8l.5 2.6 1.8.8 2.2-1.5 2 2-1.5 2.2.8 1.8 2.6.5v2.8l-2.6.5-.8 1.8 1.5 2.2-2 2-2.2-1.5-1.8.8-.5 2.6h-2.8l-.5-2.6-1.8-.8-2.2 1.5-2-2 1.5-2.2-.8-1.8L2 13.4v-2.8l2.6-.5.8-1.8-1.5-2.2 2-2 2.2 1.5 1.8-.8z',
   skins: 'M8.5 3 12 5l3.5-2L21 6.5 18.5 11 17 10v10H7V10l-1.5 1L3 6.5zM12 7.2 9.3 5.6 5.7 7.1l.6 1.1L9 6.7V18h6V6.7l2.7 1.5.6-1.1-3.6-1.5z',
-  controls: 'M7 7h10a5 5 0 0 1 0 10c-1.6 0-2.4-1-3-2h-4c-.6 1-1.4 2-3 2A5 5 0 0 1 7 7zm0 3v1.5H5.5v1H7V14h1v-1.5h1.5v-1H8V10zm9 .5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
+  quests: 'M6 3h10l3 3v15H6zm2 5v2h2V8zm4 0v2h5V8zm-4 4v2h2v-2zm4 0v2h5v-2zm-4 4v2h2v-2zm4 0v2h5v-2z',
+  news: 'M4 5h13v13a1 1 0 0 0 2 0V8h2v10a3 3 0 0 1-3 3H6a2 2 0 0 1-2-2zm2 2v4h9V7zm0 6v2h9v-2zm0 4v2h9v-2z',
 };
 
-// tone: a full class name (io-gold …), written out so CSS tooling can see it's used.
-function Tile({ tone, icon, label, onClick }) {
+// The menu's screens, all in the Play button's blue (v21).
+function Tile({ icon, label, onClick }) {
   return (
-    <button className={`io-tile ${tone}`} onClick={onClick}>
+    <button className="io-tile" onClick={onClick}>
       <Icon d={ICONS[icon]} />
       <span>{label}</span>
     </button>
@@ -105,7 +93,7 @@ function AccountBox({ onAccount }) {
   );
 }
 
-export default function MainMenu({ legacy = false, onMode, onOnline, onSettings, onHelp, onCatalog, onSkins, onAccount, onShop, onLeaderboard }) {
+export default function MainMenu({ legacy = false, onMode, onOnline, onSettings, onCatalog, onSkins, onQuests, onNews, onAccount, onShop, onLeaderboard }) {
   return (
     <div className="screen sl-screen io-menu">
       {legacy ? <div className="sl-bg" aria-hidden="true" /> : <MenuBattle />}
@@ -115,8 +103,9 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
         <aside className="io-panel io-news">
           <h2 className="io-head">What’s new</h2>
           <ul>
-            {CHANGES.map(([v, text]) => <li key={v}><b>{v}</b><span>{text}</span></li>)}
+            {CHANGES.slice(0, WHATS_NEW).map(([v, text]) => <li key={v}><b>{v}</b><span>{text}</span></li>)}
           </ul>
+          <button className="sl-textbtn io-more" onClick={() => onNews('changelog')}>Full changelog</button>
         </aside>
 
         <section className="io-center">
@@ -137,12 +126,13 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
             <h2 className="io-head">Account &amp; Shop</h2>
             <div className="io-account"><AccountBox onAccount={onAccount} /></div>
             <div className="io-tiles">
-              <Tile tone="io-gold" icon="shop" label="Shop" onClick={onShop} />
-              <Tile tone="io-violet" icon="weapons" label="Weapons" onClick={onCatalog} />
-              <Tile tone="io-pink" icon="skins" label="Skins" onClick={onSkins} />
-              <Tile tone="io-red" icon="leaderboard" label="Leaderboard" onClick={onLeaderboard} />
-              <Tile tone="io-teal" icon="settings" label="Settings" onClick={onSettings} />
-              <Tile tone="io-orange" icon="controls" label="Controls" onClick={onHelp} />
+              <Tile icon="shop" label="Shop" onClick={onShop} />
+              <Tile icon="weapons" label="Weapons" onClick={onCatalog} />
+              <Tile icon="skins" label="Skins" onClick={onSkins} />
+              <Tile icon="quests" label="Quests" onClick={onQuests} />
+              <Tile icon="leaderboard" label="Leaderboard" onClick={onLeaderboard} />
+              <Tile icon="news" label="News" onClick={() => onNews('news')} />
+              <Tile icon="settings" label="Settings" onClick={onSettings} />
             </div>
             <SiteLinks />
           </div>

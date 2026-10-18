@@ -24,6 +24,7 @@ import WeaponPicker from './WeaponPicker.jsx';
 import PerfMeter from './PerfMeter.jsx';
 import KillFeed from './KillFeed.jsx';
 import { accountNow, authToken, useAccount } from '../account/account.js';
+import { apiUrl } from '../account/api.js';
 
 const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
@@ -115,7 +116,7 @@ export default function Online({ onBack, touch, settings = {} }) {
             <b>Quick match</b><small>Join an open public room; it starts once a second player is in</small>
           </button>
           <button className="sl-big" disabled={busy} onClick={() => go({ t: 'create' })}>
-            <b>Create room</b><small>Get a 4-letter code to send your friends</small>
+            <b>Create room</b><small>Get a 4-letter code to send your friends; make it public to list it in Open lobbies</small>
           </button>
           <div className="online-join">
             <span className="sl-label">Join with a code</span>
@@ -128,8 +129,51 @@ export default function Online({ onBack, touch, settings = {} }) {
           {busy && <p className="sl-note">Connecting…</p>}
           {error && <p className="sl-note warn">{error}</p>}
         </section>
+        <LobbyList busy={busy} onJoin={(c) => go({ t: 'join', code: c })} />
       </main>
     </div>
+  );
+}
+
+// Open public lobbies (v21), refreshed every few seconds while shown.
+function useLobbies(on) {
+  const [list, setList] = useState(null);
+  useEffect(() => {
+    if (!on) return undefined;
+    let live = true;
+    const load = () => fetch(apiUrl('lobbies')).then((r) => r.json()).then((d) => { if (live) setList(d.lobbies ?? []); }, () => { if (live) setList((l) => l ?? []); });
+    load();
+    const id = setInterval(load, 4000);
+    return () => { live = false; clearInterval(id); };
+  }, [on]);
+  return list;
+}
+
+function LobbyList({ busy, onJoin }) {
+  const list = useLobbies(true);
+  return (
+    <section className="sl-panel online-panel online-lobbies">
+      <span className="sl-label">Open lobbies</span>
+      {list === null ? <p className="sl-note">Looking for lobbies…</p>
+        : !list.length ? <p className="sl-note">No open lobbies right now. Start one with Quick match, or create a room and make it public.</p>
+          : (
+            <ul className="lobby-list">
+              {list.map((l) => (
+                <li key={l.code} className="lobby-row">
+                  <div className="lobby-row-text">
+                    <b>{l.host}’s room <span className="lobby-row-code">{l.code}</span></b>
+                    <small>
+                      {l.quick ? 'Quick match' : 'Public room'} · {GAME_MODES[l.mode]?.name ?? 'Classic'}
+                      {l.mode !== 'gunGame' ? ` · first to ${l.rounds}` : ''} · {l.arena ? ARENAS[l.arena]?.name : 'random arena'}
+                    </small>
+                  </div>
+                  <span className="lobby-row-count">{l.players}/{l.max}</span>
+                  <button className="sl-btn primary" disabled={busy} onClick={() => onJoin(l.code)}>Join</button>
+                </li>
+              ))}
+            </ul>
+          )}
+    </section>
   );
 }
 
@@ -177,8 +221,8 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
     <div className="screen sl-screen lobby-screen" style={{ '--team': me?.color ?? '#2fb4ff' }}>
       <StageMount />
       <div className="sl-bg" aria-hidden="true" />
-      <ScreenHeader onBack={onLeave} backLabel="Leave" kicker={room.public ? 'Quick match' : 'Private room'} title={`Room ${room.code}`}
-        right={!room.public && <button className="sl-btn small" onClick={() => navigator.clipboard?.writeText(share)}>Copy invite link</button>} />
+      <ScreenHeader onBack={onLeave} backLabel="Leave" kicker={room.quick ? 'Quick match' : room.public ? 'Public room' : 'Private room'} title={`Room ${room.code}`}
+        right={!room.quick && <button className="sl-btn small" onClick={() => navigator.clipboard?.writeText(share)}>Copy invite link</button>} />
       <main className="lobby-main">
         <section className="sl-panel lobby-panel">
           <div className="sl-label-row"><span className="sl-label">Fighters {room.players.length}/{MAX_PLAYERS}</span>
@@ -203,6 +247,12 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
             ))}
           </ul>
           <p className="sl-note">Invite friends with the code <b className="lobby-code">{room.code}</b>.</p>
+          {!room.quick && (
+            <div className="sl-rule">
+              <span>Lobby<i>{room.public ? 'listed in Open lobbies' : 'code or invite link only'}</i></span>
+              <Seg label="Lobby visibility" disabled={!isHost} value={!!room.public} onChange={(v) => setConfig({ public: v })} options={[[true, 'Public'], [false, 'Private']]} />
+            </div>
+          )}
         </section>
 
         <section className="sl-panel lobby-panel lobby-me">
@@ -266,7 +316,7 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
       <footer className="sl-foot">
         <div className="lobby-status">
           {startsIn !== null ? <b>Starting in {startsIn}…</b>
-            : room.public && room.players.filter((p) => p.human).length < 2 ? 'Waiting for another player to join…'
+            : room.quick && room.players.filter((p) => p.human).length < 2 ? 'Waiting for another player to join…'
               : isHost ? (room.players.length < 2 ? 'Need at least 2 fighters: add a CPU or wait for a friend.' : 'Everyone ready?')
                 : 'Waiting for the host to start…'}
         </div>

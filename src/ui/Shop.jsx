@@ -4,7 +4,7 @@ import { buy, buyOffer, canEarn, flipOffer, loadOffers, openBox, useAccount } fr
 import { COSMETIC, COSMETICS, RARITIES, RARITY_ORDER, WEAPON_PRICE, forSale, priceOf } from '../game/cosmetics/catalog.js';
 import { COLORS } from '../game/engine.js';
 import { BOX_COST, BOX_WEAPONS, boxPool } from '../game/economy.js';
-import { CATEGORY_COLORS, WEAPONS } from '../game/weapons/index.js';
+import { WEAPONS } from '../game/weapons/index.js';
 import { WeaponDetail } from './Catalog.jsx';
 import LookPreview from './LookPreview.jsx';
 import { WeaponPreview } from './Previews.jsx';
@@ -78,7 +78,7 @@ function Opening({ result, pool, onClose, onAgain, canAgain }) {
       <div className={`reel ${phase}`}>
         <div className="reel-strip" ref={stripRef}>
           {reel.map((k, i) => (
-            <div key={`${i}-${k}`} ref={i === WIN_AT ? winRef : undefined} className={`reel-card ${done && i === WIN_AT ? 'won' : ''}`} style={{ '--cat': CATEGORY_COLORS[WEAPONS[k].category] }}>
+            <div key={`${i}-${k}`} ref={i === WIN_AT ? winRef : undefined} className={`reel-card ${done && i === WIN_AT ? 'won' : ''}`}>
               <WeaponPreview weaponKey={k} color="#2fb4ff" />
               <span>{WEAPONS[k].name}</span>
             </div>
@@ -149,7 +149,7 @@ function OfferCard({ i, card, a, onFlip, onOpen }) {
   const [flipping, setFlipping] = useState(false);
   const face = card.flipped;
   const item = face ? (card.kind === 'weapon' ? WEAPONS[card.key] : COSMETIC[card.key]) : null;
-  const tint = !face ? '#2fb0ff' : card.kind === 'weapon' ? CATEGORY_COLORS[item.category] : RARITIES[item.rarity].color;
+  const tint = !face ? '#2fb0ff' : card.kind === 'weapon' ? '#000000' : RARITIES[item.rarity].color;
   const owned = face && (card.bought || card.owned);
   const flip = async () => {
     if (face || flipping) return;
@@ -307,7 +307,7 @@ function CosmeticsTab({ a, onOpen }) {
     <section>
       <div className="shop-section-head">
         <h2>Cosmetics</h2>
-        <span className="sl-note">Looks only: they never change how you play.</span>
+        <span className="sl-note">Cosmetics do not affect gameplay.</span>
       </div>
       <div className="sk-grid shop-cosmetics">
         {list.map((c) => {

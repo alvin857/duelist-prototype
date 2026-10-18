@@ -115,9 +115,10 @@ export async function deleteAccount(confirm) {
 }
 
 // A bot match: returns its id (or null when it can't pay out), then report it with endMatch.
-export async function startMatch({ botLevel, gameMode }) {
+// rounds / instantKO / damage: the match's rules (they change the pay and what counts for quests).
+export async function startMatch({ botLevel, gameMode, rounds, instantKO, damage }) {
   if (!canEarn()) return null;
-  try { return (await api('match/start', { token, body: { botLevel, gameMode } })).id; } catch { return null; }
+  try { return (await api('match/start', { token, body: { botLevel, gameMode, rounds, instantKO, damage } })).id; } catch { return null; }
 }
 
 export async function endMatch(id, stats) {
@@ -159,6 +160,14 @@ export const loadOffers = () => api('offers', { token });
 export const flipOffer = (i) => api('offers/flip', { token, body: { i } });
 export async function buyOffer(i) {
   const res = await api('offers/buy', { token, body: { i } });
+  set(fromServer(res.account));
+  return res;
+}
+
+// Quests (v21): { daily: { resetsAt, items: [{ id, progress, claimed }] }, weekly, special }.
+export const loadQuests = () => api('quests', { token });
+export async function claimQuest(id) {
+  const res = await api('quests/claim', { token, body: { id } });
   set(fromServer(res.account));
   return res;
 }

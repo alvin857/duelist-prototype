@@ -7,6 +7,7 @@ import { WEAPONS, WEAPON_KEYS } from '../game/weapons/index.js';
 import { WeaponDetail } from './Catalog.jsx';
 import { ArenaPreview, RandomPreview, WeaponPreview } from './Previews.jsx';
 import { MATCH_RULES, stepValue } from './Settings.jsx';
+import { coinRule } from '../game/economy.js';
 import WeaponPicker from './WeaponPicker.jsx';
 import StageMount from './stage/StageMount.jsx';
 import { Chevron, DiceGlyph, ScreenHeader, Seg, Stepper } from './sleek.jsx';
@@ -16,6 +17,17 @@ import { Chevron, DiceGlyph, ScreenHeader, Seg, Stepper } from './sleek.jsx';
 // Same choices as before, after MenuManager's recovered fields: each side's weapon (or random
 // every round), the arena (or random), mode, CPU difficulty / count, and the match rules.
 // v11: players pick from the weapons their account owns (CPUs can use any).
+// What the rules do to a 1-player match's coins (v21).
+function CoinNote({ rules }) {
+  const rule = coinRule({ instantKO: !!rules.InstantKO, damage: rules.DamageMultiplier ?? 1 });
+  if (rule === 1) return null;
+  return (
+    <p className="sl-note warn">
+      {rule === 0 ? 'Instant KO is on: this match pays no coins and doesn’t count for quests.' : 'Damage above ×1: this match pays half the coins.'}
+    </p>
+  );
+}
+
 const cycle = (list, cur, d) => list[(list.indexOf(cur) + d + list.length) % list.length];
 const pick = (list, not) => {
   const pool = list.filter((k) => k !== not);
@@ -146,6 +158,7 @@ export default function Setup({ setup, setSetup, rules, setRules, classicControl
               );
             })}
           </div>
+          {mode === 'bot' && <CoinNote rules={rules} />}
         </section>
         {playerPanel(1)}
       </main>

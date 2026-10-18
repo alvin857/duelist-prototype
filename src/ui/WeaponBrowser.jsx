@@ -116,7 +116,7 @@ export default function WeaponBrowser({ color, current, randomOn = false, onSele
         {list.map(({ key, type, classic }) => {
           const locked = owned && !owned.has(key);
           return (
-            <button key={key} className={`sl-wcard ${key === current && !randomOn ? 'current' : ''} ${locked ? 'locked' : ''}`} style={{ '--cat': CATEGORY_COLORS[type] }}
+            <button key={key} className={`sl-wcard ${key === current && !randomOn ? 'current' : ''} ${locked ? 'locked' : ''}`}
               onClick={() => (locked && lockPick ? onLocked?.(key) : onSelect(key))} aria-disabled={locked && lockPick ? true : undefined}>
               {locked && <span className="sl-wcard-lock" title="Unlock it in the shop"><LockGlyph /></span>}
               <div className="sl-wcard-art"><WeaponPreview weaponKey={key} color={color} /></div>

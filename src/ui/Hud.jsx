@@ -96,6 +96,13 @@ function useVoteLeft(vote, stamp) {
 // block letters at match end. Online matches have no pause; the overlay offers leave / lobby.
 // reward (bot games, v11): the coins the match paid out ({ coins, parts, mult }), 'pending' while
 // the server answers, or a { note } when nothing could be earned.
+// Difficulty bonus and the rules that cut the pay (Instant KO: none, damage above ×1: half).
+function rewardNote(r) {
+  const rule = r.rule ?? 1;
+  const diff = rule ? r.mult / rule : 1;
+  return `${diff > 1 ? ` · ×${+diff.toFixed(2)}` : ''}${rule === 0 ? ' · Instant KO pays no coins' : rule < 1 ? ' · halved: damage above ×1' : ''}`;
+}
+
 export function RewardLine({ reward }) {
   if (!reward) return null;
   if (reward === 'pending') return <div className="sl-reward muted"><span>Counting coins…</span></div>;
@@ -104,7 +111,7 @@ export function RewardLine({ reward }) {
   return (
     <div className="sl-reward">
       <CoinGlyph size={26} /><b>+{reward.coins}</b>
-      <span>{detail || 'nothing this time'}{reward.mult > 1 ? ` · ×${reward.mult}` : ''}</span>
+      <span>{detail || 'nothing this time'}{rewardNote(reward)}</span>
     </div>
   );
 }

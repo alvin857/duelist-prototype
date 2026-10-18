@@ -79,6 +79,12 @@ async function run() {
   check((await post('/api/buy', { kind: 'cosmetic', key: 'crown' }, token)).status === 400, 'buying without the coins is refused');
   check((await post('/api/equip', { slot: 'hat', key: 'crown' }, token)).status === 400, 'equipping an unowned cosmetic is refused');
 
+  // Quests and the lobby browser (v21).
+  const quests = await (await get('/api/quests', auth)).json();
+  check(quests.daily?.items?.length > 0 && quests.weekly?.items?.length > 0, 'quests listed');
+  check((await post('/api/quests/claim', { id: quests.daily.items[0].id }, token)).status === 400, 'an unfinished quest can’t be claimed');
+  check(Array.isArray((await (await get('/api/lobbies')).json()).lobbies), 'GET /api/lobbies');
+
   await new Promise((resolve) => {
     const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
     const done = (ok, what) => { check(ok, what); ws.terminate(); resolve(); };
