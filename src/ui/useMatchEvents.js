@@ -53,14 +53,14 @@ export default function useMatchEvents({ onMatchEnd } = {}) {
     }
     if (e.type === 'ko') {
       const name = (i) => players.current[i]?.name ?? `Player ${i + 1}`;
-      const text = e.winner === null ? 'DRAW' : `${name(e.winner)} wins!`;
+      const text = e.winner === null ? 'DRAW' : name(e.winner) === 'You' ? 'You win!' : `${name(e.winner)} wins!`;
       if (e.matchWinner === null) {
         ui('round');
         setHud((h) => ({ ...h, score: e.score, banner: text, bannerColor: e.winner === null ? '#6c7585' : players.current[e.winner]?.color }));
         return;
       }
       playMusic('victory');
-      setHud((h) => ({ ...h, score: e.score, gg: { winner: e.matchWinner, color: players.current[e.matchWinner]?.color, text: `${name(e.matchWinner)} wins the match` } }));
+      setHud((h) => ({ ...h, score: e.score, gg: { winner: e.matchWinner, color: players.current[e.matchWinner]?.color, text: name(e.matchWinner) === 'You' ? 'You win the match' : `${name(e.matchWinner)} wins the match` } }));
       endRef.current?.(e);
     }
   }, [announce]);

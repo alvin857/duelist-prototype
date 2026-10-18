@@ -12,8 +12,9 @@ import TouchControls from './ui/Joystick.jsx';
 import MainMenu from './ui/MainMenu.jsx';
 import Online from './ui/Online.jsx';
 import AccountPanel from './ui/AccountPanel.jsx';
+import Shop from './ui/Shop.jsx';
+import { Modal, ModalHead } from './ui/sleek.jsx';
 import SettingsMenu, { MATCH_RULES } from './ui/Settings.jsx';
-import WeaponBox from './ui/WeaponBox.jsx';
 import Leaderboard from './ui/Leaderboard.jsx';
 import Setup from './ui/Setup.jsx';
 import { uiAmbient } from './ui/uiParticles.js';
@@ -29,6 +30,14 @@ const save = (k, v) => {
   try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ }
 };
 
+const ARCADE_KEYS = [
+  ['Move', 'A / D', '← / →'], ['Jump (double jump)', 'W or Space', '↑'], ['Shield (hold)', 'S', '↓'],
+  ['Aim', 'Mouse', 'auto'], ['Primary attack', 'Left click / F / J', '/'], ['Special', 'Right click / E / G / K', '.'],
+];
+const CLASSIC_KEYS = [
+  ['Move', 'A / D', '← / →'], ['Jump (hold to charge)', 'W or Space', '↑'], ['Shield (hold)', 'S', '↓'], ['Ability', 'F / click', '/'],
+];
+
 const coarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
 const LOCAL = { bot: [0], pvp: [0, 1], cpu: [] };
 
@@ -38,7 +47,7 @@ export default function App() {
   // Match rules from game setup (v11; earlier versions kept them in settings, so start from those).
   const [rules, setRulesRaw] = useState(() => load('rules', null)
     ?? Object.fromEntries(MATCH_RULES.map((r) => [r.key, load('settings', {})[r.key] ?? r.def])));
-  const [panel, setPanel] = useState(null); // 'settings' | 'account' | 'box' | 'leaderboard' (over the menu)
+  const [panel, setPanel] = useState(null); // 'settings' | 'account' | 'leaderboard' (over the menu)
   const [reward, setReward] = useState(null);
   const [toast, setToast] = useState('');
   const engineRef = useRef(null);
@@ -72,13 +81,13 @@ export default function App() {
   useEffect(() => setDisplayPrefs(settings), [settings.ScreenShake, settings.Effects]);
   // Scene music (in a match, the arena track starts with each round's event).
   useEffect(() => {
-    if (screen === 'menu' || screen === 'catalog') playMusic('menu');
+    if (screen === 'menu' || screen === 'catalog' || screen === 'shop') playMusic('menu');
     else if (screen === 'setup') playMusic('select');
   }, [screen]);
 
   // Drifting UI motes on the menu screens (the Pixi overlay in uiParticles.js).
   useEffect(() => {
-    uiAmbient(screen === 'menu' || screen === 'setup' || screen === 'catalog');
+    uiAmbient(screen === 'menu' || screen === 'setup' || screen === 'catalog' || screen === 'shop');
   }, [screen]);
   useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(''), 3200); return () => clearTimeout(id); }, [toast]);
 
@@ -128,6 +137,7 @@ export default function App() {
   };
 
   if (screen === 'catalog') return <Catalog onBack={() => setScreen('menu')} />;
+  if (screen === 'shop') return <Shop onBack={() => setScreen('menu')} />;
   if (screen === 'online') return <Online onBack={() => setScreen('menu')} touch={touch} />;
   if (screen === 'setup') {
     return (
@@ -150,6 +160,7 @@ export default function App() {
           onHome={() => { leaveMatch(); setScreen('menu', () => setConfig(null)); }}
           onRestart={startMatch}
           reward={reward}
+          you={local.length === 1 ? local[0] : null}
         />
         {touch && !paused && (
           config.mode === 'pvp' ? (
@@ -171,52 +182,30 @@ export default function App() {
         onOnline={() => setScreen('online')}
         onSettings={() => setPanel('settings')}
         onAccount={() => setPanel('account')}
-        onBox={() => setPanel('box')}
+        onShop={() => setScreen('shop')}
         onLeaderboard={() => setPanel('leaderboard')}
         onCatalog={() => setScreen('catalog')}
         onHelp={() => setHelp(true)}
       />
       {panel === 'settings' && <SettingsMenu settings={settings} setSettings={setSettings} touch={touch} setTouch={setTouch} onClose={() => setPanel(null)} />}
       {panel === 'account' && <AccountPanel onClose={() => setPanel(null)} />}
-      {panel === 'box' && <WeaponBox onClose={() => setPanel(null)} />}
       {panel === 'leaderboard' && <Leaderboard onClose={() => setPanel(null)} />}
       {toast && <div className="toast coins">{toast}</div>}
       {help && (
-        <div className="overlay" onClick={() => setHelp(false)}>
-          <div className="help-card" onClick={(e) => e.stopPropagation()}>
-            <h2>Controls</h2>
-            {controlMode === 'arcade' ? (
-              <>
-                <table>
-                  <thead><tr><th /><th style={{ color: COLORS[0] }}>Player 1</th><th style={{ color: COLORS[1] }}>Player 2</th></tr></thead>
-                  <tbody>
-                    <tr><td>Move</td><td>A / D</td><td>← / →</td></tr>
-                    <tr><td>Jump (double jump)</td><td>W or Space</td><td>↑</td></tr>
-                    <tr><td>Shield (hold)</td><td>S</td><td>↓</td></tr>
-                    <tr><td>Aim</td><td>Mouse</td><td>auto</td></tr>
-                    <tr><td>Primary attack</td><td>Left click / F / J</td><td>/</td></tr>
-                    <tr><td>Special</td><td>Right click / E / G / K</td><td>.</td></tr>
-                  </tbody>
-                </table>
-                <p>Your weapon points where you aim, so flicking the mouse swings it; faster swings hit harder. Hold a button to keep attacking. Specials rotate through your weapon&apos;s abilities; the next one is shown bottom-left. Knockback grows as health drops, so finish fights by knocking people off the arena. On touch screens: left stick moves (push up to jump), right stick aims and attacks, ★ is the special.</p>
-              </>
-            ) : (
-              <>
-                <table>
-                  <thead><tr><th /><th style={{ color: COLORS[0] }}>Player 1</th><th style={{ color: COLORS[1] }}>Player 2</th></tr></thead>
-                  <tbody>
-                    <tr><td>Move</td><td>A / D</td><td>← / →</td></tr>
-                    <tr><td>Jump (hold to charge)</td><td>W or Space</td><td>↑</td></tr>
-                    <tr><td>Shield (hold)</td><td>S</td><td>↓</td></tr>
-                    <tr><td>Ability</td><td>F / click</td><td>/</td></tr>
-                  </tbody>
-                </table>
-                <p>Classic controls (Settings → Arcade controls off): your stick drags the weapon hand and your body follows it. Hold up to charge a jump. Hits count when the weapon is swinging fast. On touch screens, drag the joystick; ★ fires the ability.</p>
-              </>
-            )}
-            <button className="tile tile-blue" onClick={() => setHelp(false)}><span className="tile-label">ok</span></button>
-          </div>
-        </div>
+        <Modal onClose={() => setHelp(false)} className="sl-help" label="Controls">
+          <ModalHead kicker={controlMode === 'arcade' ? 'Arcade controls' : 'Classic controls'} title="Controls" onClose={() => setHelp(false)} />
+          <table className="sl-table">
+            <thead><tr><th /><th style={{ color: COLORS[0] }}>Player 1</th><th style={{ color: COLORS[1] }}>Player 2</th></tr></thead>
+            <tbody>
+              {(controlMode === 'arcade' ? ARCADE_KEYS : CLASSIC_KEYS).map(([what, p1, p2]) => <tr key={what}><td>{what}</td><td>{p1}</td><td>{p2}</td></tr>)}
+            </tbody>
+          </table>
+          <p className="sl-note">
+            {controlMode === 'arcade'
+              ? 'Your weapon points where you aim, so flicking the mouse swings it; faster swings hit harder. Hold a button to keep attacking. Specials rotate through your weapon’s abilities; the next one is shown bottom-left. Knockback grows as health drops, so finish fights by knocking people off the arena. On touch screens: left stick moves (push up to jump), right stick aims and attacks, ★ is the special.'
+              : 'Classic controls (Settings → Controls → Arcade controls off): your stick drags the weapon hand and your body follows it. Hold up to charge a jump. Hits count when the weapon is swinging fast. On touch screens, drag the joystick; ★ fires the ability.'}
+          </p>
+        </Modal>
       )}
     </>
   );

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import WeaponBrowser from './WeaponBrowser.jsx';
 
 // Weapon selection menu: every weapon with search and filters (WeaponBrowser); tapping one equips
@@ -16,14 +16,22 @@ export default function WeaponPicker({ title, current, color, onPick, onClose, o
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  useEffect(() => {
+    const key = (e) => { if (e.key === 'Escape') onClose(); };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [onClose]);
   return (
-    <div className="overlay picker-overlay" onClick={onClose}>
-      <div className="picker" onClick={(e) => e.stopPropagation()} style={{ '--team': color }}>
-        <div className="picker-head" ref={headRef}>
-          <span className="picker-title">{title}</span>
-          <button className="picker-close" onClick={onClose} aria-label="Close">✕</button>
-        </div>
-        <WeaponBrowser color={color} current={current} randomOn={randomOn} onSelect={onPick} onRandom={onRandom} stickyTop={headH - 8} owned={owned} lockPick onLocked={onLocked} />
+    <div className="sl-overlay top" onClick={onClose}>
+      <div className="sl-panel sl-picker" onClick={(e) => e.stopPropagation()} style={{ '--team': color }} role="dialog" aria-label={title}>
+        <header className="sl-picker-head" ref={headRef}>
+          <div>
+            <span className="sl-kicker">Choose a weapon</span>
+            <h2 className="sl-title">{title}</h2>
+          </div>
+          <button className="sl-x" onClick={onClose} aria-label="Close">✕</button>
+        </header>
+        <WeaponBrowser color={color} current={current} randomOn={randomOn} onSelect={onPick} onRandom={onRandom} stickyTop={headH} owned={owned} lockPick onLocked={onLocked} />
       </div>
     </div>
   );

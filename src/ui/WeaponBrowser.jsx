@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORY_COLORS, WEAPONS, WEAPON_KEYS } from '../game/weapons/index.js';
 import { TAG_COLORS } from './AbilityBanner.jsx';
-import { LockIcon } from './icons.jsx';
+import { LockGlyph } from './sleek.jsx';
 import { RandomPreview, WeaponPreview } from './Previews.jsx';
 
 // Every weapon in one grid with a search bar and filters at the side (no category tabs): each
@@ -60,82 +60,78 @@ export default function WeaponBrowser({ color, current, randomOn = false, onSele
   // Bring the equipped weapon into view when the picker opens.
   const gridRef = useRef(null);
   useEffect(() => {
-    gridRef.current?.querySelector('.catalog-card.current')?.scrollIntoView({ block: 'center' });
+    gridRef.current?.querySelector('.sl-wcard.current')?.scrollIntoView({ block: 'center' });
   }, []);
 
   const chip = (label, on, onClick, n, tint) => (
-    <button key={label} className={`filter-chip ${on ? 'on' : ''} ${n === 0 && !on ? 'empty' : ''}`} style={{ '--tint': tint }} onClick={onClick} aria-pressed={on}>
-      <span className="filter-label">{label}</span>
-      <span className="filter-count">{n}</span>
+    <button key={label} className={`sl-chip ${on ? 'on' : ''} ${n === 0 && !on ? 'empty' : ''}`} style={{ '--tint': tint }} onClick={onClick} aria-pressed={on}>
+      <span>{label}</span>
+      <i>{n}</i>
     </button>
+  );
+  const group = (title, children) => (
+    <div className="sl-fgroup">
+      <span className="sl-label">{title}</span>
+      <div className="sl-fchips">{children}</div>
+    </div>
   );
 
   return (
-    <div className="browser" style={{ '--sticky': `${stickyTop}px` }}>
-      <aside className={`browser-side ${open ? 'open' : ''}`}>
-        <div className="search-row">
-          <label className="search">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="3" /><path d="M15 15 L21 21" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" /></svg>
+    <div className="sl-browser" style={{ '--sticky': `${stickyTop}px` }}>
+      <aside className={`sl-filters ${open ? 'open' : ''}`}>
+        <div className="sl-search-row">
+          <label className="sl-search">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="2.4" /><path d="M15 15 L21 21" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" /></svg>
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search weapons" aria-label="Search weapons" />
-            {query && <button className="search-clear" onClick={() => setQuery('')} aria-label="Clear search">✕</button>}
+            {query && <button onClick={() => setQuery('')} aria-label="Clear search">✕</button>}
           </label>
-          <button className="filters-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-            filters{nFilters ? ` · ${nFilters}` : ''}
+          <button className="sl-btn small sl-filters-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+            Filters{nFilters ? ` · ${nFilters}` : ''}
           </button>
         </div>
-        <div className="filters">
-          {owned && (
-            <div className="filter-group">
-              <h4>Unlocked</h4>
-              {OWN.map((o) => chip(o, own.includes(o), () => toggle(own, setOwn, o), ownCount(o), o === 'owned' ? '#7dff6a' : '#8a93a6'))}
-            </div>
-          )}
-          <div className="filter-group">
-            <h4>Type</h4>
-            {TYPES.map((t) => chip(t, types.includes(t), () => toggle(types, setTypes, t), typeCount(t), CATEGORY_COLORS[t]))}
-          </div>
-          <div className="filter-group">
-            <h4>Set</h4>
-            {SETS.map((st) => chip(st, sets.includes(st), () => toggle(sets, setSets, st), setCount(st), st === 'classic' ? '#ffd34d' : '#38f2ff'))}
-          </div>
-          <div className="filter-group">
-            <h4>Role</h4>
-            {ROLES.map((r) => chip(r, roles.includes(r), () => toggle(roles, setRoles, r), roleCount(r), TAG_COLORS[r]))}
-            {(more || MORE.some((r) => roles.includes(r))) && MORE.map((r) => chip(r, roles.includes(r), () => toggle(roles, setRoles, r), roleCount(r), TAG_COLORS[r]))}
-            <button className="link-btn more-btn" onClick={() => setMore((m) => !m)}>{more ? 'fewer roles' : `more roles (${MORE.length})`}</button>
-          </div>
-          <div className="filter-foot">
+        <div className="sl-filter-body">
+          {owned && group('Unlocked', OWN.map((o) => chip(o, own.includes(o), () => toggle(own, setOwn, o), ownCount(o), o === 'owned' ? '#7dff6a' : '#8d97ad')))}
+          {group('Type', TYPES.map((t) => chip(t, types.includes(t), () => toggle(types, setTypes, t), typeCount(t), CATEGORY_COLORS[t])))}
+          {group('Set', SETS.map((st) => chip(st, sets.includes(st), () => toggle(sets, setSets, st), setCount(st), st === 'classic' ? '#e8c46a' : '#38f2ff')))}
+          {group('Role', (
+            <>
+              {ROLES.map((r) => chip(r, roles.includes(r), () => toggle(roles, setRoles, r), roleCount(r), TAG_COLORS[r]))}
+              {(more || MORE.some((r) => roles.includes(r))) && MORE.map((r) => chip(r, roles.includes(r), () => toggle(roles, setRoles, r), roleCount(r), TAG_COLORS[r]))}
+              <button className="sl-textbtn" onClick={() => setMore((m) => !m)}>{more ? 'Fewer roles' : `More roles (${MORE.length})`}</button>
+            </>
+          ))}
+          <div className="sl-filter-foot">
             <span>{list.length} weapon{list.length === 1 ? '' : 's'}</span>
-            {active && <button className="link-btn" onClick={clear}>clear all</button>}
+            {active && <button className="sl-textbtn" onClick={clear}>Clear all</button>}
           </div>
         </div>
       </aside>
-      <div className="catalog-grid browser-grid" ref={gridRef}>
+      <div className="sl-wgrid" ref={gridRef}>
         {onRandom && !active && (
-          <button className={`catalog-card random-card ${randomOn ? 'current' : ''}`} onClick={onRandom}>
-            <div className="catalog-art"><RandomPreview /></div>
-            <div className="catalog-name">Random</div>
-            <div className="catalog-dots"><span style={{ background: '#ffffff' }} /></div>
+          <button className={`sl-wcard random ${randomOn ? 'current' : ''}`} onClick={onRandom}>
+            <div className="sl-wcard-art"><RandomPreview /></div>
+            <div className="sl-wcard-text"><b>Random</b><small>every round</small></div>
           </button>
         )}
         {list.map(({ key, type, classic }) => {
           const locked = owned && !owned.has(key);
           return (
-          <button key={key} className={`catalog-card ${key === current && !randomOn ? 'current' : ''} ${locked ? 'locked' : ''}`} style={{ '--cat': CATEGORY_COLORS[type] }}
-            onClick={() => (locked && lockPick ? onLocked?.(key) : onSelect(key))} aria-disabled={locked && lockPick ? true : undefined}>
-            <span className="type-ribbon">{type}</span>
-            {locked && <span className="lock-badge" title="Unlock it from a weapons box"><LockIcon size={18} /></span>}
-            {classic && <span className="classic-tag">classic</span>}
-            <div className="catalog-art"><WeaponPreview weaponKey={key} color={color} /></div>
-            <div className="catalog-name">{WEAPONS[key].name}</div>
-            <div className="catalog-dots">{WEAPONS[key].kit.specials.map((a) => <span key={a.id} style={{ background: a.color }} />)}</div>
-          </button>
+            <button key={key} className={`sl-wcard ${key === current && !randomOn ? 'current' : ''} ${locked ? 'locked' : ''}`} style={{ '--cat': CATEGORY_COLORS[type] }}
+              onClick={() => (locked && lockPick ? onLocked?.(key) : onSelect(key))} aria-disabled={locked && lockPick ? true : undefined}>
+              {locked && <span className="sl-wcard-lock" title="Unlock it in the shop"><LockGlyph /></span>}
+              <div className="sl-wcard-art"><WeaponPreview weaponKey={key} color={color} /></div>
+              <div className="sl-wcard-text">
+                <b>{WEAPONS[key].name}</b>
+                <small>{type}{classic ? ' · classic' : ''}</small>
+              </div>
+              <div className="sl-wcard-dots">{WEAPONS[key].kit.specials.map((a) => <i key={a.id} style={{ background: a.color }} />)}</div>
+            </button>
           );
         })}
         {!list.length && (
-          <div className="browser-empty">
+          <div className="sl-empty">
             <p>No weapon matches.</p>
-            <button className="link-btn" onClick={clear}>clear filters</button>
+            <button className="sl-textbtn" onClick={clear}>Clear filters</button>
           </div>
         )}
       </div>

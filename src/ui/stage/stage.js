@@ -31,8 +31,9 @@ export function initStage() {
   starting = true;
   loadPixi().then(async (PIXI) => {
     if (!PIXI) { failed = true; return; }
-    // Lettering is Lilita One; wait (briefly) for the web font so text doesn't render in a fallback.
-    await Promise.race([document.fonts?.load("64px 'Lilita One'"), new Promise((r) => setTimeout(r, 2000))]).catch(() => {});
+    // Wait (briefly) for the web fonts so text doesn't render in a fallback.
+    const fonts = Promise.all(["64px 'Lilita One'", "800 64px 'Barlow Condensed'", "600 64px 'Barlow Condensed'"].map((f) => document.fonts?.load(f)));
+    await Promise.race([fonts, new Promise((r) => setTimeout(r, 2000))]).catch(() => {});
     const a = new PIXI.Application();
     await a.init({
       backgroundAlpha: 0, resizeTo: window, antialias: true, preference: 'webgl',

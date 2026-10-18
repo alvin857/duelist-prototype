@@ -9,6 +9,7 @@ import { ArenaPreview, RandomPreview, WeaponPreview } from './Previews.jsx';
 import { MATCH_RULES, stepValue } from './Settings.jsx';
 import WeaponPicker from './WeaponPicker.jsx';
 import StageMount from './stage/StageMount.jsx';
+import { Chevron, DiceGlyph, ScreenHeader, Seg, Stepper } from './sleek.jsx';
 
 // Pre-fight screen (v12 look: dark glass panels with clipped corners, condensed caps, team-
 // coloured player panels either side of the arena, a lock-in style Ready button).
@@ -21,23 +22,6 @@ const pick = (list, not) => {
   return pool[Math.floor(Math.random() * pool.length)];
 };
 const LEVELS = ['Easy', 'Normal', 'Hard'];
-
-function Seg({ options, value, onChange, label }) {
-  return (
-    <div className="sl-seg" role="radiogroup" aria-label={label}>
-      {options.map(([v, text]) => (
-        <button key={v} role="radio" aria-checked={value === v} className={value === v ? 'on' : ''} onClick={() => onChange(v)}>{text}</button>
-      ))}
-    </div>
-  );
-}
-
-const Chevron = ({ dir = 1 }) => (
-  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d={dir > 0 ? 'M9 5 L16 12 L9 19' : 'M15 5 L8 12 L15 19'} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-);
-const DiceGlyph = () => (
-  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="none" stroke="currentColor" strokeWidth="2" />{[[8.5, 8.5], [15.5, 15.5], [12, 12]].map(([x, y]) => <circle key={x} cx={x} cy={y} r="1.6" fill="currentColor" />)}</svg>
-);
 
 export default function Setup({ setup, setSetup, rules, setRules, classicControls = false, onBack, onGo }) {
   const { mode, weapons, lockWeapon, arena, lockArena, botLevel, cpus, gameMode = 'classic' } = setup;
@@ -117,13 +101,7 @@ export default function Setup({ setup, setSetup, rules, setRules, classicControl
     <div className="screen sl-setup" style={{ '--p1': COLORS[0], '--p2': COLORS[1] }}>
       <StageMount backdrop={{ kind: 'none' }} />
       <div className="sl-bg" aria-hidden="true" />
-      <header className="sl-top">
-        <button className="sl-back" onClick={onBack} aria-label="Back to menu"><Chevron dir={-1} /><span>Menu</span></button>
-        <div className="sl-heading">
-          <span className="sl-kicker">{mode === 'bot' ? '1 player · versus CPU' : '2 player · same screen'}</span>
-          <h1 className="sl-title">Match setup</h1>
-        </div>
-      </header>
+      <ScreenHeader onBack={onBack} kicker={mode === 'bot' ? '1 player · versus CPU' : '2 player · same screen'} title="Match setup" />
 
       <main className="sl-grid">
         {playerPanel(0)}
@@ -158,11 +136,8 @@ export default function Setup({ setup, setSetup, rules, setRules, classicControl
               return (
                 <div key={r.key} className={`sl-rule ${r.classic && !classicControls ? 'dim' : ''}`} title={r.classic ? 'Applies to classic controls (Settings → Controls)' : undefined}>
                   <span>{r.label}{r.classic && <i>classic</i>}</span>
-                  <span className="sl-stepper">
-                    <button disabled={v <= r.min} onClick={() => setRules({ ...rules, [r.key]: stepValue(r, v, -1) })} aria-label={`${r.label}: less`}><Chevron dir={-1} /></button>
-                    <b>{r.fmt(v)}</b>
-                    <button disabled={v >= r.max} onClick={() => setRules({ ...rules, [r.key]: stepValue(r, v, 1) })} aria-label={`${r.label}: more`}><Chevron dir={1} /></button>
-                  </span>
+                  <Stepper label={r.label} value={r.fmt(v)} prevOff={v <= r.min} nextOff={v >= r.max}
+                    onPrev={() => setRules({ ...rules, [r.key]: stepValue(r, v, -1) })} onNext={() => setRules({ ...rules, [r.key]: stepValue(r, v, 1) })} />
                 </div>
               );
             })}

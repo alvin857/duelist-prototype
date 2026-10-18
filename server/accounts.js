@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { BOX_COST, BOX_WEAPONS, STARTER_WEAPONS, matchCoins } from '../src/game/economy.js';
+import { BOX_COST, STARTER_WEAPONS, boxPool, matchCoins } from '../src/game/economy.js';
 import { WEAPONS, WEAPON_KEYS } from '../src/game/weapons/index.js';
 
 const scryptAsync = promisify(scrypt);
@@ -221,17 +221,17 @@ async function route(req, res, path) {
     return send(res, 200, { ...result, account: acct() });
   }
 
+  // The classic box: a classic weapon the account doesn't own yet.
   if (path === 'box') {
-    if (u && u.coins < BOX_COST) return send(res, 400, { error: `A weapons box costs ${BOX_COST} coins` });
-    const weapon = BOX_WEAPONS[randomBytes(4).readUInt32BE() % BOX_WEAPONS.length];
-    const duplicate = !u || u.owned.includes(weapon);
-    if (u) {
-      u.coins -= BOX_COST;
-      if (!duplicate) u.owned.push(weapon);
-      boardCache = null;
-      persist();
-    }
-    return send(res, 200, { weapon, name: WEAPONS[weapon].name, duplicate, account: acct() });
+    const pool = boxPool(new Set(u ? u.owned : WEAPON_KEYS));
+    if (!pool.length) return send(res, 400, { error: 'You already own every classic weapon' });
+    if (u.coins < BOX_COST) return send(res, 400, { error: `The classic box costs ${BOX_COST} coins` });
+    const weapon = pool[randomBytes(4).readUInt32BE() % pool.length];
+    u.coins -= BOX_COST;
+    u.owned.push(weapon);
+    boardCache = null;
+    persist();
+    return send(res, 200, { weapon, name: WEAPONS[weapon].name, account: acct() });
   }
 
   return send(res, 404, { error: 'Not found' });

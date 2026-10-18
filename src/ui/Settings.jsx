@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { EFFECT_LEVELS } from '../render/prefs.js';
-import { ArrowIcon } from './icons.jsx';
+import { Chevron } from './sleek.jsx';
 
 // Settings (v11): a drop-down panel over the current screen, laid out like Fortnite's settings
 // menu: category tabs along the top, one row per setting with ‹ value › arrows, and a column
@@ -16,7 +16,7 @@ const TABS = [
       { key: 'Effects', label: 'Visual effects', kind: 'choice', options: EFFECT_LEVELS, def: 'high', desc: 'Particles, shadows, glows and impact flashes. Lower it if the game stutters.' },
       { key: 'ScreenShake', label: 'Screen shake', kind: 'toggle', def: false, desc: 'Shake the camera on heavy hits and K.O.s.' },
       { key: 'PixiRenderer', label: 'PixiJS renderer', kind: 'toggle', def: true, desc: 'Draw the game with WebGL (PixiJS). Off uses the slower Canvas 2D renderer.' },
-      { key: 'LegacyMenu', label: 'Classic menu', kind: 'toggle', def: false, desc: 'Show the old static main menu instead of the live CPU battle behind it.' },
+      { key: 'LegacyMenu', label: 'Static menu background', kind: 'toggle', def: false, desc: 'Hide the live CPU battle behind the main menu (lighter on slow devices).' },
     ],
   },
   {
@@ -92,6 +92,7 @@ export default function SettingsMenu({ settings, setSettings, touch, setTouch, o
     <div className={`settings-drop ${leaving ? 'leaving' : ''}`} onClick={close}>
       <div className="settings-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Settings">
         <div className="settings-tabs" role="tablist">
+          <span className="settings-brand"><span className="sl-kicker">Options</span><b>Settings</b></span>
           {TABS.map((t) => (
             <button key={t.key} role="tab" aria-selected={t.key === tab} className={`settings-tab ${t.key === tab ? 'on' : ''}`} onClick={() => { setTab(t.key); setHover(null); }}>
               {t.label}
@@ -106,9 +107,9 @@ export default function SettingsMenu({ settings, setSettings, touch, setTouch, o
               <div key={row.key} className={`settings-row ${shown === row ? 'hot' : ''}`} onMouseEnter={() => setHover(row.key)} onFocus={() => setHover(row.key)}>
                 <span className="settings-label">{row.label}</span>
                 <span className="settings-value">
-                  <button className="settings-arrow" disabled={!can(row, -1)} onClick={() => shift(row, -1)} aria-label={`${row.label}: previous`}><ArrowIcon dir={-1} size={26} /></button>
+                  <button className="settings-arrow" disabled={!can(row, -1)} onClick={() => shift(row, -1)} aria-label={`${row.label}: previous`}><Chevron dir={-1} /></button>
                   <span className={`settings-val ${row.kind === 'toggle' ? (get(row) ? 'is-on' : 'is-off') : ''}`}>{valueText(row, get(row))}</span>
-                  <button className="settings-arrow" disabled={!can(row, 1)} onClick={() => shift(row, 1)} aria-label={`${row.label}: next`}><ArrowIcon dir={1} size={26} /></button>
+                  <button className="settings-arrow" disabled={!can(row, 1)} onClick={() => shift(row, 1)} aria-label={`${row.label}: next`}><Chevron dir={1} /></button>
                 </span>
               </div>
             ))}

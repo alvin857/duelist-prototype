@@ -15,7 +15,7 @@ import { MoveBanner } from './AbilityBanner.jsx';
 import { WeaponDetail } from './Catalog.jsx';
 import Hud from './Hud.jsx';
 import TouchControls from './Joystick.jsx';
-import { ArrowIcon, HomeIcon } from './icons.jsx';
+import { Chevron, ScreenHeader, Seg, Stepper } from './sleek.jsx';
 import { ArenaPreview, RandomPreview, WeaponPreview } from './Previews.jsx';
 import useMatchEvents from './useMatchEvents.js';
 import { setHudSource, stageReady } from './stage/stage.js';
@@ -98,41 +98,35 @@ export default function Online({ onBack, touch }) {
     );
   }
 
+  const go = (m) => connect().send({ ...m, name: who(), weapon, token: authToken() });
   return (
-    <div className="screen online-screen">
-      <StageMount backdrop={{ kind: 'select', accent: '#f2763a' }} />
-      <header className="topbar">
-        <button className="icon-btn home" onClick={onBack} aria-label="Back to menu"><HomeIcon /></button>
-        <div className="screen-title">online</div>
-      </header>
-      <div className="online-card">
-        <label className="field">
-          <span>Your name</span>
-          <input value={name} maxLength={MAX_NAME} placeholder="Player" onChange={(e) => setName(e.target.value)} />
-        </label>
-        <button className="tile tile-orange quick-btn" disabled={busy} onClick={() => connect().send({ t: 'quick', name: who(), weapon, token: authToken() })}>
-          <span className="tile-label">quick match</span>
-        </button>
-        <p className="online-note center">Jump into an open public room; it starts by itself once a second player joins.</p>
-        <button className="tile tile-blue" disabled={busy} onClick={() => connect().send({ t: 'create', name: who(), weapon, token: authToken() })}>
-          <span className="tile-label">create room</span>
-        </button>
-        <div className="join-row">
-          <input
-            className="code-input" value={code} maxLength={4} placeholder="CODE" aria-label="Room code"
-            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
-          />
-          <button className="tile tile-green" disabled={busy || code.length !== 4} onClick={() => connect().send({ t: 'join', code, name: who(), weapon, token: authToken() })}>
-            <span className="tile-label">join</span>
+    <div className="screen sl-screen online-screen">
+      <StageMount backdrop={{ kind: 'none' }} />
+      <div className="sl-bg" aria-hidden="true" />
+      <ScreenHeader onBack={onBack} kicker="Multiplayer" title="Online" />
+      <main className="online-main">
+        <section className="sl-panel online-panel">
+          <label className="sl-field"><span className="sl-label">Your name</span>
+            <input value={name} maxLength={MAX_NAME} placeholder="Player" onChange={(e) => setName(e.target.value)} />
+          </label>
+          <button className="sl-big primary" disabled={busy} onClick={() => go({ t: 'quick' })}>
+            <b>Quick match</b><small>Join an open public room; it starts once a second player is in</small>
           </button>
-        </div>
-        {busy && <p className="online-note">Connecting…</p>}
-        {error && <p className="online-error">{error}</p>}
-        <p className="online-note">
-          One person runs the server (<code>npm run host</code>) and shares its address; everyone opens it in a
-          browser. Create a room, then send the 4-letter code to your friends.
-        </p>
-      </div>
+          <button className="sl-big" disabled={busy} onClick={() => go({ t: 'create' })}>
+            <b>Create room</b><small>Get a 4-letter code to send your friends</small>
+          </button>
+          <div className="online-join">
+            <span className="sl-label">Join with a code</span>
+            <div className="online-join-row">
+              <input className="online-code" value={code} maxLength={4} placeholder="ABCD" aria-label="Room code"
+                onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} />
+              <button className="sl-btn primary" disabled={busy || code.length !== 4} onClick={() => go({ t: 'join', code })}>Join</button>
+            </div>
+          </div>
+          {busy && <p className="sl-note">Connecting…</p>}
+          {error && <p className="sl-note warn">{error}</p>}
+        </section>
+      </main>
     </div>
   );
 }
@@ -173,93 +167,111 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
   const me = room.players[room.you];
   const share = `${location.origin}${location.pathname}?room=${room.code}`;
 
+  const myWeapon = me?.weapon ?? weapon;
+  const s0 = config.settings;
+  const dmgSteps = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+  const di = Math.max(0, dmgSteps.indexOf(s0.DamageMultiplier));
   return (
-    <div className="screen lobby-screen">
-      <StageMount backdrop={{ kind: 'select', accent: '#f2763a', slots: me ? [{ side: 'left', color: me.color, label: 'YOU' }] : [] }} />
-      <header className="topbar">
-        <button className="icon-btn home" onClick={onLeave} aria-label="Leave room"><HomeIcon /></button>
-        <div className="screen-title">{room.public ? 'quick match' : 'room'} <span className="room-code">{room.code}</span></div>
-      </header>
-      <div className="lobby-grid">
-        <section className="lobby-col">
-          <h3>Fighters {room.players.length}/{MAX_PLAYERS}</h3>
-          <ul className="slot-list">
+    <div className="screen sl-screen lobby-screen" style={{ '--team': me?.color ?? '#2fb4ff' }}>
+      <StageMount backdrop={{ kind: 'none' }} />
+      <div className="sl-bg" aria-hidden="true" />
+      <ScreenHeader onBack={onLeave} backLabel="Leave" kicker={room.public ? 'Quick match' : 'Private room'} title={`Room ${room.code}`}
+        right={!room.public && <button className="sl-btn small" onClick={() => navigator.clipboard?.writeText(share)}>Copy invite link</button>} />
+      <main className="lobby-main">
+        <section className="sl-panel lobby-panel">
+          <div className="sl-label-row"><span className="sl-label">Fighters {room.players.length}/{MAX_PLAYERS}</span>
+            {isHost && room.players.length < MAX_PLAYERS && <button className="sl-btn small" onClick={() => send({ t: 'bot', add: true, level: 2 })}>+ Add CPU</button>}
+          </div>
+          <ul className="lobby-slots">
             {room.players.map((p) => (
-              <li key={p.slot} className="slot" style={{ '--team': p.color }}>
-                <span className="slot-dot" />
-                <div className="slot-art">{p.random ? <RandomPreview /> : <WeaponPreview weaponKey={p.weapon} color={p.color} />}</div>
-                <div className="slot-text">
-                  <div className="slot-name">
-                    {p.name}{p.slot === room.you && ' (you)'}{p.host && <span className="badge">host</span>}{p.bot && <span className="badge">CPU</span>}<PingTag ms={p.ping} />
-                  </div>
-                  <div className="slot-weapon">{p.random ? 'Random each round' : WEAPONS[p.weapon]?.name}</div>
+              <li key={p.slot} className={`lobby-slot ${p.slot === room.you ? 'me' : ''}`} style={{ '--team': p.color }}>
+                <div className="lobby-slot-art">{p.random ? <RandomPreview /> : <WeaponPreview weaponKey={p.weapon} color={p.color} />}</div>
+                <div className="lobby-slot-text">
+                  <b>{p.name}{p.slot === room.you && <i>you</i>}{p.host && <i>host</i>}{p.bot && <i>CPU</i>}<PingTag ms={p.ping} /></b>
+                  <small>{p.random ? 'Random each round' : WEAPONS[p.weapon]?.name}</small>
                 </div>
                 {p.bot && isHost && (
-                  <span className="slot-actions">
-                    <span className="chips">
-                      {[1, 2, 3].map((l) => (
-                        <button key={l} className={`chip ${p.level === l ? 'on' : ''}`} onClick={() => send({ t: 'bot', slot: p.slot, level: l })}>{['easy', 'normal', 'hard'][l - 1]}</button>
-                      ))}
-                    </span>
-                    <button className="chip" onClick={() => setPicking(p.slot)}>weapon</button>
-                    <button className="chip" onClick={() => send({ t: 'bot', remove: p.slot })} aria-label="Remove CPU">✕</button>
-                  </span>
+                  <div className="lobby-slot-bot">
+                    <Seg label="CPU difficulty" value={p.level} onChange={(l) => send({ t: 'bot', slot: p.slot, level: l })} options={[[1, 'Easy'], [2, 'Normal'], [3, 'Hard']]} />
+                    <button className="sl-btn small" onClick={() => setPicking(p.slot)}>Weapon</button>
+                    <button className="sl-btn small icon" onClick={() => send({ t: 'bot', remove: p.slot })} aria-label="Remove CPU">✕</button>
+                  </div>
                 )}
               </li>
             ))}
           </ul>
-          {isHost && room.players.length < MAX_PLAYERS && (
-            <button className="chip add-bot" onClick={() => send({ t: 'bot', add: true, level: 2 })}>+ add CPU</button>
-          )}
-          <p className="online-note">
-            Invite: share the code <b>{room.code}</b> or the link{' '}
-            <button className="link-btn" onClick={() => navigator.clipboard?.writeText(share)}>copy link</button>
-          </p>
+          <p className="sl-note">Invite friends with the code <b className="lobby-code">{room.code}</b>.</p>
         </section>
 
-        <section className="lobby-col">
-          <h3>Your weapon</h3>
-          <button className="lobby-weapon" onClick={() => setPicking('me')} style={{ '--team': me?.color }}>
-            <div className="slot-art big">{me?.random ? <RandomPreview /> : <WeaponPreview weaponKey={me?.weapon ?? weapon} color={me?.color ?? '#2fb4ff'} />}</div>
-            <span>{me?.random ? 'Random' : WEAPONS[me?.weapon ?? weapon]?.name}</span>
-            <span className="change-hint">tap to change</span>
+        <section className="sl-panel lobby-panel lobby-me">
+          <span className="sl-label">Your weapon</span>
+          <button className="sl-art" onClick={() => setPicking('me')} aria-label="Change your weapon">
+            {me?.random ? <RandomPreview /> : <WeaponPreview weaponKey={myWeapon} color={me?.color ?? '#2fb4ff'} />}
+            <span className="sl-art-hint">Change weapon</span>
           </button>
-          <div className="chips">
-            <button className="chip" onClick={() => setInfo(me?.weapon ?? weapon)}>moves</button>
-            <button className={`chip ${me?.random ? 'on' : ''}`} onClick={() => send(me?.random ? { t: 'pick', weapon: me.weapon } : { t: 'pick', random: true })}>random each round</button>
+          <div className="sl-weapon">
+            <h3 className="sl-weapon-name">{me?.random ? 'Random' : WEAPONS[myWeapon]?.name}</h3>
+            <span className="sl-weapon-sub">{me?.random ? 'a new weapon every round' : WEAPONS[myWeapon]?.category}</span>
+          </div>
+          <div className="sl-actions">
+            <button className="sl-btn" onClick={() => setPicking('me')}>Change</button>
+            <button className="sl-btn" onClick={() => setInfo(myWeapon)} disabled={me?.random}>Moves</button>
+            <button className={`sl-btn toggle ${me?.random ? 'on' : ''}`} onClick={() => send(me?.random ? { t: 'pick', weapon: me.weapon } : { t: 'pick', random: true })}>Random</button>
           </div>
         </section>
 
-        <section className="lobby-col">
-          <h3>Match</h3>
-          <div className="arena-pick">
-            {isHost && <button className="icon-btn" onClick={() => setConfig({ arena: cycle(ARENA_KEYS, config.arena, -1) })} aria-label="Previous arena"><ArrowIcon dir={-1} size={34} /></button>}
-            <div className="arena-thumb"><ArenaPreview arenaKey={config.arena} weapons={room.players.map((p) => p.weapon)} /><span>{config.randomArena ? 'Random arena' : ARENAS[config.arena].name}</span></div>
-            {isHost && <button className="icon-btn" onClick={() => setConfig({ arena: cycle(ARENA_KEYS, config.arena, 1) })} aria-label="Next arena"><ArrowIcon dir={1} size={34} /></button>}
+        <section className="sl-panel lobby-panel">
+          <div className="sl-label-row"><span className="sl-label">Arena</span>
+            {isHost && <button className={`sl-btn small toggle ${config.randomArena ? 'on' : ''}`} onClick={() => setConfig({ randomArena: !config.randomArena })}>Random each round</button>}
           </div>
-          <div className="match-opts">
-            <Opt label="Mode" value={GAME_MODES[config.gameMode ?? 'classic'].name} disabled={!isHost} onClick={() => setConfig({ gameMode: config.gameMode === 'gunGame' ? 'classic' : 'gunGame' })} />
-            <Opt label="Controls" value={config.controlMode === 'arcade' ? 'Arcade' : 'Classic'} disabled={!isHost} onClick={() => setConfig({ controlMode: config.controlMode === 'arcade' ? 'classic' : 'arcade' })} />
-            {config.gameMode !== 'gunGame' && <Opt label="Rounds to win" value={config.settings.winScore} disabled={!isHost} onClick={() => setConfig({ settings: { winScore: (config.settings.winScore % 10) + 1 } })} />}
-            <Opt label="Damage" value={`×${config.settings.DamageMultiplier}`} disabled={!isHost} onClick={() => setConfig({ settings: { DamageMultiplier: config.settings.DamageMultiplier >= 2 ? 0.5 : config.settings.DamageMultiplier + 0.25 } })} />
-            <Opt label="Random arena" value={config.randomArena ? 'On' : 'Off'} disabled={!isHost} onClick={() => setConfig({ randomArena: !config.randomArena })} />
-            <Opt label="Shield (hold down)" value={config.settings.EnergyShield !== false ? 'On' : 'Off'} disabled={!isHost} onClick={() => setConfig({ settings: { EnergyShield: config.settings.EnergyShield === false } })} />
+          <div className="sl-arena">
+            <ArenaPreview arenaKey={config.arena} weapons={room.players.map((p) => p.weapon)} />
+            {isHost && <button className="sl-nav prev" onClick={() => setConfig({ arena: cycle(ARENA_KEYS, config.arena, -1) })} aria-label="Previous arena"><Chevron dir={-1} /></button>}
+            {isHost && <button className="sl-nav next" onClick={() => setConfig({ arena: cycle(ARENA_KEYS, config.arena, 1) })} aria-label="Next arena"><Chevron dir={1} /></button>}
+            <div className="sl-arena-name"><h3>{config.randomArena ? 'Random arena' : ARENAS[config.arena].name}</h3></div>
           </div>
-          {startsIn !== null && <p className="countdown">Starting in {startsIn}…</p>}
-          {room.public && startsIn === null && room.players.filter((p) => p.human).length < 2 && <p className="online-note">Waiting for another player to join… (or add a CPU and start)</p>}
-          {isHost ? (
-            <button className="go-btn" disabled={room.players.length < 2} onClick={() => send({ t: 'start' })}>START</button>
-          ) : (
-            !room.public && <p className="online-note">Waiting for the host to start…</p>
-          )}
-          {isHost && room.players.length < 2 && <p className="online-note">Need at least 2 fighters: add a CPU or wait for a friend.</p>}
-          {error && <p className="online-error">{error}</p>}
+          <span className="sl-label">Mode</span>
+          <Seg label="Game mode" disabled={!isHost} value={config.gameMode ?? 'classic'} onChange={(k) => setConfig({ gameMode: k })} options={Object.entries(GAME_MODES).map(([k, m]) => [k, m.name])} />
+          <span className="sl-label">Rules</span>
+          <div className="sl-rules one">
+            <div className="sl-rule"><span>Controls</span>
+              <Seg label="Controls" disabled={!isHost} value={config.controlMode} onChange={(m) => setConfig({ controlMode: m })} options={[['arcade', 'Arcade'], ['classic', 'Classic']]} />
+            </div>
+            {config.gameMode !== 'gunGame' && (
+              <div className="sl-rule"><span>Rounds to win</span>
+                <Stepper label="Rounds to win" value={s0.winScore} prevOff={!isHost || s0.winScore <= 1} nextOff={!isHost || s0.winScore >= 10}
+                  onPrev={() => setConfig({ settings: { winScore: s0.winScore - 1 } })} onNext={() => setConfig({ settings: { winScore: s0.winScore + 1 } })} />
+              </div>
+            )}
+            <div className="sl-rule"><span>Damage</span>
+              <Stepper label="Damage" value={`×${s0.DamageMultiplier}`} prevOff={!isHost || di <= 0} nextOff={!isHost || di >= dmgSteps.length - 1}
+                onPrev={() => setConfig({ settings: { DamageMultiplier: dmgSteps[di - 1] } })} onNext={() => setConfig({ settings: { DamageMultiplier: dmgSteps[di + 1] } })} />
+            </div>
+            <div className="sl-rule"><span>Shield (hold down)</span>
+              <Seg label="Shield" disabled={!isHost} value={s0.EnergyShield !== false} onChange={(v) => setConfig({ settings: { EnergyShield: v } })} options={[[true, 'On'], [false, 'Off']]} />
+            </div>
+          </div>
+          {error && <p className="sl-note warn">{error}</p>}
         </section>
-      </div>
+      </main>
+
+      <footer className="sl-foot">
+        <div className="lobby-status">
+          {startsIn !== null ? <b>Starting in {startsIn}…</b>
+            : room.public && room.players.filter((p) => p.human).length < 2 ? 'Waiting for another player to join…'
+              : isHost ? (room.players.length < 2 ? 'Need at least 2 fighters: add a CPU or wait for a friend.' : 'Everyone ready?')
+                : 'Waiting for the host to start…'}
+        </div>
+        {isHost && (
+          <button className="sl-ready" disabled={room.players.length < 2} onClick={() => send({ t: 'start' })}>
+            <span>Start</span>
+          </button>
+        )}
+      </footer>
       {picking !== null && (
         <WeaponPicker
           title={picking === 'me' ? 'Your weapon' : `${room.players[picking]?.name} weapon`}
-          current={picking === 'me' ? me?.weapon ?? weapon : room.players[picking]?.weapon}
+          current={picking === 'me' ? myWeapon : room.players[picking]?.weapon}
           color={picking === 'me' ? me?.color : room.players[picking]?.color}
           onPick={(k) => { if (picking === 'me') onWeapon(k); else send({ t: 'bot', slot: picking, weapon: k }); setPicking(null); }}
           onRandom={() => { send(picking === 'me' ? { t: 'pick', random: true } : { t: 'bot', slot: picking, random: true }); setPicking(null); }}
@@ -270,15 +282,6 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
       )}
       {info && <WeaponDetail weaponKey={info} onClose={() => setInfo(null)} />}
     </div>
-  );
-}
-
-function Opt({ label, value, onClick, disabled }) {
-  return (
-    <button className="opt" onClick={onClick} disabled={disabled}>
-      <span className="opt-label">{label}</span>
-      <span className="opt-value">{value}</span>
-    </button>
   );
 }
 
@@ -397,8 +400,8 @@ function NetGame({ client, start, room, match, touch, touchRef, ping, onLeave, o
       <div ref={hostRef} className="game-view" />
       <StageMount backdrop={{ kind: 'none' }} />
       {moves.banners.map((b) => b && <MoveBanner key={b.key} event={b} />)}
-      <Hud hud={hud} onHome={onLeave} online={{ code: room.code, isHost, onLobby, onRematch, vote: room.vote, voteStamp: room, you: room.you }} />
-      {isHost && !hud.gg && <button className="chip hud-lobby" onClick={onLobby}>lobby</button>}
+      <Hud hud={hud} onHome={onLeave} you={you} online={{ code: room.code, isHost, onLobby, onRematch, vote: room.vote, voteStamp: room, you: room.you }} />
+      {isHost && !hud.gg && <button className="sl-btn small hud-lobby" onClick={onLobby}>Lobby</button>}
       <div className="hud-ping">
         <span className="ping-row">you<PingTag ms={ping} /></span>
         {others.map(([i, ms]) => <span key={i} className="ping-row" style={{ color: start.players[i]?.color }}>{start.players[i]?.name}<PingTag ms={ms} /></span>)}

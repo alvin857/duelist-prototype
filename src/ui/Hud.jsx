@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CoinIcon, HomeIcon, PauseIcon } from './icons.jsx';
+import { CoinGlyph } from './sleek.jsx';
 import { uiBurst, uiConfetti, uiParticlesActive } from './uiParticles.js';
 import { setResults, stageAnnounce } from './stage/stage.js';
 import { useStageReady } from './stage/StageMount.jsx';
 import { WeaponPreview } from './Previews.jsx';
+
+const HomeGlyph = () => (
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 11 L12 4 L20 11 M6.5 9.5 V20 H17.5 V9.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" /></svg>
+);
+const PauseGlyph = () => (
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="6.5" y="5" width="3.6" height="14" fill="currentColor" /><rect x="13.9" y="5" width="3.6" height="14" fill="currentColor" /></svg>
+);
 
 // Confetti for the match winner: PixiJS paper (uiParticles.js) that flutters and flips, or the
 // pure CSS fallback (random layout per mount) when the Pixi overlay is off.
@@ -91,18 +98,19 @@ function useVoteLeft(vote, stamp) {
 // the server answers, or a { note } when nothing could be earned.
 export function RewardLine({ reward }) {
   if (!reward) return null;
-  if (reward === 'pending') return <div className="reward-line pending"><CoinIcon size={30} /><span>counting coins…</span></div>;
-  if (reward.note) return <div className="reward-line muted"><span>{reward.note}</span></div>;
+  if (reward === 'pending') return <div className="sl-reward muted"><span>Counting coins…</span></div>;
+  if (reward.note) return <div className="sl-reward muted"><span>{reward.note}</span></div>;
   const detail = reward.parts.filter(([, c]) => c > 0).map(([l, c]) => `${l} ${c}`).join(' · ');
   return (
-    <div className="reward-line">
-      <CoinIcon size={34} /><b>+{reward.coins}</b>
-      <span className="reward-detail">{detail || 'nothing this time'}{reward.mult > 1 ? ` · ×${reward.mult}` : ''}</span>
+    <div className="sl-reward">
+      <CoinGlyph size={26} /><b>+{reward.coins}</b>
+      <span>{detail || 'nothing this time'}{reward.mult > 1 ? ` · ×${reward.mult}` : ''}</span>
     </div>
   );
 }
 
-export default function Hud({ hud, paused, onPause, onHome, onRestart, online = null, reward = null }) {
+// you: the local player's slot (Victory / Defeat on the results), or null with two local players.
+export default function Hud({ hud, paused, onPause, onHome, onRestart, online = null, reward = null, you = null }) {
   const { score, players, banner, gg, arena } = hud;
   const voted = !!online?.vote?.yes.includes(online.you);
   const voteLeft = useVoteLeft(online?.vote, online?.voteStamp);
@@ -113,6 +121,7 @@ export default function Hud({ hud, paused, onPause, onHome, onRestart, online = 
   const stage = useStageReady();
   const ggOpen = useStageCalls(hud, stage);
   useHudBursts(hud, centerRef, bannerRef, ggRef, ggOpen);
+  const verdict = !gg ? '' : you === null || gg.winner === you ? 'Victory' : 'Defeat';
   // Gun Game: each score sits over that fighter's current ladder weapon and progress.
   const scoreEl = (s, i) => (hud.gunGame ? (
     <span key={i} className="hud-gun" title={`${players[i]?.name}: ${players[i]?.weapon}`}>
@@ -125,49 +134,51 @@ export default function Hud({ hud, paused, onPause, onHome, onRestart, online = 
   ));
   return (
     <div className="hud">
-      <button className="icon-btn hud-home" onClick={onHome} aria-label={online ? 'Leave match' : 'Menu'}><HomeIcon /></button>
+      <button className="sl-hud-btn hud-home" onClick={onHome} aria-label={online ? 'Leave match' : 'Menu'}><HomeGlyph /></button>
       <div ref={centerRef} className={`hud-center ${score.length > 2 ? 'many' : ''}`}>
         {!stage && score.slice(0, half).map((s, i) => scoreEl(s, i))}
-        {onPause ? <button className="icon-btn" onClick={onPause} aria-label="Pause"><PauseIcon size={46} /></button> : <span className="hud-sep">·</span>}
+        {onPause ? <button className="sl-hud-btn" onClick={onPause} aria-label="Pause"><PauseGlyph /></button> : <span className="hud-sep">·</span>}
         {!stage && score.slice(half).map((s, i) => scoreEl(s, i + half))}
       </div>
       {arena && <div className="hud-arena">{online?.code ? `Room ${online.code} · ` : ''}{arena}</div>}
 
       {banner && !gg && !stage && <div ref={bannerRef} key={banner + score.join()} className={`banner-pop ${banner.length > 14 ? 'long' : ''}`}>{banner}</div>}
 
-      {gg && ggOpen && <Confetti colors={[gg.color, '#ffe23c', '#38f2ff', '#ffffff', '#ff6bd8']} />}
+      {gg && ggOpen && verdict !== 'Defeat' && <Confetti colors={[gg.color, '#ffe23c', '#38f2ff', '#ffffff', '#ff6bd8']} />}
       {gg && ggOpen && (
-        <div className={`overlay results ${stage ? 'on-stage' : ''}`} style={{ '--win': gg.color }}>
-          <div ref={ggRef} className="gg">GG</div>
-          <div className="gg-sub" style={{ color: gg.color }}><span>{gg.text}</span></div>
+        <div className={`sl-overlay sl-results ${stage ? 'on-stage' : ''}`} style={{ '--win': gg.color }}>
+          <span className="sl-kicker">Match over</span>
+          <div ref={ggRef} className={`sl-verdict ${verdict.toLowerCase()}`}>{verdict}</div>
+          <div className="sl-verdict-sub"><i style={{ background: gg.color }} />{gg.text}</div>
           <RewardLine reward={reward} />
-          <div className="overlay-tiles">
+          <div className="sl-results-actions">
             {online ? (
               <>
-                <button className={`tile tile-green ${voted ? 'voted' : ''}`} disabled={voted || !online.vote} onClick={online.onRematch}>
-                  <span className="tile-label">{voted ? 'voted' : 'rematch'}{online.vote ? ` ${online.vote.yes.length}/${online.vote.need}` : ''}</span>
+                <button className="sl-btn primary" disabled={voted || !online.vote} onClick={online.onRematch}>
+                  {voted ? 'Voted' : 'Rematch'}{online.vote ? ` ${online.vote.yes.length}/${online.vote.need}` : ''}
                 </button>
-                {online.isHost && <button className="tile tile-blue" onClick={online.onLobby}><span className="tile-label">lobby</span></button>}
-                <button className="tile tile-slate" onClick={onHome}><span className="tile-label">leave</span></button>
+                {online.isHost && <button className="sl-btn" onClick={online.onLobby}>Lobby</button>}
+                <button className="sl-btn" onClick={onHome}>Leave</button>
               </>
             ) : (
               <>
-                <button className="tile tile-green" onClick={onRestart}><span className="tile-label">rematch</span></button>
-                <button className="tile tile-slate" onClick={onHome}><span className="tile-label">menu</span></button>
+                <button className="sl-btn primary" onClick={onRestart}>Rematch</button>
+                <button className="sl-btn" onClick={onHome}>Menu</button>
               </>
             )}
           </div>
-          {online && <p className="gg-note">{online.vote ? `Rematch when everyone votes · back to the lobby in ${voteLeft ?? '…'} s` : 'Waiting for the server…'}</p>}
+          {online && <p className="sl-note">{online.vote ? `Rematch when everyone votes · back to the lobby in ${voteLeft ?? '…'} s` : 'Waiting for the server…'}</p>}
         </div>
       )}
 
       {paused && !gg && (
-        <div className="overlay">
-          <div className="pause-title">PAUSED</div>
-          <div className="overlay-tiles">
-            <button className="tile tile-blue" onClick={onPause}><span className="tile-label">resume</span></button>
-            <button className="tile tile-green" onClick={onRestart}><span className="tile-label">restart</span></button>
-            <button className="tile tile-slate" onClick={onHome}><span className="tile-label">menu</span></button>
+        <div className="sl-overlay">
+          <div className="sl-panel sl-modal sl-pause">
+            <span className="sl-kicker">Paused</span>
+            <h2 className="sl-title">Take a breather</h2>
+            <button className="sl-btn primary" onClick={onPause}>Resume</button>
+            <button className="sl-btn" onClick={onRestart}>Restart</button>
+            <button className="sl-btn" onClick={onHome}>Menu</button>
           </div>
         </div>
       )}

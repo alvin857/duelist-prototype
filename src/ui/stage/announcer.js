@@ -1,7 +1,8 @@
-import { INK, clamp01, ease, label, para, toNum } from './kit.js';
+import { INK, PANEL, clamp01, ease, sleekText, toNum } from './kit.js';
 
 // Big match calls on the UI stage, over the game and under the DOM HUD:
-//   ready   "READY?" punches in on a slanted ink band
+// v13: condensed caps on flat dark bands, like the menus.
+//   ready   "READY?" punches in on a dark band
 //   go      "GO!" zooms through with a hot gradient, a light burst and a shock ring
 //   sudden  "SUDDEN DEATH!" in red on a red band
 //   band    a message (round winner, Gun Game step) on a team-coloured band that sweeps through
@@ -45,8 +46,9 @@ export class Announcer {
     const ring = new PIXI.Graphics();
     const flash = new PIXI.Graphics();
     const big = kind === 'go' || kind === 'game';
-    const word = label(PIXI, text, big ? 170 : kind === 'band' ? 64 : 120, {
-      fill: kind === 'band' ? '#ffffff' : this.gradient(kind), stroke: big ? 26 : 18,
+    const size = big ? 180 : kind === 'band' ? 60 : 124;
+    const word = sleekText(PIXI, text.toUpperCase(), size, {
+      fill: kind === 'band' ? '#ffffff' : this.gradient(kind), spacing: Math.round(size * (big ? 0.06 : 0.1)),
     });
     c.addChild(flash, rays, band, ring, word);
     this.container.addChild(c);
@@ -95,10 +97,11 @@ export class Announcer {
         // Slanted band: opens vertically, the text sweeps in from the right and out to the left.
         const open = ease.out(clamp01(it.t / 0.18));
         const bh = (it.kind === 'band' ? 96 : 150) * open * (1 - out * 0.6);
-        const col = it.kind === 'sudden' ? 0xc0102a : it.kind === 'band' ? toNum(it.color) : INK;
-        para(band, -60, cy - bh / 2, w + 120, bh, 40).fill({ color: col, alpha: it.kind === 'ready' ? 0.7 : 0.9 });
-        band.moveTo(-60 + 40, cy - bh / 2).lineTo(w + 100, cy - bh / 2).stroke({ color: 0xffffff, width: 5, alpha: open });
-        band.moveTo(-60, cy + bh / 2).lineTo(w + 60, cy + bh / 2).stroke({ color: 0xffffff, width: 5, alpha: open });
+        const col = it.kind === 'sudden' ? 0xc0102a : it.kind === 'band' ? toNum(it.color) : PANEL;
+        band.rect(0, cy - bh / 2, w, bh).fill({ color: col, alpha: it.kind === 'ready' ? 0.72 : 0.85 });
+        const edge = it.kind === 'ready' ? 0xe8c46a : 0xffffff;
+        band.rect(0, cy - bh / 2, w, 2).fill({ color: edge, alpha: 0.5 * open });
+        band.rect(0, cy + bh / 2 - 2, w, 2).fill({ color: edge, alpha: 0.5 * open });
         const inT = ease.back(clamp01(it.t / 0.3));
         const sweep = it.kind === 'ready' ? 0 : (1 - inT) * w * 0.7 - out * w * 0.7;
         it.word.position.set(cx + sweep, cy);

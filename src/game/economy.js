@@ -5,9 +5,11 @@ import { CLASSIC_KEYS } from './weapons/index.js';
 // Every new account starts with these.
 export const STARTER_WEAPONS = ['sword', 'bomb', 'boxingGloves', 'scepter', 'magnet', 'cards'];
 
-// The weapons box: one classic weapon, each equally likely (owned ones can come up again).
+// The classic box (in the shop): one classic weapon you don't own yet, each equally likely. Once
+// you own them all it can't be bought.
 export const BOX_COST = 250;
 export const BOX_WEAPONS = [...CLASSIC_KEYS];
+export const boxPool = (owned) => BOX_WEAPONS.filter((k) => !owned.has(k));
 
 // Bot games: 1 coin per 5 s survived, 5 per K.O.; easy ×1, normal ×1.2, hard ×1.5, rounded up.
 // Gun Game: no survival coins, but winning the match is worth 50.
