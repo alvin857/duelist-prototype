@@ -3,7 +3,8 @@ import { MELEE } from './melee.js';
 import { RANGED } from './ranged.js';
 import { SPECIAL } from './special.js';
 
-// All 67 weapons listed on the community wiki's Weapons page, in its Melee / Ranged / Special order.
+// The weapons listed on the community wiki's Weapons page, in its Melee / Ranged / Special order
+// (v22: Battle Axe and Blades removed).
 // v10.1: there is no Special type any more; the old specials are melee or ranged by their primary
 // attack (special.js sets them; `wasSpecial` remembers which they were).
 // Each also gets an arcade kit (weapons/arcade.js): a primary attack plus its abilities on a
@@ -19,15 +20,15 @@ applyArcadeKits(WEAPONS);
 
 export const WEAPON_KEYS = Object.keys(WEAPONS);
 
-// The original 67 weapons carry the "Classic" label. Weapons added later are not on this list, so
+// The original weapons carry the "Classic" label. Weapons added later are not on this list, so
 // they show without it.
 export const CLASSIC_KEYS = new Set([
   'axe', 'boots', 'boxingGloves', 'circularSaw', 'dagger', 'dualSaber', 'flail', 'hammer',
   'iceCream', 'ironHand', 'katana', 'lance', 'laserSword', 'lollipop', 'nunchucks', 'pickaxe',
   'rapier', 'scythe', 'shield', 'spear', 'staff', 'sword', 'yoyo', 'armCannon', 'bazooka',
-  'blades', 'bomb', 'boomerang', 'bow', 'cards', 'crossbow', 'fan', 'flashlight', 'football',
+  'bomb', 'boomerang', 'bow', 'cards', 'crossbow', 'fan', 'flashlight', 'football',
   'gun', 'kunai', 'laptop', 'plasmaGuns', 'shell', 'shuriken', 'slingshot', 'sniper', 'snowball',
-  'thunderbolt', 'anchor', 'atom', 'battleAxe', 'basketball', 'grapple', 'gauntlet', 'guitar',
+  'thunderbolt', 'anchor', 'atom', 'basketball', 'grapple', 'gauntlet', 'guitar',
   'harp', 'hoverboard', 'lantern', 'lightWheels', 'magnet', 'paintBrush', 'portalGun', 'potion',
   'scepter', 'shovel', 'snowflake', 'soap', 'spring', 'trident', 'umbrella', 'wrench',
 ]);

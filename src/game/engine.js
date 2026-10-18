@@ -734,7 +734,7 @@ export class Engine {
 }
 
 // Hit sound family: melee by weapon type, projectiles by their style.
-const BLADE = new Set(['sword', 'katana', 'axe', 'battleAxe', 'scythe', 'dagger', 'rapier', 'spear', 'lance', 'trident', 'kunai', 'shuriken', 'pickaxe', 'circularSaw', 'shovel', 'snowflake', 'blades']);
+const BLADE = new Set(['sword', 'katana', 'axe', 'scythe', 'dagger', 'rapier', 'spear', 'lance', 'trident', 'kunai', 'shuriken', 'pickaxe', 'circularSaw', 'shovel', 'snowflake']);
 const ENERGY = new Set(['laserSword', 'dualSaber', 'plasmaGuns', 'ironHand', 'armCannon', 'thunderbolt', 'atom', 'lantern', 'scepter', 'laptop', 'flashlight', 'magnet']);
 const PROJ_KIND = { bullet: 'bullet', arrow: 'pierce', kunai: 'pierce', card: 'pierce', shuriken: 'pierce', icespike: 'pierce', weapon: 'pierce', rocket: 'boom', bomb: 'boom', megabomb: 'boom', blast: 'boom', boom: 'boom', orb: 'zap', lightning: 'zap', lightningball: 'zap', soul: 'zap', meteor: 'zap', note: 'zap', flame: 'zap', blunt: 'blunt' };
 function hitKind(attacker, zone, src) {

@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ui } from '../audio/sound.js';
-import { buy, buyOffer, canEarn, flipOffer, loadOffers, openBox, useAccount } from '../account/account.js';
+import { buy, buyCoins, buyOffer, canEarn, flipOffer, loadOffers, openBox, useAccount } from '../account/account.js';
 import { COSMETIC, COSMETICS, RARITIES, RARITY_ORDER, WEAPON_PRICE, forSale, priceOf } from '../game/cosmetics/catalog.js';
 import { COLORS } from '../game/engine.js';
-import { BOX_COST, BOX_WEAPONS, boxPool } from '../game/economy.js';
+import { BOX_COST, COIN_PACKS, boxPool, packBonus } from '../game/economy.js';
 import { WEAPONS } from '../game/weapons/index.js';
 import { WeaponDetail } from './Catalog.jsx';
 import LookPreview from './LookPreview.jsx';
@@ -17,22 +17,46 @@ import { uiBurst } from './uiParticles.js';
 // Shop (v19), three tabs:
 //   Daily offers  your own shop for the day: six face-down cards, each a weapon or cosmetic you
 //                 don't own at 10–50 % off (bigger discounts are rarer). Flip them one at a time.
-//   Weapons       the classic box (BOX_COST: a classic weapon you don't own yet, the server rolls
+//   Weapons       the classic crate (BOX_COST: a classic weapon you don't own yet, the server rolls
 //                 it) and every weapon at WEAPON_PRICE
 //   Cosmetics     every cosmetic on sale, priced by rarity
+//   Coins         (v22) coin packs for real money, paid on Stripe's page (server/payments.js)
 
-// Classic box art: a crate in line work with a glowing seam.
-function BoxArt() {
+// Classic crate art (v22): a wooden crate drawn after the crate in design-reference/crates.png
+// (our own drawing: planks in a frame, a diagonal brace, a stencilled stickman). Each face is drawn
+// flat (48 × 50) and skewed onto the cube.
+const FACE = { left: 'matrix(1 0.4583 0 1 12 30)', right: 'matrix(1 -0.4583 0 1 60 52)', top: 'matrix(1 -0.4583 1 0.4583 12 30)' };
+function CrateFace({ side, shade }) {
+  const h = side === 'top' ? 48 : 50;
+  return (
+    <g transform={FACE[side]}>
+      <rect width="48" height={h} fill="url(#crateWood)" />
+      {[9.5, 19, 28.5, 38].map((x) => <line key={x} x1={x} y1="0" x2={x} y2={h} stroke="#7a4a1c" strokeWidth="0.9" opacity="0.7" />)}
+      {side === 'right' && <path d={`M7 ${h - 7} L41 7`} stroke="#c58a45" strokeWidth="7" strokeLinecap="square" />}
+      {side === 'left' && (
+        <g fill="none" stroke="#3a2008" strokeWidth="3.2" strokeLinecap="round" opacity="0.45">
+          <circle cx="24" cy="15" r="4.6" fill="#3a2008" stroke="none" />
+          <path d="M24 20 L23 32 M23.5 24 L15 28 M23.5 24 L32 20 M23 32 L17 42 M23 32 L29 42" />
+        </g>
+      )}
+      <rect x="2.5" y="2.5" width="43" height={h - 5} fill="none" stroke="#c58a45" strokeWidth="5" />
+      <rect x="0.6" y="0.6" width="46.8" height={h - 1.2} fill="none" stroke="#4a2a0c" strokeWidth="1.2" />
+      {shade > 0 && <rect width="48" height={h} fill="#2a1404" opacity={shade} />}
+    </g>
+  );
+}
+function CrateArt() {
   return (
     <svg className="shop-box-art" viewBox="0 0 120 110" aria-hidden="true">
       <defs>
-        <linearGradient id="boxSide" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#2a7ae0" /><stop offset="1" stopColor="#0d3f9a" /></linearGradient>
-        <linearGradient id="boxTop" x1="0" x2="1"><stop offset="0" stopColor="#4aa2ff" /><stop offset="1" stopColor="#1e64c8" /></linearGradient>
+        <linearGradient id="crateWood" x1="0" x2="1" y1="0" y2="1">
+          <stop offset="0" stopColor="#e2ae68" /><stop offset="0.55" stopColor="#c98d48" /><stop offset="1" stopColor="#b07434" />
+        </linearGradient>
       </defs>
-      <path d="M60 8 L108 30 L60 52 L12 30 Z" fill="url(#boxTop)" stroke="#ffd23f" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M12 30 L60 52 V102 L12 80 Z" fill="url(#boxSide)" stroke="#ffd23f" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M108 30 L60 52 V102 L108 80 Z" fill="#124c9e" stroke="#ffd23f" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M36 19 L84 41 V62" fill="none" stroke="#fff2a8" strokeWidth="3" className="shop-box-seam" />
+      <CrateFace side="left" shade={0} />
+      <CrateFace side="right" shade={0.25} />
+      <CrateFace side="top" shade={-1} />
+      <path d="M60 8 L108 30 L108 80 L60 102 L12 80 L12 30 Z M12 30 L60 52 L108 30 M60 52 V102" fill="none" stroke="#3a2008" strokeWidth="1.6" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -73,8 +97,8 @@ function Opening({ result, pool, onClose, onAgain, canAgain }) {
   const w = WEAPONS[result.weapon];
   const done = phase === 'done';
   return (
-    <Modal onClose={onClose} closable={done} className="shop-open" label="Classic box">
-      <ModalHead kicker="Opening" title="Classic box" onClose={onClose} closeDisabled={!done} />
+    <Modal onClose={onClose} closable={done} className="shop-open" label="Classic crate">
+      <ModalHead kicker="Opening" title="Classic crate" onClose={onClose} closeDisabled={!done} />
       <div className={`reel ${phase}`}>
         <div className="reel-strip" ref={stripRef}>
           {reel.map((k, i) => (
@@ -228,12 +252,11 @@ function DailyOffers({ a, onOpen, offers, setOffers }) {
 
 // ---- Weapons ------------------------------------------------------------------------------------
 
-function ClassicBox({ a }) {
+function ClassicCrate({ a }) {
   const [opening, setOpening] = useState(null); // { result, pool }
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const pool = boxPool(a.owned);
-  const owned = BOX_WEAPONS.length - pool.length;
   const soldOut = pool.length === 0;
   const admin = a.status === 'playtest';
   const affordable = admin || (a.coins ?? 0) >= BOX_COST;
@@ -247,27 +270,16 @@ function ClassicBox({ a }) {
     setBusy(false);
   };
 
-  let note = null;
-  if (soldOut) note = 'You own every classic weapon.';
-  else if (!canEarn(a)) note = a.offline ? 'Can’t reach the game server.' : 'Sign in to earn coins and buy boxes.';
-  else if (!affordable) note = `Earn ${BOX_COST - (a.coins ?? 0)} more coins in 1-player games: 1 per 5 s survived, 5 per K.O. (harder CPUs pay more).`;
-
   return (
     <>
       <article className={`sl-panel shop-item ${soldOut ? 'sold-out' : ''}`}>
-        <div className="shop-item-art"><BoxArt /></div>
+        <div className="shop-item-art"><CrateArt /></div>
         <div className="shop-item-body">
-          <span className="sl-kicker">Box</span>
-          <h2 className="shop-item-name">Classic box</h2>
-          <p className="sl-note">One classic weapon you don’t own yet, each with the same chance.</p>
-          <div className="shop-progress" aria-label={`${owned} of ${BOX_WEAPONS.length} classic weapons owned`}>
-            <div className="shop-bar"><i style={{ width: `${(owned / BOX_WEAPONS.length) * 100}%` }} /></div>
-            <span>{owned}/{BOX_WEAPONS.length} owned · {pool.length} left</span>
-          </div>
+          <h2 className="shop-item-name">Classic crate</h2>
           <button className="sl-btn primary shop-buy" onClick={open} disabled={!canBuy}>
-            {soldOut ? 'Sold out' : <>Buy <CoinGlyph />{BOX_COST}</>}
+            {soldOut ? 'Sold out' : !canEarn(a) ? (a.offline ? 'Offline' : 'Sign in to buy') : <>Buy <CoinGlyph />{BOX_COST}</>}
           </button>
-          {note && <p className="sl-note">{note}</p>}
+          <p className="shop-crate-line">Roll a unique classic weapon!</p>
           {error && <p className="sl-note warn">{error}</p>}
         </div>
       </article>
@@ -288,7 +300,7 @@ function ClassicBox({ a }) {
 function WeaponsTab({ a, onOpen }) {
   return (
     <section className="shop-weapons">
-      <ClassicBox a={a} />
+      <ClassicCrate a={a} />
       <div className="shop-section-head">
         <h2>All weapons</h2>
         <span className="sl-note">Any weapon for <CoinGlyph />{WEAPON_PRICE.toLocaleString('en-US')}</span>
@@ -323,9 +335,72 @@ function CosmeticsTab({ a, onOpen }) {
   );
 }
 
+// ---- Coins (v22) -------------------------------------------------------------------------------
+
+// A pile of coins, taller and wider for bigger packs (tier 0–5).
+function CoinPile({ tier }) {
+  const stacks = [[3], [4, 2], [5, 3, 2], [6, 4, 3], [7, 5, 4, 2], [8, 6, 5, 3, 2]][tier];
+  const order = [2, 1, 3, 0, 4].slice(0, stacks.length); // slots in a row of 5, tallest in the middle
+  const mid = order.reduce((n, k) => n + k, 0) / order.length;
+  return (
+    <svg className="coin-pile" viewBox="0 0 120 90" aria-hidden="true">
+      {order.map((k, n) => {
+        const x = 60 + (k - mid) * 19;
+        return Array.from({ length: stacks[n] }, (_, j) => (
+          <g key={`${k}-${j}`} transform={`translate(${x} ${78 - j * 7 - (k % 2) * 2})`}>
+            <ellipse cx="0" cy="3" rx="13" ry="5" fill="#b07a06" />
+            <ellipse cx="0" cy="0" rx="13" ry="5" fill="#ffd23f" stroke="#c48a00" strokeWidth="1.2" />
+            <ellipse cx="0" cy="0" rx="7" ry="2.6" fill="none" stroke="#fff1a8" strokeWidth="1.2" />
+          </g>
+        ));
+      })}
+    </svg>
+  );
+}
+
+function CoinsTab({ a }) {
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState('');
+  const go = async (pack) => {
+    setBusy(pack); setError('');
+    try { await buyCoins(pack); } catch (e) { setError(e.message); }
+    setBusy(null);
+  };
+  const can = a.status === 'signed-in' && !a.offline && a.payments;
+  const note = a.status === 'playtest' ? 'Playtest server: the admin has endless coins.'
+    : a.status !== 'signed-in' ? 'Sign in to buy coins; they go to your account.'
+      : a.offline ? 'Can’t reach the game server right now.'
+        : !a.payments ? 'Buying coins opens soon.' : null;
+  return (
+    <section>
+      <div className="shop-section-head">
+        <h2>Coins</h2>
+        <span className="sl-note">Payment is handled securely by Stripe in a new tab. Coins arrive a few seconds after you pay.</span>
+      </div>
+      <div className="coin-packs">
+        {COIN_PACKS.map((p, i) => {
+          const bonus = Math.round(packBonus(p) * 100);
+          return (
+            <article key={p.id} className={`coin-pack ${i === COIN_PACKS.length - 1 ? 'best' : ''}`}>
+              {i === COIN_PACKS.length - 1 ? <span className="coin-pack-tag">Best value</span> : bonus > 0 && <span className="coin-pack-tag">+{bonus}% bonus</span>}
+              <CoinPile tier={i} />
+              <b className="coin-pack-amount"><CoinGlyph size={20} />{p.coins.toLocaleString('en-US')}</b>
+              <button className="sl-btn primary coin-pack-buy" disabled={!can || busy !== null} onClick={() => go(p.id)}>
+                {busy === p.id ? 'Opening…' : `$${(p.cents / 100).toFixed(2)}`}
+              </button>
+            </article>
+          );
+        })}
+      </div>
+      {note && <p className="sl-note">{note}</p>}
+      {error && <p className="sl-note warn">{error}</p>}
+    </section>
+  );
+}
+
 // ---- The shop -----------------------------------------------------------------------------------
 
-const TABS = [['offers', 'Daily offers'], ['weapons', 'Weapons'], ['cosmetics', 'Cosmetics']];
+const TABS = [['offers', 'Daily offers'], ['weapons', 'Weapons'], ['cosmetics', 'Cosmetics'], ['coins', 'Coins']];
 
 export default function Shop({ onBack, tab: startTab = 'offers' }) {
   const a = useAccount();
@@ -365,6 +440,7 @@ export default function Shop({ onBack, tab: startTab = 'offers' }) {
         {tab === 'offers' && <DailyOffers a={a} offers={offers} setOffers={setOffers} onOpen={setOpen} />}
         {tab === 'weapons' && <WeaponsTab a={a} onOpen={setOpen} />}
         {tab === 'cosmetics' && <CosmeticsTab a={a} onOpen={setOpen} />}
+        {tab === 'coins' && <CoinsTab a={a} />}
       </main>
       {detail}
     </div>

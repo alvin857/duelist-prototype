@@ -65,37 +65,6 @@ export const SPECIAL = {
     ],
   },
 
-  battleAxe: {
-    name: 'Battle Axe', category: 'melee', wasSpecial: true, hit: P.battleAxe, select: 'random',
-    attach: main([{ hx: 0.06, hy: 1.0, cy: 1.0, hit: P.battleAxeHandle }, { hx: 0.45, hy: 0.35, cy: 1.9, ox: 0.25, hit: P.battleAxe, density: 2 }]),
-    summary: 'Modelled on Stormbreaker: three abilities that reward skill and knowledge.',
-    abilities: [
-      {
-        // [PROVEN] WeaponData "BattleAxe": ActiveDuration 30 / 100 / 150, Cooldown 50 / 250 / 150 fixed steps.
-        id: 'green', name: 'Wind Current', color: '#3cff6a', tags: ['Mobility', 'Push'], cooldown: 1,
-        desc: 'Spawn a wind current that carries every player, including you, in the direction its little orbs travel. Useful to escape or recover.',
-        fire(ctx) {
-          const dir = Vec2.clone(ctx.dir);
-          zone(ctx, { pos: Vec2.add(ctx.user.center, Vec2.mul(dir, 2)), seg: [Vec2.add(ctx.user.center, Vec2.mul(dir, -1.5)), Vec2.add(ctx.user.center, Vec2.mul(dir, 6))], width: 1.6, life: 0.6, affects: 'all', style: 'windtrail', color: '#9fffb0', force: () => Vec2.mul(dir, 70) });
-        },
-      },
-      {
-        id: 'red', name: 'Axe Throw', color: '#ff3c3c', tags: ['Control', 'Stun'], cooldown: 5,
-        desc: 'Throw the axe; a hit stuns the opponent for low damage. Missing leaves you exposed.',
-        fire(ctx) { throwWeapon(ctx, { speed: 18, spin: -16, r: 0.5, life: 2, hide: 2, returnAfter: 0.8, terrain: 'pass', damage: DMG.low, push: 20, onHit: (p, t) => { t.addStatus('stun', 2); p.o.returnAfter = 0; } }); },
-      },
-      {
-        id: 'pink', name: 'Lunge Shock', color: '#ff6bd8', tags: ['Mobility', 'Knockback'], cooldown: 3,
-        desc: 'Lunge toward your opponent and emit a small shockwave.',
-        fire(ctx) {
-          const d = ctx.foe?.alive ? unit(Vec2.sub(ctx.foe.center, ctx.user.center)) : ctx.dir;
-          dash(ctx, 15, 0.5, { dir: d });
-          watch(ctx, 0.45, () => false, () => explode(ctx, ctx.user.weaponTip, { r: 1.8, damage: DMG.med, push: 70, color: '#ff6bd8' }));
-        },
-      },
-    ],
-  },
-
   basketball: {
     name: 'Basketball', category: 'ranged', wasSpecial: true, hit: D.special, select: 'aim',
     attach: main(orb(0.33, hit(0.05, 6, 30, 25, 25), 0.33)),

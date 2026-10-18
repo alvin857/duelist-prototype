@@ -20,6 +20,7 @@ import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { donePage } from './payments.js';
 import { PLAYTEST, accountFor, creditKill, creditWin, handleApi, looksFor, ownedFor } from './accounts.js';
 import { ARENAS } from '../src/game/arenas.js';
 import { DEFAULT_SETTINGS } from '../src/game/constants.js';
@@ -77,6 +78,11 @@ const server = createServer((req, res) => {
     return;
   }
   if (handleApi(req, res)) return;
+  if (new URL(req.url, 'http://x').pathname === '/coins/done') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...SECURITY });
+    res.end(donePage(new URL(req.url, 'http://x').searchParams.get('status')));
+    return;
+  }
   if (new URL(req.url, 'http://x').pathname.replace(/\/$/, '') === '/privacy') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...SECURITY });
     res.end(privacyPage());

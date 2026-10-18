@@ -22,6 +22,8 @@
 //   quests (u.quests); /api/quests lists them with the special-event rewards, /api/quests/claim
 //   pays a finished one. Bot matches report their rules: Instant KO pays nothing and counts for
 //   nothing, damage above ×1 pays half.
+//   Buying coins (v22, payments.js): /api/coins/checkout opens a Stripe Checkout for a coin pack;
+//   /api/stripe/webhook (signed by Stripe) adds the coins, once per session (db.payments).
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -29,7 +31,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { BOX_COST, STARTER_WEAPONS, boxPool, matchCoins } from '../src/game/economy.js';
+import { BOX_COST, COIN_PACKS, STARTER_WEAPONS, boxPool, matchCoins } from '../src/game/economy.js';
+import { createCheckout, paymentsOn, verifyWebhook } from './payments.js';
 import { WEAPONS, WEAPON_KEYS } from '../src/game/weapons/index.js';
 import { COSMETIC, COSMETIC_KEYS, HALLOWEEN_KOS, SLOTS, WEAPON_PRICE, basePrice, cleanLooks, dealOffers, forSale, nextOfferReset, offerDay, offerPrice, priceOf } from '../src/game/cosmetics/catalog.js';
 import { GOOGLE_CLIENT_ID, verifyGoogleToken } from './google.js';
@@ -45,9 +48,9 @@ const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 const ADMIN = { name: 'admin', admin: true, coins: null, owned: WEAPON_KEYS, cosmetics: COSMETIC_KEYS, equipped: {} };
 
 // ---- Store -------------------------------------------------------------------------------------
-let db = { users: {} };
+let db = { users: {}, payments: {} }; // payments: Stripe session id → { user, coins, cents, at }
 if (existsSync(FILE)) {
-  try { db = JSON.parse(readFileSync(FILE, 'utf8')); db.users ??= {}; } catch (e) { console.error(`accounts: could not read ${FILE}:`, e.message); process.exit(1); }
+  try { db = JSON.parse(readFileSync(FILE, 'utf8')); db.users ??= {}; db.payments ??= {}; } catch (e) { console.error(`accounts: could not read ${FILE}:`, e.message); process.exit(1); }
 }
 let saveTimer = null;
 function save() {
@@ -60,6 +63,20 @@ function save() {
 function persist() {
   if (!saveTimer) saveTimer = setTimeout(save, 250);
 }
+// Weapons taken out of the game (v22: Battle Axe, Blades) leave every account and its daily offers.
+{
+  let changed = false;
+  for (const u of Object.values(db.users)) {
+    const owned = (u.owned ?? []).filter((k) => WEAPONS[k]);
+    if (owned.length !== (u.owned ?? []).length) { u.owned = owned; changed = true; }
+    if (u.offers?.cards?.some((c) => c.kind === 'weapon' && !WEAPONS[c.key])) {
+      u.offers.cards = u.offers.cards.filter((c) => c.kind !== 'weapon' || WEAPONS[c.key]);
+      changed = true;
+    }
+  }
+  if (changed) persist();
+}
+
 // A restart (deploy.sh, systemd) doesn't lose the last changes: save them before exiting.
 for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { if (saveTimer) save(); process.exit(0); });
 
@@ -67,6 +84,7 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 // Gifts an account qualifies for (granted whenever the account is looked at).
 function grant(u) {
   u.cosmetics ??= [];
+
   if (u.google && !u.cosmetics.includes('testerCape')) { u.cosmetics.push('testerCape'); persist(); }
   if (halloweenKos(u) >= HALLOWEEN_KOS && !u.cosmetics.includes('ghostCape')) { u.cosmetics.push('ghostCape'); persist(); }
 }
@@ -256,13 +274,14 @@ export function handleApi(req, res) {
   const url = new URL(req.url, 'http://x');
   if (!url.pathname.startsWith('/api/')) return false;
   if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return true; }
+  if (url.pathname === '/api/stripe/webhook') { stripeWebhook(req, res); return true; }
   route(req, res, url.pathname.slice(5)).catch((e) => { console.error('api', e); send(res, 500, { error: 'Server error' }); });
   return true;
 }
 
 async function route(req, res, path) {
   const ip = req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress;
-  if (path === 'config') return send(res, 200, { playtest: PLAYTEST, boxCost: BOX_COST, weaponPrice: WEAPON_PRICE, googleClientId: PLAYTEST ? null : GOOGLE_CLIENT_ID || null });
+  if (path === 'config') return send(res, 200, { playtest: PLAYTEST, boxCost: BOX_COST, weaponPrice: WEAPON_PRICE, googleClientId: PLAYTEST ? null : GOOGLE_CLIENT_ID || null, payments: paymentsOn && !PLAYTEST });
   if (path === 'leaderboard') return send(res, 200, leaderboard(userFor(req)));
 
   if (path === 'signup' || path === 'login') {
@@ -426,6 +445,20 @@ async function route(req, res, path) {
     return send(res, 200, { weapon, name: WEAPONS[weapon].name, account: acct() });
   }
 
+  if (path === 'coins/checkout') {
+    if (!u) return send(res, 400, { error: 'The playtest admin has endless coins' });
+    if (!paymentsOn) return send(res, 400, { error: 'Buying coins isn’t open yet' });
+    const pack = COIN_PACKS.find((p) => p.id === body.pack);
+    if (!pack) return send(res, 400, { error: 'No such pack' });
+    if (limited(ip)) return send(res, 429, { error: 'Too many attempts, wait a minute' });
+    const proto = req.headers['x-forwarded-proto'] ?? (/^(localhost|127\.)/.test(req.headers.host ?? '') ? 'http' : 'https');
+    const base = (process.env.PUBLIC_URL || `${proto}://${req.headers.host}`).replace(/\/$/, '');
+    try { return send(res, 200, { url: await createCheckout({ pack, userKey: u.name.toLowerCase(), base }) }); } catch (e) {
+      console.error('stripe checkout', e.message);
+      return send(res, 502, { error: 'Couldn’t reach the payment page, try again in a moment' });
+    }
+  }
+
   if (path === 'quests/claim') {
     if (!u) return send(res, 400, { error: 'The playtest admin has nothing to claim' });
     const d = QUEST_BY_ID[body.id];
@@ -492,6 +525,29 @@ async function route(req, res, path) {
   }
 
   return send(res, 404, { error: 'Not found' });
+}
+
+// Stripe's call after a payment: checks the signature, then adds the pack's coins once.
+function stripeWebhook(req, res) {
+  let raw = '';
+  req.setEncoding('utf8');
+  req.on('data', (c) => { raw += c; if (raw.length > 1e6) req.destroy(); });
+  req.on('end', () => {
+    const event = verifyWebhook(raw, req.headers['stripe-signature']);
+    if (!event) { res.writeHead(400); res.end('bad signature'); return; }
+    const s = event.data?.object;
+    if (event.type === 'checkout.session.completed' && s?.payment_status === 'paid' && s.id && !db.payments[s.id]) {
+      const key = String(s.metadata?.user ?? s.client_reference_id ?? '');
+      const pack = COIN_PACKS.find((p) => p.id === s.metadata?.pack);
+      const u = db.users[key];
+      db.payments[s.id] = { user: key, coins: pack?.coins ?? 0, cents: s.amount_total ?? null, at: Date.now(), credited: !!(u && pack) };
+      if (u && pack) { u.coins += pack.coins; boardCache = null; }
+      else console.error('stripe: paid session without a known account or pack', s.id);
+      persist();
+    }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end('{"received":true}');
+  });
 }
 
 // A weapon or cosmetic in the shop: { price, owned(u), give(u) }, or null if it can't be bought.

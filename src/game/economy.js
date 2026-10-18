@@ -11,11 +11,11 @@ export const BOX_COST = 250;
 export const BOX_WEAPONS = [...CLASSIC_KEYS];
 export const boxPool = (owned) => BOX_WEAPONS.filter((k) => !owned.has(k));
 
-// Bot games: 1 coin per 5 s survived, 5 per K.O.; easy ×1, normal ×1.2, hard ×1.5, rounded up.
-// Gun Game: no survival coins, but winning the match is worth 50.
-export const SURVIVE_SECONDS = 5;
-export const KILL_COINS = 5;
-export const GUN_WIN_COINS = 50;
+// Bot games: 1 coin per 10 s survived, 2.5 per K.O.; easy ×1, normal ×1.2, hard ×1.5, rounded up.
+// Gun Game: no survival coins, but winning the match is worth 25. (v22: half the earlier rates.)
+export const SURVIVE_SECONDS = 10;
+export const KILL_COINS = 2.5;
+export const GUN_WIN_COINS = 25;
 export const DIFFICULTY_MULT = { 1: 1, 2: 1.2, 3: 1.5 };
 
 // Rules that change the pay (v21): Instant KO pays nothing; damage above ×1 pays half.
@@ -33,3 +33,15 @@ export function matchCoins({ survived = 0, kills = 0, won = false, gameMode = 'c
   const base = parts.reduce((n, [, c]) => n + c, 0);
   return { coins: Math.ceil(base * mult - 1e-9), base, mult, parts, rule };
 }
+
+// Coin packs for real money (v22, Stripe: server/payments.js). cents: US dollars × 100.
+export const COIN_PACKS = [
+  { id: 'coins-1000', coins: 1000, cents: 99 },
+  { id: 'coins-6700', coins: 6700, cents: 499 },
+  { id: 'coins-15000', coins: 15000, cents: 999 },
+  { id: 'coins-32000', coins: 32000, cents: 1999 },
+  { id: 'coins-85000', coins: 85000, cents: 4999 },
+  { id: 'coins-200000', coins: 200000, cents: 9999 },
+];
+// Extra coins a pack gives over the smallest pack's rate (0.34 = +34%).
+export const packBonus = (p) => p.coins / ((p.cents / COIN_PACKS[0].cents) * COIN_PACKS[0].coins) - 1;

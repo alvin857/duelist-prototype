@@ -140,23 +140,6 @@ export const HD = {
     edge(c, [[-0.4, -2.2], [0.4, -2.2]], 0.03, 0.5);
     if (rdy) { glow(c, rdy, 18); rect(c, -0.06, -1.9, 0.06, -2.02, rdy); noGlow(c); }
   },
-  battleAxe(c, team, rdy) {
-    shaft(c, 0, 0.06, -2.3, 0.06, WOOD);
-    for (const y of [-0.3, -1.2]) rect(c, -0.07, y, 0.07, y - 0.08, GOLD);
-    wrap(c, -0.065, 0.065, -0.05, -0.28, team, 0.09);
-    // great crescent blade with an engraved edge and a gem at its heart
-    shape(c, () => {
-      c.moveTo(0.06, -1.6); c.quadraticCurveTo(0.35, -1.55, 0.62, -1.42); c.quadraticCurveTo(0.82, -1.9, 0.62, -2.38);
-      c.quadraticCurveTo(0.35, -2.25, 0.06, -2.2);
-    }, '#b9c4cf', 0.045, [0.06, 0.8]);
-    c.strokeStyle = 'rgba(90,100,115,0.7)'; c.lineWidth = 0.03;
-    c.beginPath(); c.moveTo(0.58, -1.55); c.quadraticCurveTo(0.72, -1.9, 0.58, -2.25); c.stroke();
-    edge(c, [[0.64, -1.48], [0.76, -1.9], [0.64, -2.32]], 0.035, 0.8);
-    shape(c, () => { c.moveTo(-0.06, -1.7); c.quadraticCurveTo(-0.25, -1.8, -0.3, -1.9); c.quadraticCurveTo(-0.25, -2.0, -0.06, -2.1); }, '#8d97a3', 0.04, [-0.3, -0.06]);
-    rect(c, -0.09, -1.6, 0.09, -2.22, '#6a727e');
-    gem(c, 0.32, -1.9, 0.09, rdy ?? team, !!rdy);
-    poly(c, [[-0.05, -2.22], [0.05, -2.22], [0, -2.42]], STEEL);
-  },
   // Held part of the flail (the head is its own body on a chain: flailHead).
   flailHandle(c, team, rdy) {
     shaft(c, 0, 0.06, -0.78, 0.065);

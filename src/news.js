@@ -7,6 +7,7 @@ export const NEWS = [];
 
 // CHANGES: newest first, [version, what changed].
 export const CHANGES = [
+  ['v22', 'Coin packs in the shop, a new Classic crate, and coin rewards rebalanced. Battle Axe and Blades have been retired.'],
   ['v21', 'Quests: daily and weekly coins, plus special event rewards. A News screen with the full changelog, a lobby browser for online rooms, and coin rules for Instant KO and high damage.'],
   ['v20', '13 new skins, including Halloween specials: a witch’s hat, vampire fangs, a black cat tail and a Ghost Cape for 1,000 K.O.s this October. Redesigned headphones.'],
   ['v19', 'Skins! Hats, capes and gloves to wear in every match, a daily shop of discounted cards to flip, and the shop split into tabs.'],

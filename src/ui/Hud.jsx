@@ -107,7 +107,7 @@ export function RewardLine({ reward }) {
   if (!reward) return null;
   if (reward === 'pending') return <div className="sl-reward muted"><span>Counting coins…</span></div>;
   if (reward.note) return <div className="sl-reward muted"><span>{reward.note}</span></div>;
-  const detail = reward.parts.filter(([, c]) => c > 0).map(([l, c]) => `${l} ${c}`).join(' · ');
+  const detail = reward.parts.filter(([, c]) => c > 0).map(([l, c]) => `${l} ${+c.toFixed(1)}`).join(' · ');
   return (
     <div className="sl-reward">
       <CoinGlyph size={26} /><b>+{reward.coins}</b>

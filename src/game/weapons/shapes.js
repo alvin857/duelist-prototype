@@ -14,8 +14,6 @@ export const P = {
   scythe: hit(0.055, 4, 15, 15, 15),
   gloves: hit(0.09, 5, 90, 90, 90),
   boot: hit(0.088, 8, 90, 90, 90),
-  battleAxe: hit(0.04, 8, 30, 40, 25),
-  battleAxeHandle: hit(0.007, 10, 30, 50, 20), // Electric Axe manche
   saw: hit(0.035, 13, 60, 60, 60),
   sawHandle: hit(0, 10, 20, 15, 15),
   saber: hit(0.045, 8, 60, 50, 40), // DualSaber / Saber
@@ -55,7 +53,6 @@ export const P = {
   shell: hit(0.07, 10, 50, 60, 10), // Carapace
   bomb: hit(0.065, 10, 10, 50, 10),
   boomerang: hit(0.07, 11.5, 40, 40, 40),
-  blades: hit(0.07, 9, 50, 50, 50), // Blade_1 / Blade_2
   lantern: hit(0.05, 5, 10, 10, 10), // Lamp
 };
 

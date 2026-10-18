@@ -383,7 +383,6 @@ const KITS = {
     }, 'A rocket that explodes on contact. The blast pushes you too without hurting you, so shoot the floor to rocket-jump.'),
     specials: ['banana'], cd: 3.5, botRange: 8,
   },
-  blades: { primary: own(0.6, { anim: 'return', desc: 'Throw a chakram that curves back to you.' }), specials: ['link'], cd: 5, projMul: 0.85, botRange: 6 },
   bomb: {
     primary: {
       ...shot('Bomb Throw', 1.5, {
@@ -571,7 +570,6 @@ const KITS = {
     primary: shot('Electron', 0.4, { speed: 24, r: 0.16, life: 0.8, damage: 0.08, push: 35, style: 'orb', color: '#ff6bd8' }, 'Fire a small electron.'),
     specials: ['green', 'red', 'pink'], cd: 3.5, meleeMul: 1.5, botRange: 6,
   },
-  battleAxe: { primary: slash({ ...HEAVY, cooldown: 0.5, speed: 19 }), specials: ['pink', 'red', 'green'], cd: 3, swingMul: 0.95, meleeMul: 3.3 },
   basketball: {
     primary: {
       name: 'Chest Pass', cooldown: 1.5, anim: 'throw', needsWeapon: true, dmg: '11',
@@ -1222,8 +1220,8 @@ const POWER = {
   atom: 0.75, shell: 0.85, potion: 0.85, thunderbolt: 0.85, slingshot: 0.78, sniper: 0.65, gun: 0.78,
   grapple: 0.72, shield: 0.92,
   yoyo: 1.4, boots: 1.3, scepter: 0.85, shovel: 0.88, pickaxe: 1.15,
-  boomerang: 1.45, blades: 1.25, flashlight: 1.2, snowball: 1.2, harp: 1.15,
-  flail: 1.4, bomb: 1.5, battleAxe: 1.2, portalGun: 1.4, trident: 1, soap: 1.15, guitar: 1.1,
+  boomerang: 1.45, flashlight: 1.2, snowball: 1.2, harp: 1.15,
+  flail: 1.4, bomb: 1.5, portalGun: 1.4, trident: 1, soap: 1.15, guitar: 1.1,
 };
 
 // Attach a resolved kit (def.kit) to every weapon.

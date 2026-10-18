@@ -539,13 +539,6 @@ export const ART = {
     }
     glow(c, rdy ?? team); circle(c, 0, -0.4, 0.12, lighten(rdy ?? team, 0.3)); noGlow(c);
   },
-  battleAxe(c, team, rdy) {
-    rect(c, -0.055, 0.1, 0.055, -2.25, WOOD);
-    rect(c, -0.07, -1.45, 0.07, -1.55, '#c49a6c');
-    poly(c, [[0.05, -1.6], [0.5, -1.45], [0.62, -1.9], [0.5, -2.35], [0.05, -2.2]], '#8f97a3');
-    poly(c, [[0.05, -1.72], [0.36, -1.66], [0.42, -1.9], [0.36, -2.14], [0.05, -2.08]], rdy ?? team);
-    poly(c, [[-0.05, -1.75], [-0.3, -1.85], [-0.3, -1.98], [-0.05, -2.05]], '#8f97a3');
-  },
   basketball(c, team, rdy) {
     circle(c, 0, -0.33, 0.33, '#f28a2e');
     c.strokeStyle = O; c.lineWidth = 0.025;
@@ -765,7 +758,6 @@ Object.assign(ART, HD);
 ART.boots = ART.boot;
 ART.boxingGloves = ART.glove;
 ART.dualSaber = ART.saber;
-ART.blades = ART.chakram;
 ART.plasmaGuns = ART.plasmaGun;
 ART.lightWheels = ART.wheel;
 

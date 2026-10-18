@@ -23,7 +23,7 @@
 <body>
 <main>
 <h1>Stickmen Party privacy policy</h1>
-<p class="muted">Last updated: 18 October 2026</p>
+<p class="muted">Last updated: 18 October 2026 (buying coins)</p>
 
 <p>Stickmen Party is a free browser game. This page explains what the game stores about you, why, and
 how to have it removed. In short: we keep only what the game needs to save your progress, we never
@@ -37,11 +37,14 @@ sell it or show ads, and you can delete your account at any time from inside the
     We do <b>not</b> store your email address, profile picture or anything else from your Google account.</li>
   <li><b>Game progress:</b> your coins, the weapons you own, your K.O. count and when the account was created.</li>
   <li><b>Sign-in sessions:</b> a hashed token for each device you are signed in on (at most 10).</li>
+  <li><b>Coin purchases:</b> if you buy coins, a record of each purchase (Stripe's payment session ID, the pack, the
+    amount and the date) so the coins are added exactly once.</li>
 </ul>
 
 <h2>What we don't store</h2>
 <ul>
-  <li>No email address, real name, age, location, contacts or payment details.</li>
+  <li>No email address, real name, age, location or contacts. Card details never reach us: payments are made on
+    Stripe's own page.</li>
   <li>No analytics, tracking pixels or advertising.</li>
   <li>The server briefly keeps the IP address of sign-in attempts <b>in memory</b> (for about a minute) to slow down
     password guessing. It is never written to disk.</li>
@@ -56,6 +59,8 @@ is sent to the game server to prove who you are. Clearing your browser's site da
 <ul>
   <li><b>Google Sign-In</b> (only if you choose it): Google handles the sign-in and tells the game your Google account ID.
     Google's own privacy policy applies to that step: <a href="https://policies.google.com/privacy">policies.google.com/privacy</a>.</li>
+  <li><b>Stripe</b> (only if you buy coins): Stripe processes the payment and the details you enter on its payment page.
+    Stripe's privacy policy applies to that: <a href="https://stripe.com/privacy">stripe.com/privacy</a>.</li>
   <li><b>Hosting:</b> the game server runs on Google Cloud and is reached through Cloudflare; the game itself is published
     on itch.io. These services process network traffic to deliver the game.</li>
 </ul>

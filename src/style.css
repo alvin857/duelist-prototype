@@ -834,11 +834,8 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .shop-item { --team: var(--sl-gold); display: flex; flex-direction: column; animation: sl-rise 0.45s cubic-bezier(.2, .9, .3, 1) both; }
 .shop-item-art { display: flex; justify-content: center; padding: 30px 0 14px; background: radial-gradient(60% 70% at 50% 60%, rgba(255, 210, 63, 0.22), transparent 70%); }
 .shop-box-art { width: 170px; height: auto; filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.5)); }
-.shop-box-seam { filter: drop-shadow(0 0 6px #ffd23f); }
 @media (prefers-reduced-motion: no-preference) {
   .shop-item:not(.sold-out) .shop-box-art { animation: float 3s ease-in-out infinite; }
-  .shop-box-seam { animation: seam-glow 1.8s ease-in-out infinite alternate; }
-  @keyframes seam-glow { from { opacity: 0.55; } to { opacity: 1; } }
 }
 .shop-item-body { display: flex; flex-direction: column; gap: 10px; padding: 4px 22px 22px; }
 .shop-item-name { margin: 0; font: 800 31px/1 var(--sl-display); letter-spacing: 0.01em; }
@@ -1391,3 +1388,18 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .lobby-row-code { margin-left: 6px; font-weight: 700; color: var(--sl-cyan); letter-spacing: 0.08em; }
 .lobby-row-count { font: 800 15px var(--sl-display); color: var(--sl-gold); }
 .sl-rule > span i { display: block; font: 600 10px var(--sl-display); font-style: normal; color: var(--sl-dim); }
+
+/* ---- v22: classic crate, coin packs ------------------------------------------------------------ */
+.shop-crate-line { margin: 0; font: 800 17px var(--sl-display); color: var(--sl-gold); text-align: center; }
+.coin-packs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+.coin-pack {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 14px 16px; border-radius: 16px;
+  background: linear-gradient(180deg, rgba(26, 84, 180, 0.95), rgba(9, 38, 96, 0.95)); border: 3px solid #1569c4;
+  box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.25), 0 6px 0 rgba(0, 20, 60, 0.3);
+}
+.coin-pack.best { border-color: #ffd23f; box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.25), 0 6px 0 rgba(0, 20, 60, 0.3), 0 0 22px rgba(255, 210, 63, 0.35); }
+.coin-pack-tag { position: absolute; top: -3px; right: -3px; padding: 4px 10px; border-radius: 0 14px 0 12px; background: #3ddc6a; color: #06214f; font: 800 13px var(--sl-display); }
+.coin-pack.best .coin-pack-tag { background: #ffd23f; }
+.coin-pile { width: 100%; height: 96px; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35)); }
+.coin-pack-amount { display: inline-flex; align-items: center; gap: 6px; font: 900 24px var(--sl-display); color: #fff; }
+.coin-pack-buy { width: 100%; min-height: 46px; font-size: 18px; }

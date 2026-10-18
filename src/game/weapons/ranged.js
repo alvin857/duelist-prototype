@@ -62,25 +62,6 @@ export const RANGED = {
     }],
   },
 
-  blades: {
-    name: 'Blades', category: 'ranged', hit: P.blades,
-    attach: [{ hand: 'handL', pieces: orb(0.3, P.blades, 0.25), art: 'chakram' }, { hand: 'handR', pieces: orb(0.3, P.blades, 0.25), art: 'chakram' }],
-    summary: 'Twin chakrams thrown like slower boomerangs. A gauge fills to link them with a stunning wire.',
-    primary: {
-      name: 'Blade Throw', cooldown: 0.7,
-      fire(ctx) { shoot(ctx, { speed: 13, r: 0.3, life: 2, returnAfter: 0.6, spin: 20, damage: P.blades.damage, push: 30, pierce: true, hitEvery: 0.4, style: 'chakram' }); },
-    },
-    abilities: [{
-      id: 'link', name: 'Shocking Link', color: '#3cd8ff', tags: ['Control', 'Stun', 'Defense'], cooldown: 5,
-      desc: 'When the square gauge is full, throw both blades with an electric wire between them that stuns enemies and blocks projectiles crossing it.',
-      fire(ctx) {
-        const a = shoot(ctx, { dir: rot(ctx.dir, 0.25), speed: 12, r: 0.3, life: 2.4, returnAfter: 0.9, spin: 20, damage: P.blades.damage, push: 30, pierce: true, style: 'chakram' });
-        const b = shoot(ctx, { dir: rot(ctx.dir, -0.25), speed: 12, r: 0.3, life: 2.4, returnAfter: 0.9, spin: -20, damage: P.blades.damage, push: 30, pierce: true, style: 'chakram' });
-        zone(ctx, { seg: [() => a.pos, () => b.pos], width: 0.25, life: 2.4, every: 0.3, damage: DMG.low, push: 10, status: { stun: 1.2 }, projectiles: 'destroy', style: 'wire', color: '#7fe8ff', onUpdate: (z) => { if (!a.alive || !b.alive) z.life = 0; } });
-      },
-    }],
-  },
-
   bomb: {
     name: 'Bomb', category: 'ranged', hit: P.bomb,
     attach: main(orb(0.35, P.bomb, 0.35)),

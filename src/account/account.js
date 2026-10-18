@@ -20,12 +20,13 @@ const GUEST = { status: 'guest', name: 'Guest', coins: 0, owned: new Set(STARTER
 const ADMIN_LOOKS = 'adminLooks'; // the playtest admin's outfit, kept on this device
 
 let googleClientId = null; // from the server's /api/config
+let payments = false; // coins can be bought (v22)
 let state = { ...GUEST, status: 'loading', googleClientId };
 let token = read(TOKEN);
 const listeners = new Set();
 
 function set(next) {
-  state = { ...next, googleClientId };
+  state = { ...next, googleClientId, payments };
   for (const l of listeners) l();
 }
 
@@ -42,7 +43,12 @@ function fromServer(a, offline = false) {
 
 // Whether this server offers Google sign-in (its OAuth client ID).
 async function loadConfig() {
-  try { googleClientId = (await api('config')).googleClientId ?? null; set(state); } catch { /* offline */ }
+  try {
+    const c = await api('config');
+    googleClientId = c.googleClientId ?? null;
+    payments = !!c.payments;
+    set(state);
+  } catch { /* offline */ }
 }
 
 // Drop the session on this device and fall back to guest.
@@ -164,6 +170,20 @@ export async function buyOffer(i) {
   return res;
 }
 
+// Buy a coin pack (v22): Stripe's payment page opens in a new tab (opened right away, so popup
+// blockers allow it); the coins arrive when Stripe confirms the payment to the server. Throws with
+// the server's message.
+export async function buyCoins(pack) {
+  const tab = window.open('', '_blank');
+  try {
+    const { url } = await api('coins/checkout', { token, body: { pack } });
+    if (tab) tab.location.href = url; else location.href = url;
+  } catch (e) {
+    tab?.close();
+    throw e;
+  }
+}
+
 // Quests (v21): { daily: { resetsAt, items: [{ id, progress, claimed }] }, weekly, special }.
 export const loadQuests = () => api('quests', { token });
 export async function claimQuest(id) {
@@ -179,4 +199,9 @@ export function useAccount() {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => state);
 }
 
-if (typeof window !== 'undefined') { refresh(); loadConfig(); }
+if (typeof window !== 'undefined') {
+  refresh();
+  loadConfig();
+  // Back from another tab (a coin purchase): pick up the new balance.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.status === 'signed-in') refresh(); });
+}
