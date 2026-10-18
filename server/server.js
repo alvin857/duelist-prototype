@@ -18,7 +18,7 @@ import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { PLAYTEST, handleApi, ownedFor } from './accounts.js';
+import { PLAYTEST, accountFor, creditKill, handleApi, ownedFor } from './accounts.js';
 import { ARENAS } from '../src/game/arenas.js';
 import { DEFAULT_SETTINGS } from '../src/game/constants.js';
 import { COLORS, Engine, MAX_PLAYERS } from '../src/game/engine.js';
@@ -265,6 +265,12 @@ function tick(room, step) {
   for (const c of own) { const p = engine.players[c.slot]; if (p) p.ack = c.sq !== undefined ? [c.sq, step - c.sqStep] : null; }
   if (step % SNAPSHOT_EVERY === 0) {
     const events = room.events.splice(0);
+    // Leaderboard: K.O.s scored by signed-in players (not their stand-in bots).
+    for (const e of events) {
+      if (e.type !== 'elim' || e.by === null || e.by === e.player) continue;
+      const s = room.slots[e.by];
+      if (s && s.clientId !== null) creditKill(room.clients.get(s.clientId)?.account);
+    }
     const msg = encodeSnapshot(engine, step, events);
     if (step % 50 === 0) msg.pg = room.slots.map((s) => pingOf(room, s));
     const snap = JSON.stringify(msg);
@@ -283,6 +289,7 @@ function onMessage(c, m) {
       if (rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'Server is full.' });
       const r = createRoom(c);
       c.owned = ownedFor(typeof m.token === 'string' ? m.token : null);
+      c.account = accountFor(typeof m.token === 'string' ? m.token : null);
       joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon));
       return;
     }
@@ -292,6 +299,7 @@ function onMessage(c, m) {
       if (!open && rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'Server is full.' });
       const r = open ?? createRoom(c, true);
       c.owned = ownedFor(typeof m.token === 'string' ? m.token : null);
+      c.account = accountFor(typeof m.token === 'string' ? m.token : null);
       joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon));
       scheduleAutoStart(r);
       broadcastRoom(r);
@@ -309,6 +317,7 @@ function onMessage(c, m) {
       const r = rooms.get(String(m.code ?? '').toUpperCase().trim());
       if (!r) return send(c, { t: 'error', msg: 'No room with that code.' });
       c.owned = ownedFor(typeof m.token === 'string' ? m.token : null);
+      c.account = accountFor(typeof m.token === 'string' ? m.token : null);
       joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon));
       return;
     }

@@ -6,6 +6,8 @@
 //   cross-site iframe where cookies are unreliable.
 //   Coins are paid by the server: the client opens a bot match (/api/match/start), and reports its
 //   stats when it ends; the server caps them by the real time elapsed and applies the economy rules.
+//   Leaderboard (v12): /api/leaderboard ranks accounts by K.O.s (bot games and online), weapons
+//   owned and coins.
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -42,7 +44,7 @@ function persist() {
 }
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
-const publicView = (u) => ({ name: u.name, admin: false, coins: u.coins, owned: u.owned });
+const publicView = (u) => ({ name: u.name, admin: false, coins: u.coins, owned: u.owned, kills: u.kills ?? 0 });
 
 async function hashPassword(password, salt = randomBytes(16).toString('hex')) {
   return { salt, hash: (await scryptAsync(password, salt, 64)).toString('hex') };
@@ -63,11 +65,48 @@ function userFor(req) {
   return null;
 }
 
+// The account behind a websocket player's token (null for guests and the playtest admin).
+export function accountFor(token) {
+  return token ? userFor({ headers: { authorization: `Bearer ${token}` } }) : null;
+}
+
 // The weapons a websocket player may use online (playtest: all; signed in: owned; else starters).
 export function ownedFor(token) {
   if (PLAYTEST) return new Set(WEAPON_KEYS);
-  const u = token ? userFor({ headers: { authorization: `Bearer ${token}` } }) : null;
+  const u = accountFor(token);
   return new Set(u ? u.owned : STARTER_WEAPONS);
+}
+
+// An online K.O. scored by a signed-in player (counted by the game server itself).
+export function creditKill(u) {
+  if (!u) return;
+  u.kills = (u.kills ?? 0) + 1;
+  boardCache = null;
+  persist();
+}
+
+// ---- Leaderboard -------------------------------------------------------------------------------
+const BOARD_SIZE = 25;
+const STATS = { kills: (u) => u.kills ?? 0, weapons: (u) => u.owned.length, coins: (u) => u.coins };
+let boardCache = null; // { at, ranked: { stat: [user…] } }
+function ranked() {
+  if (boardCache && Date.now() - boardCache.at < 10e3) return boardCache.ranked;
+  const users = Object.values(db.users);
+  const out = {};
+  for (const [k, f] of Object.entries(STATS)) out[k] = [...users].sort((a, b) => f(b) - f(a) || a.name.localeCompare(b.name));
+  boardCache = { at: Date.now(), ranked: out };
+  return out;
+}
+function leaderboard(me) {
+  const all = ranked();
+  const boards = {};
+  for (const [k, f] of Object.entries(STATS)) {
+    const list = all[k];
+    const row = (u, i) => ({ rank: i + 1, name: u.name, value: f(u) });
+    const i = me ? list.indexOf(me) : -1;
+    boards[k] = { top: list.slice(0, BOARD_SIZE).map(row), you: i >= 0 ? row(me, i) : null };
+  }
+  return { players: Object.keys(db.users).length, boards };
 }
 
 // ---- Rate limiting (sign-in attempts per address) ----------------------------------------------
@@ -115,6 +154,7 @@ export function handleApi(req, res) {
 async function route(req, res, path) {
   const ip = req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress;
   if (path === 'config') return send(res, 200, { playtest: PLAYTEST, boxCost: BOX_COST });
+  if (path === 'leaderboard') return send(res, 200, leaderboard(userFor(req)));
 
   if (path === 'signup' || path === 'login') {
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
@@ -169,14 +209,15 @@ async function route(req, res, path) {
     const elapsed = (Date.now() - m.start) / 1000;
     const num = (v, hi) => (Number.isFinite(v) ? Math.max(0, Math.min(hi, v)) : 0);
     // Stats can't beat the clock: survival at most the time elapsed, a K.O. at most every 1.5 s.
+    const kills = Math.floor(num(body.kills, 1 + elapsed / 1.5));
     const result = matchCoins({
       survived: num(body.survived, elapsed),
-      kills: Math.floor(num(body.kills, 1 + elapsed / 1.5)),
+      kills,
       won: !!body.won && elapsed > 5,
       gameMode: m.gameMode,
       botLevel: m.botLevel,
     });
-    if (u) { u.coins += result.coins; persist(); }
+    if (u) { u.coins += result.coins; u.kills = (u.kills ?? 0) + kills; boardCache = null; persist(); }
     return send(res, 200, { ...result, account: acct() });
   }
 
@@ -187,6 +228,7 @@ async function route(req, res, path) {
     if (u) {
       u.coins -= BOX_COST;
       if (!duplicate) u.owned.push(weapon);
+      boardCache = null;
       persist();
     }
     return send(res, 200, { weapon, name: WEAPONS[weapon].name, duplicate, account: acct() });

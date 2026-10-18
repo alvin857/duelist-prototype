@@ -14,6 +14,7 @@ import Online from './ui/Online.jsx';
 import AccountPanel from './ui/AccountPanel.jsx';
 import SettingsMenu, { MATCH_RULES } from './ui/Settings.jsx';
 import WeaponBox from './ui/WeaponBox.jsx';
+import Leaderboard from './ui/Leaderboard.jsx';
 import Setup from './ui/Setup.jsx';
 import { uiAmbient } from './ui/uiParticles.js';
 import StageMount from './ui/stage/StageMount.jsx';
@@ -37,7 +38,7 @@ export default function App() {
   // Match rules from game setup (v11; earlier versions kept them in settings, so start from those).
   const [rules, setRulesRaw] = useState(() => load('rules', null)
     ?? Object.fromEntries(MATCH_RULES.map((r) => [r.key, load('settings', {})[r.key] ?? r.def])));
-  const [panel, setPanel] = useState(null); // 'settings' | 'account' | 'box' (drop-downs over the menu)
+  const [panel, setPanel] = useState(null); // 'settings' | 'account' | 'box' | 'leaderboard' (over the menu)
   const [reward, setReward] = useState(null);
   const [toast, setToast] = useState('');
   const engineRef = useRef(null);
@@ -171,12 +172,14 @@ export default function App() {
         onSettings={() => setPanel('settings')}
         onAccount={() => setPanel('account')}
         onBox={() => setPanel('box')}
+        onLeaderboard={() => setPanel('leaderboard')}
         onCatalog={() => setScreen('catalog')}
         onHelp={() => setHelp(true)}
       />
       {panel === 'settings' && <SettingsMenu settings={settings} setSettings={setSettings} touch={touch} setTouch={setTouch} onClose={() => setPanel(null)} />}
       {panel === 'account' && <AccountPanel onClose={() => setPanel(null)} />}
       {panel === 'box' && <WeaponBox onClose={() => setPanel(null)} />}
+      {panel === 'leaderboard' && <Leaderboard onClose={() => setPanel(null)} />}
       {toast && <div className="toast coins">{toast}</div>}
       {help && (
         <div className="overlay" onClick={() => setHelp(false)}>
