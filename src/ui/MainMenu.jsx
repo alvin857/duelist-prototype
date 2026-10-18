@@ -1,4 +1,5 @@
 import { useAccount } from '../account/account.js';
+import { privacyUrl } from '../account/api.js';
 import GameCanvas from '../GameCanvas.jsx';
 import { DEFAULT_SETTINGS } from '../game/constants.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
@@ -115,6 +116,7 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
           </div>
         </aside>
       </main>
+      <footer className="io-foot"><a href={privacyUrl()} target="_blank" rel="noopener noreferrer">Privacy policy</a></footer>
     </div>
   );
 }

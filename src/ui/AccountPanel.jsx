@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { changePassword, deleteAccount, linkGoogle, signIn, signInWithGoogle, signOut, signOutEverywhere, signUp, useAccount } from '../account/account.js';
 import GoogleButton from './GoogleButton.jsx';
+import { privacyUrl } from '../account/api.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
 import { CoinGlyph, Modal, ModalHead, Seg } from './sleek.jsx';
 
@@ -63,6 +64,7 @@ function SignInForm({ offline }) {
       <p className="sl-note">
         {offline ? 'Can’t reach the game server right now. ' : ''}
         Guests play with the 6 starter weapons. Sign in to earn coins in 1-player games and unlock more in the shop.
+        {' '}<a href={privacyUrl()} target="_blank" rel="noopener noreferrer">Privacy policy</a>
       </p>
     </form>
   );

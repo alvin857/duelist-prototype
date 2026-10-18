@@ -7,6 +7,9 @@ export function apiUrl(path) {
   return `${BASE}/api/${path}`;
 }
 
+// The privacy policy page the game server serves.
+export const privacyUrl = () => `${BASE || location.origin}/privacy`;
+
 export function wsUrl() {
   if (BASE) return `${BASE.replace(/^http/, 'ws')}/ws`;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';

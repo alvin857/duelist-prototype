@@ -1236,3 +1236,6 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .io-or { display: flex; align-items: center; gap: 10px; color: var(--sl-dim); font: 600 13px var(--sl-body); }
 .io-or::before, .io-or::after { content: ''; flex: 1; height: 2px; border-radius: 1px; background: rgba(140, 200, 255, 0.2); }
 .io-google-link { display: flex; flex-direction: column; gap: 8px; }
+.io-foot { position: relative; z-index: 1; display: flex; justify-content: flex-end; padding: 0 22px 14px; }
+.io-foot a, .sl-note a { color: #bfe6ff; font: 600 13px var(--sl-body); }
+.io-foot a:hover, .sl-note a:hover { color: #fff; }

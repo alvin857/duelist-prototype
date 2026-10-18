@@ -13,7 +13,7 @@
 //   weapons their account owns (create / quick / join carry its token).
 //   Prediction: inputs carry the client's step number (sq); snapshots echo, per player, the last
 //   sq applied and how many ticks ago, so the client can reconcile its predicted fighter.
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,8 +35,23 @@ const VOTE_TIME = 30000; // ms to vote for a rematch
 // ---- Static files ------------------------------------------------------------------------------
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 
+// Privacy policy (v16, linked from the game and Google's sign-in screen). CONTACT_EMAIL sets the
+// contact line; without it, players are pointed at the game's itch.io page.
+const PRIVACY = join(dirname(fileURLToPath(import.meta.url)), 'privacy.html');
+const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function privacyPage() {
+  const email = process.env.CONTACT_EMAIL;
+  return readFileSync(PRIVACY, 'utf8')
+    .replace('{{contact}}', email ? `Email <a href="mailto:${esc(email)}">${esc(email)}</a>.` : 'Leave a comment on the game’s itch.io page, or message the developer there.');
+}
+
 const server = createServer((req, res) => {
   if (handleApi(req, res)) return;
+  if (new URL(req.url, 'http://x').pathname.replace(/\/$/, '') === '/privacy') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+    res.end(privacyPage());
+    return;
+  }
   if (!existsSync(ROOT)) {
     res.writeHead(200, { 'content-type': 'text/plain' });
     res.end('Game server running. Build the client with `npm run build` (or use `npm run host`) to serve it from here.');

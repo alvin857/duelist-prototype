@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stick Duelist · Privacy policy</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; font: 16px/1.6 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #0b4ea8; color: #10203f; }
+  main { max-width: 760px; margin: 32px auto; padding: 28px 32px; background: #fff; border-radius: 16px; box-shadow: 0 6px 0 rgba(0, 20, 60, 0.25); }
+  h1 { margin-top: 0; font-size: 30px; }
+  h2 { margin-top: 28px; font-size: 20px; }
+  code { background: #eef3fb; padding: 1px 5px; border-radius: 4px; }
+  .muted { color: #5a6b88; }
+  @media (prefers-color-scheme: dark) {
+    main { background: #0d2a5c; color: #e6f1ff; }
+    code { background: #173a75; }
+    .muted { color: #a9c6ee; }
+  }
+  @media (max-width: 600px) { main { margin: 0; border-radius: 0; padding: 20px; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Stick Duelist privacy policy</h1>
+<p class="muted">Last updated: 18 October 2026</p>
+
+<p>Stick Duelist is a free browser game. This page explains what the game stores about you, why, and
+how to have it removed. In short: we keep only what the game needs to save your progress, we never
+sell it or show ads, and you can delete your account at any time from inside the game.</p>
+
+<h2>What we store when you make an account</h2>
+<ul>
+  <li><b>Your player name</b>, which other players see (for example on the leaderboard and in online rooms).</li>
+  <li><b>Your password, if you set one</b>, stored only as a salted scrypt hash. Nobody, including us, can read it back.</li>
+  <li><b>If you sign in with Google:</b> Google's numeric ID for your Google account, so we can recognise you next time.
+    We do <b>not</b> store your email address, profile picture or anything else from your Google account.</li>
+  <li><b>Game progress:</b> your coins, the weapons you own, your K.O. count and when the account was created.</li>
+  <li><b>Sign-in sessions:</b> a hashed token for each device you are signed in on (at most 10).</li>
+</ul>
+
+<h2>What we don't store</h2>
+<ul>
+  <li>No email address, real name, age, location, contacts or payment details.</li>
+  <li>No analytics, tracking pixels or advertising.</li>
+  <li>The server briefly keeps the IP address of sign-in attempts <b>in memory</b> (for about a minute) to slow down
+    password guessing. It is never written to disk.</li>
+</ul>
+
+<h2>On your device</h2>
+<p>The game saves your settings (volume, controls, key bindings and similar), the last weapon and name you used online,
+and your sign-in token in your browser's local storage. These never leave your device except the sign-in token, which
+is sent to the game server to prove who you are. Clearing your browser's site data removes them.</p>
+
+<h2>Who else is involved</h2>
+<ul>
+  <li><b>Google Sign-In</b> (only if you choose it): Google handles the sign-in and tells the game your Google account ID.
+    Google's own privacy policy applies to that step: <a href="https://policies.google.com/privacy">policies.google.com/privacy</a>.</li>
+  <li><b>Hosting:</b> the game server runs on Google Cloud and is reached through Cloudflare; the game itself is published
+    on itch.io. These services process network traffic to deliver the game.</li>
+</ul>
+<p>We don't sell, rent or share your data with anyone else.</p>
+
+<h2>How long we keep it, and deleting it</h2>
+<p>Your account stays until you delete it. To delete it: open the game, go to <b>Settings → Account</b> (or tap your name on
+the main menu) and choose <b>Delete account</b>. Your account is removed from the live server immediately. The server
+keeps daily backups for recovery from accidents for 30 days, so a deleted account is gone from those within
+30 days too.</p>
+<p>You can also ask for your account data or its deletion by contacting us (below).</p>
+
+<h2>Children</h2>
+<p>The game doesn't ask for age or any personal details. If you are a parent and want a child's account removed, contact
+us with the player name.</p>
+
+<h2>Changes</h2>
+<p>If this policy changes, the date at the top changes too.</p>
+
+<h2>Contact</h2>
+<p>{{contact}}</p>
+</main>
+</body>
+</html>
