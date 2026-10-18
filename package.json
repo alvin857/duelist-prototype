@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "server": "node server/server.js",
     "host": "vite build && PLAYTEST=1 node server/server.js",
-    "accounts": "node server/server.js"
+    "accounts": "node server/server.js",
+    "test:site": "node tools/site-test.mjs"
   },
   "dependencies": {
     "pixi.js": "8.22.0",

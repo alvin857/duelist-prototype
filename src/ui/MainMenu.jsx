@@ -3,6 +3,7 @@ import { privacyUrl } from '../account/api.js';
 import GameCanvas from '../GameCanvas.jsx';
 import { DEFAULT_SETTINGS } from '../game/constants.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
+import { ITCH_URL, SITE_URL, onItch } from '../site.js';
 import { CoinGlyph } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
 
@@ -17,6 +18,7 @@ const BATTLE = {
 
 // Newest first; shown in the "What's new" panel.
 const CHANGES = [
+  ['v18', 'Now called Stickmen Party! Links between stickmen.party and the itch.io page, and website tidy-ups.'],
   ['v17', 'Smarter bots that find their way between platforms, a new HUD and a kill feed. Now at stickmen.party!'],
   ['v16', 'Sign in with Google, or link Google to your existing account.'],
   ['v15', 'New settings: key rebinding, reduce flashing, FPS counter, interface size, touch options and more.'],
@@ -54,6 +56,30 @@ function Tile({ tone, icon, label, onClick }) {
   );
 }
 
+// itch.io's mark, simplified: the storefront awning over a controller face.
+const ItchLogo = () => (
+  <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+    <path fill="currentColor" d="M4.2 3h15.6l2.2 3.4v1.4a2.2 2.2 0 0 1-4 1.2 2.2 2.2 0 0 1-4 0 2.2 2.2 0 0 1-4 0 2.2 2.2 0 0 1-4 0A2.2 2.2 0 0 1 2 7.8V6.4zM3.4 10.6a3.6 3.6 0 0 0 4.6-.4 3.6 3.6 0 0 0 4 .7 3.6 3.6 0 0 0 4-.7 3.6 3.6 0 0 0 4.6.4c.4 3.2.4 6.2-.3 8.4-.9 1.4-5 2-8.3 2s-7.4-.6-8.3-2c-.7-2.2-.7-5.2-.3-8.4zM9 13.4l-1.4 1.8L9 17h1.2l-.6-1.8.6-1.8zm6 0h-1.2l.6 1.8-.6 1.8H15l1.4-1.8z" />
+  </svg>
+);
+
+// Links between the two homes; the one you're on says so instead.
+function SiteLinks() {
+  const itch = onItch();
+  return (
+    <div className="io-sites">
+      <a className="io-site io-site-web" href={SITE_URL} target="_blank" rel="noopener noreferrer">
+        <img src={`${import.meta.env.BASE_URL}favicon.svg`} width="26" height="26" alt="" />
+        <span><b>stickmen.party</b><small>{itch ? 'Official website' : 'You’re here'}</small></span>
+      </a>
+      <a className="io-site io-site-itch" href={ITCH_URL} target="_blank" rel="noopener noreferrer">
+        <ItchLogo />
+        <span><b>itch.io</b><small>{itch ? 'You’re here' : 'Rate the game'}</small></span>
+      </a>
+    </div>
+  );
+}
+
 function AccountBox({ onAccount }) {
   const a = useAccount();
   if (a.status === 'loading') return <p className="sl-note">Connecting…</p>;
@@ -81,7 +107,7 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
     <div className="screen sl-screen io-menu">
       {legacy ? <div className="sl-bg" aria-hidden="true" /> : <MenuBattle />}
       <div className="io-wash" aria-hidden="true" />
-      <StageMount backdrop={{ kind: 'none' }} />
+      <StageMount />
       <main className="io-layout">
         <aside className="io-panel io-news">
           <h2 className="io-head">What’s new</h2>
@@ -91,7 +117,7 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
         </aside>
 
         <section className="io-center">
-          <h1 className="io-logo">Stick<span>Duelist</span></h1>
+          <h1 className="io-logo">Stickmen<span>Party</span></h1>
           <div className="io-panel io-play">
             <button className="io-play-btn" onClick={() => onMode('bot')}>
               <b>Play</b><small>1 player · duel the CPU</small>
@@ -114,6 +140,7 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
               <Tile tone="io-teal" icon="settings" label="Settings" onClick={onSettings} />
               <Tile tone="io-orange" icon="controls" label="Controls" onClick={onHelp} />
             </div>
+            <SiteLinks />
           </div>
         </aside>
       </main>

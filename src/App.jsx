@@ -173,7 +173,7 @@ export default function App() {
     return (
       <div className="game">
         <GameCanvas config={config} onEvent={match.onEvent} paused={paused} touchRef={touchRef} local={local} touch={touch} engineRef={engineRef} />
-        <StageMount backdrop={{ kind: 'none' }} />
+        <StageMount />
         {settings.Banners !== 'off' && moves.banners.map((b) => b && <MoveBanner key={b.key} event={b} small={settings.Banners === 'small'} />)}
         {settings.ShowStats && <PerfMeter />}
         <KillFeed feed={match.feed} low={touch} />

@@ -103,7 +103,7 @@ export default function Online({ onBack, touch, settings = {} }) {
   const go = (m) => connect().send({ ...m, name: who(), weapon, token: authToken() });
   return (
     <div className="screen sl-screen online-screen">
-      <StageMount backdrop={{ kind: 'none' }} />
+      <StageMount />
       <div className="sl-bg" aria-hidden="true" />
       <ScreenHeader onBack={onBack} kicker="Multiplayer" title="Online" />
       <main className="online-main">
@@ -175,7 +175,7 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
   const di = Math.max(0, dmgSteps.indexOf(s0.DamageMultiplier));
   return (
     <div className="screen sl-screen lobby-screen" style={{ '--team': me?.color ?? '#2fb4ff' }}>
-      <StageMount backdrop={{ kind: 'none' }} />
+      <StageMount />
       <div className="sl-bg" aria-hidden="true" />
       <ScreenHeader onBack={onLeave} backLabel="Leave" kicker={room.public ? 'Quick match' : 'Private room'} title={`Room ${room.code}`}
         right={!room.public && <button className="sl-btn small" onClick={() => navigator.clipboard?.writeText(share)}>Copy invite link</button>} />
@@ -406,7 +406,7 @@ function NetGame({ client, start, room, match, touch, touchRef, ping, settings, 
   return (
     <div className="game">
       <div ref={hostRef} className="game-view" />
-      <StageMount backdrop={{ kind: 'none' }} />
+      <StageMount />
       {settings.Banners !== 'off' && moves.banners.map((b) => b && <MoveBanner key={b.key} event={b} small={settings.Banners === 'small'} />)}
       {settings.ShowStats && <PerfMeter ping={ping} />}
       <KillFeed feed={match.feed} low={touch} />

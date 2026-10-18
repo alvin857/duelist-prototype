@@ -1092,7 +1092,7 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 }
 .io-menu .menu-battle::after { display: none; }
 .io-layout {
-  flex: 1; display: grid; grid-template-columns: 250px 1fr 260px; gap: 22px; align-items: start;
+  flex: 1 0 auto; display: grid; grid-template-columns: 250px 1fr 260px; gap: 22px; align-items: start;
   width: 100%; padding: 22px; min-height: 100%;
 }
 .io-panel {
@@ -1149,6 +1149,17 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .io-orange { --face: #c9812e; --edge: #7d4c15; }
 .io-tile:active { transform: translateY(2px); }
 .io-tile svg { filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.35)); }
+.io-sites { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 10px; }
+.io-site {
+  display: flex; align-items: center; gap: 7px; padding: 6px 7px; border-radius: 10px; text-decoration: none; color: #fff; min-width: 0;
+  border: 2px solid rgba(0, 25, 70, 0.55); background: rgba(255, 255, 255, 0.1); box-shadow: var(--io-edge); transition: background 0.15s;
+}
+.io-site:hover { background: rgba(255, 255, 255, 0.2); }
+.io-site img, .io-site svg { flex: none; width: 24px; height: 24px; border-radius: 6px; }
+.io-site-itch svg { color: #fa5c5c; }
+.io-site span { display: flex; flex-direction: column; min-width: 0; }
+.io-site b { font: 700 13px var(--sl-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.io-site small { font: 600 11px var(--sl-body); color: var(--sl-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (prefers-reduced-motion: no-preference) {
   .io-logo { animation: io-bob 3.2s ease-in-out infinite; }
   @keyframes io-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
@@ -1156,6 +1167,7 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 }
 @media (max-width: 900px) {
   .io-layout { grid-template-columns: 1fr; padding: 14px; gap: 14px; }
+  .io-sites { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .io-center { order: -1; padding-top: 2vh; }
   .io-side { order: 0; }
   .io-news { order: 1; }

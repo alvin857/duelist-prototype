@@ -4,3 +4,5 @@ dist/
 itch/
 server/data/
 *.zip
+dist.new/
+dist.old/

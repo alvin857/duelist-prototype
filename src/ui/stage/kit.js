@@ -2,12 +2,11 @@ import { rgbOf } from '../../game/pixiParticles.js';
 
 // Shared look for the PixiJS UI stage: the duelist palette (ink outlines, white rims, the blue
 // menu, Lilita One lettering) pushed toward a platform-fighter presentation (skewed panels, light
-// rays, halftone dots, hot damage numbers).
+// rays, hot damage numbers).
 
 export const INK = 0x141826;
-export const NAVY = 0x16295a;
 export const FONT = "'Lilita One', 'Arial Rounded MT Bold', sans-serif";
-export const SKEW = -0.2; // text / panel slant (radians-ish skew, as Pixi skew.x)
+const SKEW = -0.2; // text / panel slant (radians-ish skew, as Pixi skew.x)
 
 export const toNum = (c) => { const [r, g, b] = rgbOf(c); return (r << 16) | (g << 8) | b; };
 export const rgba = (c, a) => { const [r, g, b] = rgbOf(c); return `rgba(${r | 0},${g | 0},${b | 0},${a})`; };
@@ -46,12 +45,6 @@ function canvasTex(PIXI, w, h, draw) {
 
 export function makeTextures(PIXI) {
   return {
-    // Backdrop: soft blue centre to a deep navy rim.
-    bg: canvasTex(PIXI, 256, 256, (g, w, h) => {
-      const gr = g.createRadialGradient(w * 0.5, h * 0.58, 0, w * 0.5, h * 0.58, w * 0.78);
-      gr.addColorStop(0, '#2f7fcc'); gr.addColorStop(0.45, '#1c4f93'); gr.addColorStop(1, '#0a1838');
-      g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    }),
     // Light burst: 28 alternating rays fading out from the centre.
     rays: canvasTex(PIXI, 512, 512, (g, w) => {
       const c = w / 2;
@@ -63,18 +56,6 @@ export function makeTextures(PIXI) {
         const a0 = (i / n) * Math.PI * 2, a1 = a0 + (Math.PI / n) * (0.55 + 0.4 * ((i * 7) % 3) / 2);
         g.beginPath(); g.moveTo(c, c); g.arc(c, c, c, a0, a1); g.closePath(); g.fill();
       }
-    }),
-    // Halftone dot tile.
-    dots: canvasTex(PIXI, 24, 24, (g) => {
-      g.fillStyle = '#fff';
-      g.beginPath(); g.arc(6, 6, 2.6, 0, Math.PI * 2); g.fill();
-      g.beginPath(); g.arc(18, 18, 2.6, 0, Math.PI * 2); g.fill();
-    }),
-    // Vertical fade (opaque at the bottom) for player slots and bands.
-    fadeUp: canvasTex(PIXI, 4, 256, (g, w, h) => {
-      const gr = g.createLinearGradient(0, 0, 0, h);
-      gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0.95)');
-      g.fillStyle = gr; g.fillRect(0, 0, w, h);
     }),
     // Horizontal fade (opaque at the left) for plate colour bands.
     fadeRight: canvasTex(PIXI, 256, 4, (g, w, h) => {
@@ -107,14 +88,10 @@ export function label(PIXI, text, size, { fill = '#ffffff', stroke = size / 6, s
   return t;
 }
 
-// Parallelogram with its top edge shifted right by `slant` px.
-export function para(g, x, y, w, h, slant) {
-  return g.poly([x + slant, y, x + w + slant, y, x + w, y + h, x, y + h]);
-}
 
 // ---- Menu look for the game HUD (v13 panels, v14 .io style: Rubik, rounded blue panels) ----------
 
-export const SLEEK_FONT = "'Rubik', 'Arial Rounded MT Bold', sans-serif";
+const SLEEK_FONT = "'Rubik', 'Arial Rounded MT Bold', sans-serif";
 export const PANEL = 0x082a6c;
 export const GOLD = 0xffd23f;
 export const DIM = '#a9c6ee';

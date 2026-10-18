@@ -116,7 +116,7 @@ export default function Shop({ onBack }) {
 
   return (
     <div className="screen sl-screen shop-screen">
-      <StageMount backdrop={{ kind: 'none' }} />
+      <StageMount />
       <div className="sl-bg" aria-hidden="true" />
       <ScreenHeader onBack={onBack} kicker="Store" title="Shop"
         right={<span className="sl-wallet"><CoinGlyph size={20} />{admin ? '∞' : a.coins ?? '–'}</span>} />

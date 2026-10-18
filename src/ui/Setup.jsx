@@ -99,7 +99,7 @@ export default function Setup({ setup, setSetup, rules, setRules, classicControl
 
   return (
     <div className="screen sl-setup" style={{ '--p1': COLORS[0], '--p2': COLORS[1] }}>
-      <StageMount backdrop={{ kind: 'none' }} />
+      <StageMount />
       <div className="sl-bg" aria-hidden="true" />
       <ScreenHeader onBack={onBack} kicker={mode === 'bot' ? '1 player · versus CPU' : '2 player · same screen'} title="Match setup" />
 

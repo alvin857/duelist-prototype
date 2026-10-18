@@ -15,7 +15,7 @@
 //   sq applied and how many ticks ago, so the client can reconcile its predicted fighter.
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { dirname, extname, join, normalize, sep } from 'node:path';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { PLAYTEST, accountFor, creditKill, handleApi, ownedFor } from './accounts.js';
@@ -26,7 +26,7 @@ import { WEAPONS, WEAPON_KEYS } from '../src/game/weapons/index.js';
 import { SNAPSHOT_EVERY, TICK, cleanName, encodeSnapshot } from '../src/net/protocol.js';
 
 const PORT = Number(process.env.PORT) || 8787;
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
+const ROOT = resolve(process.env.STATIC_DIR || join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')); // STATIC_DIR: tests
 const MAX_ROOMS = 50;
 const MSG_PER_SEC = 90; // inputs arrive at ~30 Hz; leave headroom for lobby clicks
 const QUICK_START = 5000; // ms after a quick-match room has 2+ players
@@ -441,5 +441,5 @@ wss.on('connection', (ws) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Stick Duelist server on http://localhost:${PORT}  (WebSocket /ws)${PLAYTEST ? '  [playtest: everyone is admin]' : ''}${existsSync(ROOT) ? '' : '  [no dist/ yet: run npm run build]'}`);
+  console.log(`Stickmen Party server on http://localhost:${PORT}  (WebSocket /ws)${PLAYTEST ? '  [playtest: everyone is admin]' : ''}${existsSync(ROOT) ? '' : '  [no dist/ yet: run npm run build]'}`);
 });

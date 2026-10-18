@@ -92,7 +92,7 @@ export default function Catalog({ onBack }) {
   const total = Object.keys(WEAPONS).length;
   return (
     <div className="screen sl-screen catalog-screen">
-      <StageMount backdrop={{ kind: 'none' }} />
+      <StageMount />
       <div className="sl-bg" aria-hidden="true" />
       <ScreenHeader onBack={onBack} kicker="Arsenal" title="Weapons"
         right={<span className="sl-count"><b>{owned.size}</b>/{total} unlocked</span>} />

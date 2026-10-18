@@ -1,9 +1,10 @@
-# Build the itch.io version and upload it with butler on every push to main (or by hand from the
-# Actions tab). Needs, in the repo's Settings → Secrets and variables → Actions:
+# On every push to main (or by hand from the Actions tab): build the website and test it against
+# the real server (tools/site-test.mjs), then, only if that passes, build the itch.io version and
+# upload it with butler. Needs, in the repo's Settings → Secrets and variables → Actions:
 #   secret   BUTLER_API_KEY   itch.io → Settings → API keys → Generate new API key
-#   variable ITCH_GAME        user/game, e.g. alvin857/stick-duelist (from the game's itch.io URL)
+#   variable ITCH_GAME        user/game, e.g. alvin857/stickman (from the game's itch.io URL)
 #   variable SERVER_URL       the game server the build talks to, e.g. https://stickmen.party
-name: itch.io
+name: Website test & itch.io
 
 on:
   push:
@@ -15,7 +16,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  site:
+    name: Website build test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the website
+        run: npm run build
+
+      - name: Test it on the game server
+        run: npm run test:site
+
   deploy:
+    name: Deploy to itch.io
+    needs: site
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +50,9 @@ jobs:
       - run: npm ci
 
       - name: Build for itch.io
-        run: npm run build:itch
+        run: |
+          npm run build:itch
+          test -f itch/index.html && grep -q '<title>Stickmen Party' itch/index.html
         env:
           VITE_SERVER_URL: ${{ vars.SERVER_URL }}
 
