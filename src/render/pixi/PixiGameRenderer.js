@@ -179,7 +179,7 @@ export class PixiGameRenderer {
     this.front.end(w, h);
     // effects, particles, shields, numbers, overlay: native
     this.effects.sync(world);
-    this.flashes.sync(world, tier.impactFlash);
+    this.flashes.sync(world, tier.impactFlash && !displayPrefs().calm);
     this.particles.sync(world, readySparkles(world));
     this.overlay.sync(f, dpr, opts);
 

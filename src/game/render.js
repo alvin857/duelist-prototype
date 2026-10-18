@@ -243,14 +243,19 @@ export function drawAbilityPanels(ctx, f, opts = {}) {
   if (!opts.plates) for (const i of opts.local ?? []) if (engine.players[i]) drawAbilityPanel(ctx, engine.players[i], i, w, h, opts.local.length, opts.panelTop);
 }
 
-// Lightning strikes (map art) and 'flash' effects over the whole screen.
+// Lightning strikes (map art) and 'flash' effects over the whole screen. Settings → Reduce
+// flashing drops the flashes and keeps only a faint trace of lightning.
 export function screenFlashes(f) {
   const out = [];
-  const strike = f.art?.flash?.(f.engine.time) ?? 0;
+  const calm = displayPrefs().calm;
+  const strike = (f.art?.flash?.(f.engine.time) ?? 0) * (calm ? 0.15 : 1);
   if (strike > 0) out.push({ color: '#dce6ff', alpha: strike });
-  for (const fx of f.engine.effects) if (fx.kind === 'flash') out.push({ color: fx.color, alpha: (fx.life / fx.max) * 0.35 });
+  if (!calm) for (const fx of f.engine.effects) if (fx.kind === 'flash') out.push({ color: fx.color, alpha: (fx.life / fx.max) * 0.35 });
   return out;
 }
+
+// Settings → Damage numbers off hides the numbers but keeps word callouts (PARRY! etc.).
+export const showNumber = (fx) => displayPrefs().numbers || !/\d/.test(fx.text);
 
 function drawFlashes(ctx, f) {
   for (const fl of screenFlashes(f)) {
@@ -890,7 +895,7 @@ function drawNumbers(ctx, engine) {
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   for (const fx of engine.effects) {
-    if (fx.kind !== 'num') continue;
+    if (fx.kind !== 'num' || !showNumber(fx)) continue;
     const k = fx.life / fx.max;
     const size = (fx.big ? 0.95 : 0.7) * (1 + (1 - k) * 0.15);
     ctx.save();

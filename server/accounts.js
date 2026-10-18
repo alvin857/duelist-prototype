@@ -8,6 +8,8 @@
 //   stats when it ends; the server caps them by the real time elapsed and applies the economy rules.
 //   Leaderboard (v12): /api/leaderboard ranks accounts by K.O.s (bot games and online), weapons
 //   owned and coins.
+//   Account management (v15): /api/password, /api/logout-all and /api/delete, each confirmed with
+//   the current password.
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -191,6 +193,33 @@ async function route(req, res, path) {
 
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
   const body = await readBody(req);
+
+  // Account management (v15): each needs the current password (rate-limited like sign-in).
+  if (path === 'password' || path === 'logout-all' || path === 'delete') {
+    if (!u) return send(res, 400, { error: 'The playtest admin account can’t be changed' });
+    if (limited(ip)) return send(res, 429, { error: 'Too many attempts, wait a minute' });
+    const { hash } = await hashPassword(String(body.password ?? ''), u.salt);
+    if (!timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(u.hash, 'hex'))) return send(res, 401, { error: 'Wrong password' });
+    const current = sha(/^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1] ?? '');
+    if (path === 'password') {
+      const next = String(body.newPassword ?? '');
+      if (next.length < 6 || next.length > 128) return send(res, 400, { error: 'New password: at least 6 characters' });
+      Object.assign(u, await hashPassword(next));
+      u.sessions = u.sessions.filter((x) => x.h === current); // other devices are signed out
+      persist();
+      return send(res, 200, { account: publicView(u) });
+    }
+    if (path === 'logout-all') {
+      u.sessions = [];
+      persist();
+      return send(res, 200, {});
+    }
+    delete db.users[u.name.toLowerCase()];
+    for (const [k, m] of matches) if (m.user === u.name) matches.delete(k);
+    boardCache = null;
+    persist();
+    return send(res, 200, {});
+  }
 
   if (path === 'match/start') {
     const id = randomBytes(12).toString('base64url');

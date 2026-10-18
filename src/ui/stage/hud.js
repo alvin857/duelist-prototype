@@ -1,5 +1,6 @@
 import { nextSpecial } from '../../game/abilities.js';
 import { MAX_HP } from '../../game/constants.js';
+import { displayPrefs } from '../../render/prefs.js';
 import { paintWeapon } from '../Previews.jsx';
 import { DIM, GOLD, PANEL, clamp01, clipped, heat, sleekText, toNum } from './kit.js';
 
@@ -75,12 +76,13 @@ export class Hud {
     const top = !!src.top;
     const platesW = n * (PW + GAP) - GAP;
     const panelsW = m ? m * (AW + GAP) - GAP : 0;
-    const hScale = Math.min(1, h / 520);
+    const u = displayPrefs().uiScale; // Settings → Interface size
+    const hScale = Math.min(1, h / 520) * u;
     // Side by side when both fit at a readable size; otherwise panels get their own row.
     const sideBySide = (w - 2 * EDGE - (m ? GAP * 2 : 0)) / (platesW + panelsW);
     const stacked = sideBySide < 0.62;
-    const s = Math.min(hScale, stacked ? (w - 2 * EDGE) / platesW : sideBySide, 1);
-    const sa = stacked ? Math.min(hScale, (w - 2 * EDGE) / Math.max(1, panelsW), 1) : s;
+    const s = Math.min(hScale, stacked ? (w - 2 * EDGE) / platesW : sideBySide, u);
+    const sa = stacked ? Math.min(hScale, (w - 2 * EDGE) / Math.max(1, panelsW), u) : s;
     const plateY = top ? 66 : h - (PH + 14) * s;
     const panelY = !stacked ? (top ? 66 : h - (AH + 12) * sa)
       : top ? plateY + (PH + 30) * s : plateY - (AH + 34) * sa;

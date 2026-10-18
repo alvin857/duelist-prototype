@@ -1,5 +1,5 @@
 import { CHAR_SCALE as S, CONTROL } from '../../game/constants.js';
-import { fistShape, quakePath } from '../../game/render.js';
+import { fistShape, quakePath, showNumber } from '../../game/render.js';
 
 // Native world-space effects (world units, inside the camera container), drawn like render.js
 // drawEffects / drawShieldRing / drawNumbers:
@@ -82,7 +82,7 @@ export class EffectLayer {
       } else if (fx.kind === 'text') {
         seen.add(fx);
         this.callout(fx, k);
-      } else if (fx.kind === 'num') {
+      } else if (fx.kind === 'num' && showNumber(fx)) {
         seen.add(fx);
         this.number(fx, k);
       }

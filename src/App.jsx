@@ -5,6 +5,8 @@ import GameCanvas from './GameCanvas.jsx';
 import { DEFAULT_SETTINGS } from './game/constants.js';
 import { COLORS } from './game/engine.js';
 import { setDisplayPrefs } from './render/prefs.js';
+import { keyBindings, keyLabel, setKeyBindings } from './game/keys.js';
+import PerfMeter from './ui/PerfMeter.jsx';
 import { MoveBanner } from './ui/AbilityBanner.jsx';
 import Catalog from './ui/Catalog.jsx';
 import Hud from './ui/Hud.jsx';
@@ -30,13 +32,19 @@ const save = (k, v) => {
   try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ }
 };
 
-const ARCADE_KEYS = [
-  ['Move', 'A / D', '← / →'], ['Jump (double jump)', 'W or Space', '↑'], ['Shield (hold)', 'S', '↓'],
-  ['Aim', 'Mouse', 'auto'], ['Primary attack', 'Left click / F / J', '/'], ['Special', 'Right click / E / G / K', '.'],
-];
-const CLASSIC_KEYS = [
-  ['Move', 'A / D', '← / →'], ['Jump (hold to charge)', 'W or Space', '↑'], ['Shield (hold)', 'S', '↓'], ['Ability', 'F / click', '/'],
-];
+// The controls help, from the current key bindings (Settings → Controls).
+function helpRows(arcade) {
+  const k = keyBindings();
+  const keys = (i, ...actions) => actions.flatMap((a) => k[i][a]).map(keyLabel).join(' / ') || '—';
+  const rows = [
+    ['Move', keys(0, 'left', 'right'), keys(1, 'left', 'right')],
+    [arcade ? 'Jump (double jump)' : 'Jump (hold to charge)', keys(0, 'jump'), keys(1, 'jump')],
+    ['Shield (hold)', keys(0, 'down'), keys(1, 'down')],
+  ];
+  if (!arcade) return [...rows, ['Ability', `${keys(0, 'primary', 'special')} / click`, keys(1, 'primary', 'special')]];
+  return [...rows, ['Aim', 'Mouse', 'auto'], ['Primary attack', `Left click / ${keys(0, 'primary')}`, keys(1, 'primary')],
+    ['Special', `Right click / ${keys(0, 'special')}`, keys(1, 'special')]];
+}
 
 const coarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
 const LOCAL = { bot: [0], pvp: [0, 1], cpu: [] };
@@ -44,9 +52,12 @@ const LOCAL = { bot: [0], pvp: [0, 1], cpu: [] };
 export default function App() {
   const [screen, setScreenNow] = useState(() => (new URLSearchParams(location.search).get('room') ? 'online' : 'menu'));
   const [settings, setSettingsRaw] = useState(() => ({ ...DEFAULT_SETTINGS, Arcade: true, ...load('settings', {}) }));
-  // Match rules from game setup (v11; earlier versions kept them in settings, so start from those).
-  const [rules, setRulesRaw] = useState(() => load('rules', null)
-    ?? Object.fromEntries(MATCH_RULES.map((r) => [r.key, load('settings', {})[r.key] ?? r.def])));
+  // Match rules from game setup (v11; earlier versions kept them in settings, so missing ones start
+  // from there).
+  const [rules, setRulesRaw] = useState(() => ({
+    ...Object.fromEntries(MATCH_RULES.map((r) => [r.key, load('settings', {})[r.key] ?? r.def])),
+    ...load('rules', {}),
+  }));
   const [panel, setPanel] = useState(null); // 'settings' | 'account' | 'leaderboard' (over the menu)
   const [reward, setReward] = useState(null);
   const [toast, setToast] = useState('');
@@ -72,13 +83,23 @@ export default function App() {
   });
 
   useEffect(() => {
+    const master = settings.MasterVolume ?? 1;
     setVolumes({
-      music: settings.Music === false ? 0 : settings.MusicVolume ?? 0.55,
-      sfx: settings.Sfx === false ? 0 : settings.SfxVolume ?? 0.8,
+      music: settings.Music === false ? 0 : (settings.MusicVolume ?? 0.55) * master,
+      sfx: settings.Sfx === false ? 0 : (settings.SfxVolume ?? 0.8) * master,
     });
-  }, [settings.MusicVolume, settings.SfxVolume, settings.Music, settings.Sfx]);
-  // Display preferences (screen shake, effects level) for the game renderers.
-  useEffect(() => setDisplayPrefs(settings), [settings.ScreenShake, settings.Effects]);
+  }, [settings.MasterVolume, settings.MusicVolume, settings.SfxVolume, settings.Music, settings.Sfx]);
+  // Display preferences for the game renderers, and key bindings for the input.
+  useEffect(() => setDisplayPrefs(settings), [settings.ScreenShake, settings.Effects, settings.ReduceFlashing, settings.DamageNumbers, settings.UiScale]);
+  useEffect(() => setKeyBindings(settings.Keys), [settings.Keys]);
+  // Interface size and the touch controls' size / opacity / handedness, as CSS variables.
+  useEffect(() => {
+    const root = document.documentElement.style;
+    root.setProperty('--ui-scale', String(settings.UiScale ?? 1));
+    root.setProperty('--touch-scale', String(settings.TouchSize ?? 1));
+    root.setProperty('--touch-opacity', String(settings.TouchOpacity ?? 1));
+    document.documentElement.classList.toggle('lefty', !!settings.LeftHanded);
+  }, [settings.UiScale, settings.TouchSize, settings.TouchOpacity, settings.LeftHanded]);
   // Scene music (in a match, the arena track starts with each round's event).
   useEffect(() => {
     if (screen === 'menu' || screen === 'catalog' || screen === 'shop') playMusic('menu');
@@ -138,7 +159,7 @@ export default function App() {
 
   if (screen === 'catalog') return <Catalog onBack={() => setScreen('menu')} />;
   if (screen === 'shop') return <Shop onBack={() => setScreen('menu')} />;
-  if (screen === 'online') return <Online onBack={() => setScreen('menu')} touch={touch} />;
+  if (screen === 'online') return <Online onBack={() => setScreen('menu')} touch={touch} settings={settings} />;
   if (screen === 'setup') {
     return (
       <Setup setup={setup} setSetup={setSetup} rules={rules} setRules={setRules} classicControls={controlMode === 'classic'}
@@ -152,7 +173,8 @@ export default function App() {
       <div className="game">
         <GameCanvas config={config} onEvent={match.onEvent} paused={paused} touchRef={touchRef} local={local} touch={touch} engineRef={engineRef} />
         <StageMount backdrop={{ kind: 'none' }} />
-        {moves.banners.map((b) => b && <MoveBanner key={b.key} event={b} />)}
+        {settings.Banners !== 'off' && moves.banners.map((b) => b && <MoveBanner key={b.key} event={b} small={settings.Banners === 'small'} />)}
+        {settings.ShowStats && <PerfMeter />}
         <Hud
           hud={hud}
           paused={paused}
@@ -197,7 +219,7 @@ export default function App() {
           <table className="sl-table">
             <thead><tr><th /><th style={{ color: COLORS[0] }}>Player 1</th><th style={{ color: COLORS[1] }}>Player 2</th></tr></thead>
             <tbody>
-              {(controlMode === 'arcade' ? ARCADE_KEYS : CLASSIC_KEYS).map(([what, p1, p2]) => <tr key={what}><td>{what}</td><td>{p1}</td><td>{p2}</td></tr>)}
+              {helpRows(controlMode === 'arcade').map(([what, p1, p2]) => <tr key={what}><td>{what}</td><td>{p1}</td><td>{p2}</td></tr>)}
             </tbody>
           </table>
           <p className="sl-note">

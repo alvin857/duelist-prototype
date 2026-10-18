@@ -1,4 +1,6 @@
-// Local input. Arcade mode:
+import { keyBindings } from './keys.js';
+
+// Local input (key bindings: game/keys.js, Settings → Controls). Default arcade keys:
 //   P1  A / D move, W or Space jump, hold S for the energy shield; mouse aims; left click or F = primary,
 //       right click, E or G = special. Without a mouse, aim locks onto the nearest foe.
 //   P2  ← / → move, ↑ jump, hold ↓ for the shield, / = primary, . = special; aim locks onto the nearest foe
@@ -8,11 +10,9 @@
 // Touch (touchRef.current[i]): { move: {x, y}, aim: {x, y, active}, special, jump, pulse } written
 // by the on-screen controls; the aim stick fires the primary while held, and a tap on it attacks
 // the nearest foe.
-const KEYS = [
-  { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', jump: ['Space', 'KeyW'], primary: ['KeyF', 'KeyJ'], special: ['KeyE', 'KeyG', 'KeyK'] },
-  { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', jump: ['ArrowUp'], primary: ['Slash', 'Numpad1'], special: ['Period', 'Numpad2'] },
-];
-const BLOCKED = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Slash', 'Period']);
+
+// Keys whose browser default (scrolling, quick find) must not fire during a match.
+const BLOCKED = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Slash', 'Period', 'Quote']);
 
 // screenPos(i): CSS-pixel position of player i's body (for mouse aiming) and the pixels per world
 // unit (scale, for the cursor distance `ad`), or null.
@@ -22,7 +22,9 @@ export function createInput({ touch, screenPos, target = window } = {}) {
   const mouse = { x: 0, y: 0, seen: false, left: false, right: false, tapL: false, tapR: false };
 
   const onDown = (e) => {
-    if (BLOCKED.has(e.code)) e.preventDefault();
+    if (BLOCKED.has(e.code) || keyBindings().some((b) => Object.values(b).some((codes) => codes.includes(e.code)))) {
+      if (!e.target.closest?.('input, textarea')) e.preventDefault();
+    }
     down.add(e.code);
     if (!e.repeat) tapped.add(e.code);
   };
@@ -50,13 +52,14 @@ export function createInput({ touch, screenPos, target = window } = {}) {
   const any = (codes) => codes.some((c) => down.has(c) || tapped.has(c));
 
   const read = (i) => {
-    const k = KEYS[i];
+    const k = keyBindings()[i];
     const t = touch?.current?.[i];
     if (t && (t.move || t.aim || t.legacy)) return readTouch(t);
-    const x = (down.has(k.right) ? 1 : 0) - (down.has(k.left) ? 1 : 0);
-    const y = (down.has(k.up) ? 1 : 0) - (down.has(k.down) ? 1 : 0);
+    const held = (codes) => codes.some((c) => down.has(c));
+    const x = (held(k.right) ? 1 : 0) - (held(k.left) ? 1 : 0);
+    const y = (held(k.jump.slice(0, 1)) ? 1 : 0) - (held(k.down) ? 1 : 0);
     const out = {
-      x, y, jump: any(k.jump), down: down.has(k.down),
+      x, y, jump: any(k.jump), down: held(k.down),
       primary: any(k.primary), special: any(k.special), autoAim: true,
     };
     if (i === 0 && mouse.seen) {

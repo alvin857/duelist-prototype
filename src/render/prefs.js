@@ -1,4 +1,5 @@
-// Local display preferences (Settings → Screen shake, Visual effects). Purely visual: the simulation
+// Local display preferences (Settings → Screen shake, Visual effects, Reduce flashing, Damage
+// numbers, Interface size). Purely visual: the simulation
 // (engine, physics, online prediction) never reads them, so they can differ between players.
 //
 // Effects levels:
@@ -22,9 +23,15 @@ function read() {
   try { return JSON.parse(localStorage.getItem('settings')) ?? {}; } catch { return {}; }
 }
 
+// calm: no full-screen or impact flashes. numbers: show damage numbers. uiScale: interface size
+// (the stage HUD scales with it).
 function make(settings) {
   const effects = EFFECT_LEVELS.includes(settings.Effects) ? settings.Effects : 'high';
-  return { shake: settings.ScreenShake === true, effects, tier: TIERS[effects] };
+  const uiScale = Number.isFinite(settings.UiScale) ? Math.min(1.5, Math.max(0.75, settings.UiScale)) : 1;
+  return {
+    shake: settings.ScreenShake === true, effects, tier: TIERS[effects],
+    calm: settings.ReduceFlashing === true, numbers: settings.DamageNumbers !== false, uiScale,
+  };
 }
 
 // Called by the app whenever the settings change.

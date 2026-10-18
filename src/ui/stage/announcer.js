@@ -1,3 +1,4 @@
+import { displayPrefs } from '../../render/prefs.js';
 import { INK, PANEL, clamp01, ease, sleekText, toNum } from './kit.js';
 
 // Big match calls on the UI stage, over the game and under the DOM HUD:
@@ -121,7 +122,7 @@ export class Announcer {
         it.rays.alpha = 0.55 * (1 - out);
         const rk = clamp01(it.t / 0.45);
         it.ring.clear().circle(cx, cy, 40 + rk * Math.max(w, h) * 0.55).stroke({ color: 0xffffff, width: 18 * (1 - rk) + 1, alpha: 0.85 * (1 - rk) });
-        const fl = it.kind === 'game' ? clamp01(1 - it.t / 0.25) : clamp01(1 - it.t / 0.12) * 0.6;
+        const fl = displayPrefs().calm ? 0 : it.kind === 'game' ? clamp01(1 - it.t / 0.25) : clamp01(1 - it.t / 0.12) * 0.6;
         it.flash.clear();
         if (fl > 0) it.flash.rect(0, 0, w, h).fill({ color: 0xffffff, alpha: fl * 0.8 });
       }

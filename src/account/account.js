@@ -30,12 +30,20 @@ function fromServer(a, offline = false) {
   return { status: 'signed-in', name: a.name, coins: a.coins, owned: new Set(a.owned), offline };
 }
 
+// Drop the session on this device and fall back to guest.
+function forget() {
+  token = null;
+  write(TOKEN, null);
+  write(CACHE, null);
+  set(GUEST);
+}
+
 export async function refresh() {
   try {
     const { account } = await api('me', { token });
     set(fromServer(account));
   } catch (e) {
-    if (e.status === 401) { token = null; write(TOKEN, null); write(CACHE, null); set(GUEST); return; }
+    if (e.status === 401) { forget(); return; }
     // Offline: a signed-in player keeps their weapons (cached) but can't earn or spend.
     const cached = token && JSON.parse(read(CACHE) ?? 'null');
     set(cached ? { status: 'signed-in', name: cached.name, coins: null, owned: new Set(cached.owned), offline: true } : { ...GUEST, offline: true });
@@ -53,14 +61,25 @@ export const signUp = (name, password) => auth('signup', name, password);
 
 export async function signOut() {
   api('logout', { token, body: {} }).catch(() => {});
-  token = null;
-  write(TOKEN, null);
-  write(CACHE, null);
-  set(GUEST);
+  forget();
 }
 
 // Who can earn coins right now (a signed-in, online account; the playtest admin sees results too).
 export const canEarn = (s = state) => !s.offline && (s.status === 'signed-in' || s.status === 'playtest');
+
+// Account management: each takes the current password and throws with the server's message.
+export async function changePassword(password, newPassword) {
+  const res = await api('password', { token, body: { password, newPassword } });
+  set(fromServer(res.account));
+}
+export async function signOutEverywhere(password) {
+  await api('logout-all', { token, body: { password } });
+  forget();
+}
+export async function deleteAccount(password) {
+  await api('delete', { token, body: { password } });
+  forget();
+}
 
 // A bot match: returns its id (or null when it can't pay out), then report it with endMatch.
 export async function startMatch({ botLevel, gameMode }) {

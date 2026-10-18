@@ -60,6 +60,8 @@ function HoldButton({ className, label, onChange, aria }) {
 // Arcade: move stick (up = jump) on the left, aim stick on the right (fires the primary while
 // held and on release), ★ special. Classic: one stick per player that drags the weapon hand;
 // releasing it fires the ability. Writes touchRef.current[player].
+// Settings → Controls: size and opacity (CSS --touch-scale / --touch-opacity) and left-handed
+// (html.lefty swaps the arcade sticks).
 export default function TouchControls({ player = 0, color, mode = 'arcade', side = 'left', touchRef }) {
   const slot = () => (touchRef.current[player] ??= {});
 
@@ -78,10 +80,10 @@ export default function TouchControls({ player = 0, color, mode = 'arcade', side
 
   return (
     <>
-      <div className="touch-controls left" style={{ '--team': color }}>
+      <div className="touch-controls arcade left" style={{ '--team': color }}>
         <Stick color={color} label="move" onMove={(v) => { slot().move = v; }} onRelease={() => { slot().move = { x: 0, y: 0 }; }} />
       </div>
-      <div className="touch-controls right" style={{ '--team': color }}>
+      <div className="touch-controls arcade right" style={{ '--team': color }}>
         <Stick
           color={color}
           label="aim"

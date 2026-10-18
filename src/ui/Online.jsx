@@ -21,6 +21,7 @@ import useMatchEvents from './useMatchEvents.js';
 import { setHudSource, stageReady } from './stage/stage.js';
 import StageMount from './stage/StageMount.jsx';
 import WeaponPicker from './WeaponPicker.jsx';
+import PerfMeter from './PerfMeter.jsx';
 import { authToken, useAccount } from '../account/account.js';
 
 const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
@@ -28,7 +29,7 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 const cycle = (list, cur, d) => list[(list.indexOf(cur) + d + list.length) % list.length];
 
 // Online play: connect (create / join a room by code), lobby, then the networked match.
-export default function Online({ onBack, touch }) {
+export default function Online({ onBack, touch, settings = {} }) {
   const [name, setName] = useState(() => load('netName', ''));
   const { owned } = useAccount();
   const [savedWeapon, setWeapon] = useState(() => load('netWeapon', 'sword'));
@@ -82,7 +83,7 @@ export default function Online({ onBack, touch }) {
   if (room && start && room.state === 'game') {
     return (
       <NetGame
-        client={net} start={start} room={room} match={match} touch={touch} touchRef={touchRef} ping={ping}
+        client={net} start={start} room={room} match={match} touch={touch} touchRef={touchRef} ping={ping} settings={settings}
         onLeave={leave} onLobby={() => net.send({ t: 'lobby' })} onRematch={() => net.send({ t: 'rematch' })}
       />
     );
@@ -250,6 +251,12 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
             <div className="sl-rule"><span>Shield (hold down)</span>
               <Seg label="Shield" disabled={!isHost} value={s0.EnergyShield !== false} onChange={(v) => setConfig({ settings: { EnergyShield: v } })} options={[[true, 'On'], [false, 'Off']]} />
             </div>
+            <div className="sl-rule"><span>Gravity</span>
+              <Seg label="Gravity" disabled={!isHost} value={s0.Gravity !== false} onChange={(v) => setConfig({ settings: { Gravity: v } })} options={[[true, 'On'], [false, 'Off']]} />
+            </div>
+            <div className="sl-rule"><span>Instant KO</span>
+              <Seg label="Instant KO" disabled={!isHost} value={!!s0.InstantKO} onChange={(v) => setConfig({ settings: { InstantKO: v } })} options={[[true, 'On'], [false, 'Off']]} />
+            </div>
           </div>
           {error && <p className="sl-note warn">{error}</p>}
         </section>
@@ -286,7 +293,7 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
 }
 
 // Networked match: draws the interpolated server world and streams this player's input.
-function NetGame({ client, start, room, match, touch, touchRef, ping, onLeave, onLobby, onRematch }) {
+function NetGame({ client, start, room, match, touch, touchRef, ping, settings, onLeave, onLobby, onRematch }) {
   const hostRef = useRef(null);
   const you = start.you;
   const { hud, moves } = match;
@@ -399,7 +406,8 @@ function NetGame({ client, start, room, match, touch, touchRef, ping, onLeave, o
     <div className="game">
       <div ref={hostRef} className="game-view" />
       <StageMount backdrop={{ kind: 'none' }} />
-      {moves.banners.map((b) => b && <MoveBanner key={b.key} event={b} />)}
+      {settings.Banners !== 'off' && moves.banners.map((b) => b && <MoveBanner key={b.key} event={b} small={settings.Banners === 'small'} />)}
+      {settings.ShowStats && <PerfMeter ping={ping} />}
       <Hud hud={hud} onHome={onLeave} you={you} online={{ code: room.code, isHost, onLobby, onRematch, vote: room.vote, voteStamp: room, you: room.you }} />
       {isHost && !hud.gg && <button className="sl-btn small hud-lobby" onClick={onLobby}>Lobby</button>}
       <div className="hud-ping">

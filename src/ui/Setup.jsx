@@ -136,8 +136,12 @@ export default function Setup({ setup, setSetup, rules, setRules, classicControl
               return (
                 <div key={r.key} className={`sl-rule ${r.classic && !classicControls ? 'dim' : ''}`} title={r.classic ? 'Applies to classic controls (Settings → Controls)' : undefined}>
                   <span>{r.label}{r.classic && <i>classic</i>}</span>
-                  <Stepper label={r.label} value={r.fmt(v)} prevOff={v <= r.min} nextOff={v >= r.max}
-                    onPrev={() => setRules({ ...rules, [r.key]: stepValue(r, v, -1) })} onNext={() => setRules({ ...rules, [r.key]: stepValue(r, v, 1) })} />
+                  {r.kind === 'toggle' ? (
+                    <Seg label={r.label} value={!!v} onChange={(on) => setRules({ ...rules, [r.key]: on })} options={[[true, 'On'], [false, 'Off']]} />
+                  ) : (
+                    <Stepper label={r.label} value={r.fmt(v)} prevOff={v <= r.min} nextOff={v >= r.max}
+                      onPrev={() => setRules({ ...rules, [r.key]: stepValue(r, v, -1) })} onNext={() => setRules({ ...rules, [r.key]: stepValue(r, v, 1) })} />
+                  )}
                 </div>
               );
             })}
