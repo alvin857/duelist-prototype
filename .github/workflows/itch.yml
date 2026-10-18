@@ -1,0 +1,41 @@
+# Build the itch.io version and upload it with butler on every push to main (or by hand from the
+# Actions tab). Needs, in the repo's Settings → Secrets and variables → Actions:
+#   secret   BUTLER_API_KEY   itch.io → Settings → API keys → Generate new API key
+#   variable ITCH_GAME        user/game, e.g. alvin857/stick-duelist (from the game's itch.io URL)
+#   variable SERVER_URL       the game server the build talks to, e.g. https://stickmen.party
+name: itch.io
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: itch
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build for itch.io
+        run: npm run build:itch
+        env:
+          VITE_SERVER_URL: ${{ vars.SERVER_URL }}
+
+      - name: Upload with butler
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler && chmod +x butler/butler
+          ./butler/butler push itch "${{ vars.ITCH_GAME }}:html" --userversion "$(git rev-parse --short HEAD)"
