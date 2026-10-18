@@ -16,12 +16,12 @@ function BoxArt() {
   return (
     <svg className="shop-box-art" viewBox="0 0 120 110" aria-hidden="true">
       <defs>
-        <linearGradient id="boxSide" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#4a2aa8" /><stop offset="1" stopColor="#22105a" /></linearGradient>
-        <linearGradient id="boxTop" x1="0" x2="1"><stop offset="0" stopColor="#6a3fd0" /><stop offset="1" stopColor="#3d2296" /></linearGradient>
+        <linearGradient id="boxSide" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#2a7ae0" /><stop offset="1" stopColor="#0d3f9a" /></linearGradient>
+        <linearGradient id="boxTop" x1="0" x2="1"><stop offset="0" stopColor="#4aa2ff" /><stop offset="1" stopColor="#1e64c8" /></linearGradient>
       </defs>
       <path d="M60 8 L108 30 L60 52 L12 30 Z" fill="url(#boxTop)" stroke="#ffd23f" strokeWidth="2" strokeLinejoin="round" />
       <path d="M12 30 L60 52 V102 L12 80 Z" fill="url(#boxSide)" stroke="#ffd23f" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M108 30 L60 52 V102 L108 80 Z" fill="#2a1474" stroke="#ffd23f" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M108 30 L60 52 V102 L108 80 Z" fill="#124c9e" stroke="#ffd23f" strokeWidth="2" strokeLinejoin="round" />
       <path d="M36 19 L84 41 V62" fill="none" stroke="#fff2a8" strokeWidth="3" className="shop-box-seam" />
     </svg>
   );
@@ -56,7 +56,7 @@ function Opening({ result, pool, onClose, onAgain, canAgain }) {
       setPhase('done');
       ui('go');
       const r = winRef.current?.getBoundingClientRect();
-      if (r) uiBurst(r.left + r.width / 2, r.top + r.height / 2, { colors: ['#ffd23f', '#ffffff', '#ff2e88', '#2ee6ff'], n: 60, speed: 900, stars: 0.5 });
+      if (r) uiBurst(r.left + r.width / 2, r.top + r.height / 2, { colors: ['#ffd23f', '#ffffff', '#2fb0ff', '#8fe9ff'], n: 60, speed: 900, stars: 0.5 });
     }, SPIN_MS + 80);
     return () => clearTimeout(id);
   }, []);

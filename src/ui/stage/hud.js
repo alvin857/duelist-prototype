@@ -15,7 +15,7 @@ import { DIM, GOLD, PANEL, clamp01, clipped, heat, sleekText, toNum } from './ki
 // source: { world: () => engine-like ({ players, score }), goal: () => number, local: [indices],
 //           top: bool }
 
-const PW = 230, PH = 76, CUT = 12; // plate size and corner cut
+const PW = 230, PH = 76, CUT = 14; // plate size and corner radius
 const AW = 300, AH = 78; // ability panel size
 const GAP = 18, EDGE = 16;
 // HP is normalised in the engine (MAX_HP = 1 for a normal fighter); shown as points out of 100, so
@@ -118,11 +118,11 @@ export class Hud {
     const glow = new PIXI.Sprite({ texture: tex.glow, anchor: 0.5, blendMode: 'add', alpha: 0 });
     const art = new PIXI.Sprite({ anchor: 0.5 });
     const hp = sleekText(PIXI, '100', 52, { anchor: [1, 0.62] });
-    const unit = sleekText(PIXI, 'HP', 15, { anchor: [0, 0.1], weight: '700', spacing: 2, fill: DIM });
-    const name = sleekText(PIXI, '', 15, { anchor: [0, 0.5], weight: '700', spacing: 2, fill: '#e2dcff' });
-    const tag = sleekText(PIXI, '', 12, { anchor: [0.5, 0.5], weight: '800', spacing: 2, fill: '#10131c', shadow: false });
+    const unit = sleekText(PIXI, 'HP', 15, { anchor: [0, 0.1], weight: '700', spacing: 0.5, fill: DIM });
+    const name = sleekText(PIXI, '', 15, { anchor: [0, 0.5], weight: '700', spacing: 0.5, fill: '#e6f1ff' });
+    const tag = sleekText(PIXI, '', 12, { anchor: [0.5, 0.5], weight: '800', spacing: 0.5, fill: '#10131c', shadow: false });
     const tagBg = new PIXI.Graphics();
-    const ko = sleekText(PIXI, 'KO', 30, { fill: '#ff2e88', spacing: 2 });
+    const ko = sleekText(PIXI, 'KO', 30, { fill: '#ff2e88', spacing: 0.5 });
     const pipText = sleekText(PIXI, '', 14, { anchor: [1, 0.5], weight: '700', spacing: 1 });
     c.addChild(base, band, bandMask, accent, strip, glow, disc, art, ko, hp, unit, name, tagBg, tag, pips, pipText);
     this.container.addChild(c);
@@ -136,13 +136,13 @@ export class Hud {
     if (pl.drawnFor !== color) {
       pl.drawnFor = color;
       pl.base.clear();
-      clipped(pl.base, 0, 0, PW, PH, CUT).fill({ color: PANEL, alpha: 0.86 }).stroke({ color: 0xffffff, width: 1, alpha: 0.12 });
+      clipped(pl.base, 0, 0, PW, PH, CUT).fill({ color: PANEL, alpha: 0.82 }).stroke({ color: 0x8cc8ff, width: 2, alpha: 0.4 });
       pl.bandMask.clear(); clipped(pl.bandMask, 0, 0, PW, PH, CUT).fill(0xffffff);
       pl.band.tint = team; pl.band.alpha = 0.22;
       pl.band.position.set(0, 0); pl.band.width = PW * 0.7; pl.band.height = PH;
-      pl.accent.clear().rect(0, 0, PW * 0.42, 3).fill(team);
+      pl.accent.clear().roundRect(10, 0, PW * 0.36, 3, 1.5).fill(team);
       pl.disc.clear()
-        .circle(40, 36, 29).fill(0x2c1a72)
+        .circle(40, 36, 29).fill(0x0d3a8a)
         .circle(40, 36, 29).stroke({ color: team, width: 2 });
       pl.glow.tint = 0xff3a3a; pl.glow.position.set(40, 36); pl.glow.scale.set(1.1);
     }
@@ -155,7 +155,7 @@ export class Hud {
       pl.art.width = pl.art.height = 50;
     }
     // Name and YOU / P1 tag
-    const nm = (p.name ?? `Player ${i + 1}`).slice(0, 13).toUpperCase();
+    const nm = (p.name ?? `Player ${i + 1}`).slice(0, 13);
     if (pl.name.text !== nm) pl.name.text = nm;
     pl.name.position.set(80, PH - 14);
     const li = local.indexOf(i);
@@ -163,7 +163,7 @@ export class Hud {
     if (pl.tag.text !== tg) {
       pl.tag.text = tg;
       pl.tagBg.clear();
-      if (tg) pl.tagBg.rect(-pl.tag.width / 2 - 5, -8, pl.tag.width + 10, 16).fill(team);
+      if (tg) pl.tagBg.roundRect(-pl.tag.width / 2 - 6, -8, pl.tag.width + 12, 16, 5).fill(team);
     }
     pl.tag.position.set(40, PH - 2);
     pl.tagBg.position.set(40, PH - 2);
@@ -214,7 +214,7 @@ export class Hud {
     const ready = p.readyColor;
     const charge = ready ? 1 : clamp01(p.charge ?? 0);
     const g = pl.strip.clear();
-    g.rect(CUT, PH - 3, (PW - CUT) * charge, 3).fill({ color: ready ? toNum(ready) : GOLD, alpha: ready ? 0.75 + 0.25 * Math.sin(time * 10) : 0.85 });
+    g.roundRect(CUT, PH - 6, (PW - 2 * CUT) * charge, 3, 1.5).fill({ color: ready ? toNum(ready) : GOLD, alpha: ready ? 0.75 + 0.25 * Math.sin(time * 10) : 0.85 });
 
     // KO'd: dim the plate, stamp the portrait.
     pl.c.alpha += ((out ? 0.55 : 1) - pl.c.alpha) * Math.min(1, dt * 8);
@@ -236,10 +236,10 @@ export class Hud {
     const glow = new PIXI.Sprite({ texture: tex.glow, anchor: 0.5, blendMode: 'add', alpha: 0 });
     const gauge = new PIXI.Graphics();
     const star = sleekText(PIXI, '★', 24, { shadow: false });
-    const head = sleekText(PIXI, 'SPECIAL', 12, { anchor: [0, 0.5], weight: '700', spacing: 3 });
+    const head = sleekText(PIXI, 'SPECIAL', 12, { anchor: [0, 0.5], weight: '700', spacing: 0.5 });
     const name = sleekText(PIXI, '', 28, { anchor: [0, 0.5], spacing: 1 });
-    const prim = sleekText(PIXI, '', 13, { anchor: [0, 0.5], weight: '600', spacing: 2, fill: DIM });
-    const tag = sleekText(PIXI, '', 13, { anchor: [0.5, 0.5], weight: '800', spacing: 2 });
+    const prim = sleekText(PIXI, '', 13, { anchor: [0, 0.5], weight: '600', spacing: 0.5, fill: DIM });
+    const tag = sleekText(PIXI, '', 13, { anchor: [0.5, 0.5], weight: '800', spacing: 0.5 });
     c.addChild(base, band, bandMask, accent, glow, gauge, star, head, name, prim, tag);
     this.container.addChild(c);
     return { c, base, band, bandMask, accent, glow, gauge, star, head, name, prim, tag, key: '', drawnFor: '', readyT: 0 };
@@ -256,10 +256,10 @@ export class Hud {
     if (pa.drawnFor !== color) {
       pa.drawnFor = color;
       pa.base.clear();
-      clipped(pa.base, 0, 0, AW, AH, CUT).fill({ color: PANEL, alpha: 0.86 }).stroke({ color: 0xffffff, width: 1, alpha: 0.12 });
+      clipped(pa.base, 0, 0, AW, AH, CUT).fill({ color: PANEL, alpha: 0.82 }).stroke({ color: 0x8cc8ff, width: 2, alpha: 0.4 });
       pa.bandMask.clear(); clipped(pa.bandMask, 0, 0, AW, AH, CUT).fill(0xffffff);
       pa.band.tint = toNum(color); pa.band.width = AW * 0.6; pa.band.height = AH;
-      pa.accent.clear().rect(0, 0, AW * 0.42, 3).fill(toNum(color));
+      pa.accent.clear().roundRect(10, 0, AW * 0.36, 3, 1.5).fill(toNum(color));
       pa.tag.style.fill = color;
     }
     if (pa.tag.text !== tagText) pa.tag.text = tagText;
@@ -274,14 +274,14 @@ export class Hud {
     if (pa.key !== key) {
       if (ready && !pa.key.includes(`|${ready}|`)) pa.readyT = 0; // just became ready: punch in
       pa.key = key;
-      pa.head.text = ready ? 'READY' : 'NEXT SPECIAL';
+      pa.head.text = ready ? 'Ready!' : 'Next special';
       pa.head.style.fill = ready ? sColor : '#ffd23f';
-      pa.name.text = (special?.name ?? '').toUpperCase();
-      pa.name.style.fill = ready ? '#ffffff' : '#e2dcff';
+      pa.name.text = special?.name ?? '';
+      pa.name.style.fill = ready ? '#ffffff' : '#e6f1ff';
       const nameMax = AW - 102;
       pa.name.scale.set(Math.min(1, nameMax / Math.max(1, pa.name.width / pa.name.scale.x)));
-      pa.prim.text = kit.primary ? `${kit.primary.name.toUpperCase()}${primReady ? '  ✓' : ''}` : '';
-      pa.star.style.fill = ready ? '#ffffff' : '#7a6fb0';
+      pa.prim.text = kit.primary ? `${kit.primary.name}${primReady ? '  ✓' : ''}` : '';
+      pa.star.style.fill = ready ? '#ffffff' : '#5f86c4';
     }
     pa.readyT += dt;
 
@@ -289,7 +289,7 @@ export class Hud {
     const cx = 40, cy = AH / 2, r = 24;
     const sc = toNum(sColor);
     const g = pa.gauge.clear();
-    g.circle(cx, cy, r).fill(ready ? sc : 0x2c1a72);
+    g.circle(cx, cy, r).fill(ready ? sc : 0x0d3a8a);
     g.circle(cx, cy, r + 4).stroke({ color: 0xffffff, width: 3, alpha: 0.08 });
     if (!ready && charge > 0) {
       g.arc(cx, cy, r + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge).stroke({ color: sc, width: 3 });

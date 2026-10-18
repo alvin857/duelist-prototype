@@ -32,7 +32,7 @@ export function initStage() {
   loadPixi().then(async (PIXI) => {
     if (!PIXI) { failed = true; return; }
     // Wait (briefly) for the web fonts so text doesn't render in a fallback.
-    const fonts = Promise.all(["64px 'Lilita One'", "800 64px 'Barlow Condensed'", "600 64px 'Barlow Condensed'"].map((f) => document.fonts?.load(f)));
+    const fonts = Promise.all(["64px 'Lilita One'", "900 64px 'Rubik'", "800 64px 'Rubik'", "600 64px 'Rubik'"].map((f) => document.fonts?.load(f)));
     await Promise.race([fonts, new Promise((r) => setTimeout(r, 2000))]).catch(() => {});
     const a = new PIXI.Application();
     await a.init({

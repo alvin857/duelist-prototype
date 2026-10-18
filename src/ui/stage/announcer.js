@@ -1,7 +1,7 @@
 import { INK, PANEL, clamp01, ease, sleekText, toNum } from './kit.js';
 
 // Big match calls on the UI stage, over the game and under the DOM HUD:
-// v13: condensed caps on flat dark bands, like the menus.
+// v14: bold rounded caps on navy bands, like the menus.
 //   ready   "READY?" punches in on a dark band
 //   go      "GO!" zooms through with a hot gradient, a light burst and a shock ring
 //   sudden  "SUDDEN DEATH!" in red on a red band
@@ -46,9 +46,9 @@ export class Announcer {
     const ring = new PIXI.Graphics();
     const flash = new PIXI.Graphics();
     const big = kind === 'go' || kind === 'game';
-    const size = big ? 180 : kind === 'band' ? 60 : 124;
+    const size = big ? 150 : kind === 'band' ? 50 : 104;
     const word = sleekText(PIXI, text.toUpperCase(), size, {
-      fill: kind === 'band' ? '#ffffff' : this.gradient(kind), spacing: Math.round(size * (big ? 0.06 : 0.1)),
+      fill: kind === 'band' ? '#ffffff' : this.gradient(kind), spacing: Math.round(size * 0.02),
     });
     c.addChild(flash, rays, band, ring, word);
     this.container.addChild(c);
@@ -99,7 +99,7 @@ export class Announcer {
         const bh = (it.kind === 'band' ? 96 : 150) * open * (1 - out * 0.6);
         const col = it.kind === 'sudden' ? 0xc0102a : it.kind === 'band' ? toNum(it.color) : PANEL;
         band.rect(0, cy - bh / 2, w, bh).fill({ color: col, alpha: it.kind === 'ready' ? 0.72 : 0.85 });
-        const edge = it.kind === 'ready' ? 0xffd23f : 0xffffff;
+        const edge = it.kind === 'ready' ? 0x8cc8ff : 0xffffff;
         band.rect(0, cy - bh / 2, w, 2).fill({ color: edge, alpha: 0.5 * open });
         band.rect(0, cy + bh / 2 - 2, w, 2).fill({ color: edge, alpha: 0.5 * open });
         const inT = ease.back(clamp01(it.t / 0.3));

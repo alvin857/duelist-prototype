@@ -1,17 +1,27 @@
+import { useAccount } from '../account/account.js';
 import GameCanvas from '../GameCanvas.jsx';
 import { DEFAULT_SETTINGS } from '../game/constants.js';
-import { AccountChip } from './AccountPanel.jsx';
-import { Chevron } from './sleek.jsx';
+import { WEAPON_KEYS } from '../game/weapons/index.js';
+import { CoinGlyph } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
 
-// Main menu (v13 look): a live CPU-vs-CPU match (random weapons and arenas, silent) behind a
-// dark shade, the wordmark top-left, play modes as a big list down the left with the other
-// screens under them, and the account top-right. Settings → "Static menu background" swaps the
-// match for the plain backdrop.
+// Main menu (v14, an .io-game front page after mope.io): the live CPU-vs-CPU match runs behind a
+// blue wash; the logo and play buttons sit in the middle, "What's new" on the left, and the
+// account with the other screens as coloured tiles on the right. Settings → "Static menu
+// background" swaps the match for the plain backdrop.
 const BATTLE = {
   mode: 'cpu', botLevel: 3, controlMode: 'arcade', settings: DEFAULT_SETTINGS,
   weapons: [], randomWeapons: [true, true], randomArena: true, arena: 'dojo',
 };
+
+// Newest first; shown in the "What's new" panel.
+const CHANGES = [
+  ['v14', 'A new .io look: rounded panels, chunky buttons and a blue theme.'],
+  ['v13', 'The Shop and its Classic box: a classic weapon you don’t own yet, every time.'],
+  ['v12', 'Leaderboard for K.O.s, weapons and coins. Reworked match setup.'],
+  ['v11', 'Accounts and coins: earn them against the CPU, spend them on weapons.'],
+  ['v10', 'Every classic weapon reworked, with new moves, sounds and balance.'],
+];
 
 function MenuBattle() {
   return (
@@ -21,40 +31,88 @@ function MenuBattle() {
   );
 }
 
-function Play({ title, sub, onClick, primary = false }) {
+const Icon = ({ d }) => <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d={d} fill="currentColor" /></svg>;
+const ICONS = {
+  shop: 'M4 7h16l-1.5 9.5a2 2 0 0 1-2 1.5h-9a2 2 0 0 1-2-1.5zM8 7V5a4 4 0 0 1 8 0v2h-2V5a2 2 0 0 0-4 0v2z',
+  weapons: 'M14.5 3 21 3v6.5l-9.8 9.8 1.4 1.4-1.4 1.4-2.1-2.1-3 3L3 20.9l3-3-2.1-2.1 1.4-1.4 1.4 1.4zM16 6.5 7.6 14.9l1.4 1.4L17.5 8z',
+  leaderboard: 'M7 4h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 15.9V18h3v2H8v-2h3v-2.1A5 5 0 0 1 8.3 13H8a4 4 0 0 1-4-4V6h3zm0 4H6v1a2 2 0 0 0 1 1.7zm10 0v2.7A2 2 0 0 0 18 9V8z',
+  settings: 'M12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM10.6 2h2.8l.5 2.6 1.8.8 2.2-1.5 2 2-1.5 2.2.8 1.8 2.6.5v2.8l-2.6.5-.8 1.8 1.5 2.2-2 2-2.2-1.5-1.8.8-.5 2.6h-2.8l-.5-2.6-1.8-.8-2.2 1.5-2-2 1.5-2.2-.8-1.8L2 13.4v-2.8l2.6-.5.8-1.8-1.5-2.2 2-2 2.2 1.5 1.8-.8z',
+  controls: 'M7 7h10a5 5 0 0 1 0 10c-1.6 0-2.4-1-3-2h-4c-.6 1-1.4 2-3 2A5 5 0 0 1 7 7zm0 3v1.5H5.5v1H7V14h1v-1.5h1.5v-1H8V10zm9 .5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
+};
+
+// tone: a full class name (io-gold …), written out so CSS tooling can see it's used.
+function Tile({ tone, icon, label, onClick }) {
   return (
-    <button className={`sl-play ${primary ? 'primary' : ''}`} onClick={onClick}>
-      <span className="sl-play-text"><b>{title}</b><small>{sub}</small></span>
-      <Chevron size={28} />
+    <button className={`io-tile ${tone}`} onClick={onClick}>
+      <Icon d={ICONS[icon]} />
+      <span>{label}</span>
+    </button>
+  );
+}
+
+function AccountBox({ onAccount }) {
+  const a = useAccount();
+  if (a.status === 'loading') return <p className="sl-note">Connecting…</p>;
+  if (a.status === 'guest') {
+    return (
+      <>
+        <p className="io-small">{a.offline ? 'Can’t reach the game server right now.' : 'Sign in to keep your coins and weapons.'}</p>
+        <button className="sl-btn primary io-wide" onClick={onAccount}>Sign in</button>
+      </>
+    );
+  }
+  return (
+    <button className="io-me" onClick={onAccount}>
+      <span className="io-me-name">{a.name}</span>
+      <span className="io-me-stats">
+        <span><CoinGlyph size={16} />{a.status === 'playtest' ? '∞' : a.coins ?? '–'}</span>
+        <span>{a.owned.size}/{WEAPON_KEYS.length} weapons</span>
+      </span>
     </button>
   );
 }
 
 export default function MainMenu({ legacy = false, onMode, onOnline, onSettings, onHelp, onCatalog, onAccount, onShop, onLeaderboard }) {
-  const links = [
-    ['Weapons', onCatalog], ['Shop', onShop], ['Leaderboard', onLeaderboard], ['Settings', onSettings], ['Controls', onHelp],
-  ];
   return (
-    <div className="screen sl-screen sl-menu">
+    <div className="screen sl-screen io-menu">
       {legacy ? <div className="sl-bg" aria-hidden="true" /> : <MenuBattle />}
-      <div className="sl-menu-shade" aria-hidden="true" />
+      <div className="io-wash" aria-hidden="true" />
       <StageMount backdrop={{ kind: 'none' }} />
-      <header className="sl-menu-top">
-        <div className="sl-brand">
-          <span className="sl-kicker">Prototype</span>
-          <h1>Stick Duelist</h1>
-        </div>
-        <AccountChip onOpen={onAccount} />
-      </header>
-      <nav className="sl-menu-nav" aria-label="Main menu">
-        <span className="sl-label">Play</span>
-        <Play primary title="1 Player" sub="Duel the CPU" onClick={() => onMode('bot')} />
-        <Play title="2 Player" sub="Same screen" onClick={() => onMode('pvp')} />
-        <Play title="Online" sub="Rooms & quick match" onClick={onOnline} />
-        <div className="sl-menu-links">
-          {links.map(([label, fn]) => <button key={label} className="sl-link" onClick={fn}>{label}</button>)}
-        </div>
-      </nav>
+      <main className="io-layout">
+        <aside className="io-panel io-news">
+          <h2 className="io-head">What’s new</h2>
+          <ul>
+            {CHANGES.map(([v, text]) => <li key={v}><b>{v}</b><span>{text}</span></li>)}
+          </ul>
+        </aside>
+
+        <section className="io-center">
+          <h1 className="io-logo">Stick<span>Duelist</span></h1>
+          <div className="io-panel io-play">
+            <button className="io-play-btn" onClick={() => onMode('bot')}>
+              <b>Play</b><small>1 player · duel the CPU</small>
+            </button>
+            <div className="io-play-row">
+              <button className="sl-btn" onClick={() => onMode('pvp')}>2 Player</button>
+              <button className="sl-btn" onClick={onOnline}>Online</button>
+            </div>
+          </div>
+        </section>
+
+        <aside className="io-side">
+          <div className="io-panel">
+            <h2 className="io-head">Account &amp; Shop</h2>
+            <div className="io-account"><AccountBox onAccount={onAccount} /></div>
+            <div className="io-tiles">
+              <Tile tone="io-gold" icon="shop" label="Shop" onClick={onShop} />
+              <Tile tone="io-violet" icon="weapons" label="Weapons" onClick={onCatalog} />
+              <Tile tone="io-red" icon="leaderboard" label="Leaderboard" onClick={onLeaderboard} />
+              <Tile tone="io-teal" icon="settings" label="Settings" onClick={onSettings} />
+              <Tile tone="io-orange" icon="controls" label="Controls" onClick={onHelp} />
+            </div>
+          </div>
+        </aside>
+      </main>
     </div>
   );
 }

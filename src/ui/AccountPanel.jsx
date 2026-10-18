@@ -3,20 +3,6 @@ import { signIn, signOut, signUp, useAccount } from '../account/account.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
 import { CoinGlyph, Modal, ModalHead, Seg } from './sleek.jsx';
 
-// Account chip for the main menu: name and coins; opens the account panel.
-export function AccountChip({ onOpen }) {
-  const a = useAccount();
-  const guest = a.status === 'guest';
-  const label = a.status === 'loading' ? '…' : guest ? 'Sign in' : a.name;
-  const coins = a.status === 'playtest' ? '∞' : guest || a.coins === null ? '–' : a.coins;
-  return (
-    <button className={`sl-account ${guest ? 'guest' : ''}`} onClick={onOpen} aria-label="Account">
-      <span className="sl-account-name">{label}</span>
-      <span className="sl-wallet"><CoinGlyph size={18} />{coins}</span>
-    </button>
-  );
-}
-
 // Sign in / create an account, or (signed in) a summary and sign out.
 export default function AccountPanel({ onClose }) {
   const a = useAccount();

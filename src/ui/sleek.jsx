@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-// Shared pieces of the v12+ sleek UI (styles: the .sl-* rules in style.css).
+// Shared pieces of the menu UI (styles: the .sl-* rules in style.css; the .io look since v14).
 
 export const Chevron = ({ dir = 1, size = 22 }) => (
   <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
@@ -30,7 +30,7 @@ export const CoinGlyph = ({ size = 16 }) => (
   </svg>
 );
 
-// Screen header: back button, cyan kicker over a condensed title, optional content on the right.
+// Screen header: back button, small kicker over the title, optional content on the right.
 export function ScreenHeader({ kicker, title, onBack, backLabel = 'Menu', right = null, children = null }) {
   return (
     <header className="sl-top">

@@ -112,27 +112,27 @@ export function para(g, x, y, w, h, slant) {
   return g.poly([x + slant, y, x + w + slant, y, x + w, y + h, x, y + h]);
 }
 
-// ---- v13 sleek look (matches the .sl-* menus): condensed caps, flat dark panels ---------------
+// ---- Menu look for the game HUD (v13 panels, v14 .io style: Rubik, rounded blue panels) ----------
 
-export const SLEEK_FONT = "'Barlow Condensed', 'Arial Narrow', sans-serif";
-export const PANEL = 0x22145a;
+export const SLEEK_FONT = "'Rubik', 'Arial Rounded MT Bold', sans-serif";
+export const PANEL = 0x082a6c;
 export const GOLD = 0xffd23f;
-export const DIM = '#a99fd6';
+export const DIM = '#a9c6ee';
 
-// Condensed caps without the ink outline: a soft shadow keeps it readable over the game.
+// Bold rounded lettering with a hard drop shadow (no ink outline).
 export function sleekText(PIXI, text, size, { fill = '#ffffff', weight = '800', spacing = 0, anchor = 0.5, shadow = true } = {}) {
   const t = new PIXI.Text({
     text,
     style: {
       fontFamily: SLEEK_FONT, fontSize: size, fontWeight: weight, fill, letterSpacing: spacing, padding: Math.ceil(size * 0.3),
-      dropShadow: shadow ? { color: 0x000000, alpha: 0.55, blur: Math.max(2, size / 10), distance: Math.max(1, size / 24), angle: Math.PI / 2 } : false,
+      dropShadow: shadow ? { color: 0x00163f, alpha: 0.6, blur: 0, distance: Math.max(1.5, size / 16), angle: Math.PI / 2 } : false,
     },
   });
   if (typeof anchor === 'number') t.anchor.set(anchor); else t.anchor.set(anchor[0], anchor[1]);
   return t;
 }
 
-// Panel with the top-right and bottom-left corners cut off (the menus' clip-path shape).
-export function clipped(g, x, y, w, h, cut) {
-  return g.poly([x, y, x + w - cut, y, x + w, y + cut, x + w, y + h, x + cut, y + h, x, y + h - cut]);
+// HUD panel shape: a rounded rectangle (v14; v13 cut two corners off).
+export function clipped(g, x, y, w, h, r) {
+  return g.roundRect(x, y, w, h, r);
 }

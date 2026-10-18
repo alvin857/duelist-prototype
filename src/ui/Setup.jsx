@@ -11,8 +11,8 @@ import WeaponPicker from './WeaponPicker.jsx';
 import StageMount from './stage/StageMount.jsx';
 import { Chevron, DiceGlyph, ScreenHeader, Seg, Stepper } from './sleek.jsx';
 
-// Pre-fight screen (v12 look: dark glass panels with clipped corners, condensed caps, team-
-// coloured player panels either side of the arena, a lock-in style Ready button).
+// Pre-fight screen: team-coloured player panels either side of the arena and a big Ready button
+// (the shared .sl-* menu style, rounded .io look since v14).
 // Same choices as before, after MenuManager's recovered fields: each side's weapon (or random
 // every round), the arena (or random), mode, CPU difficulty / count, and the match rules.
 // v11: players pick from the weapons their account owns (CPUs can use any).
