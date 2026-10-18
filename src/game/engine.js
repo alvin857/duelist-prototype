@@ -23,8 +23,9 @@ export const MAX_PLAYERS = 4;
 
 // Local modes as rosters: 'bot' (you vs CPU, plus optional extra CPUs), 'pvp' (two players on one
 // keyboard), 'cpu' (CPU vs CPU).
-export function rosterFor({ mode = 'bot', weapons = [], botLevel = 2, randomWeapons = [], extraBots = [] }) {
-  const human = (i, name) => ({ name, weapon: weapons[i], random: !!randomWeapons[i] });
+// pool: the weapons a human player may be dealt at random (the ones they own; default all).
+export function rosterFor({ mode = 'bot', weapons = [], botLevel = 2, randomWeapons = [], extraBots = [], pool }) {
+  const human = (i, name) => ({ name, weapon: weapons[i], random: !!randomWeapons[i], pool });
   const bot = (i, name) => ({ name, weapon: weapons[i], random: !!randomWeapons[i], bot: true, level: botLevel });
   const base = mode === 'pvp' ? [human(0, 'P1'), human(1, 'P2')]
     : mode === 'cpu' ? [bot(0, 'CPU 1'), bot(1, 'CPU 2')]
@@ -33,14 +34,14 @@ export function rosterFor({ mode = 'bot', weapons = [], botLevel = 2, randomWeap
 }
 
 export class Engine {
-  // roster: [{ name, weapon, random, bot, level }]; controlMode 'arcade' (party rules) | 'classic'.
+  // roster: [{ name, weapon, random, pool, bot, level }]; controlMode 'arcade' (party rules) | 'classic'.
   // gameMode: 'classic' | 'gunGame' (modes.js). endHold: when a match is won, stay on the final
   // K.O. instead of starting the next match (online rematch vote).
   constructor({
-    settings, roster, mode, botLevel, weapons, randomWeapons, extraBots, arena, randomArena = false,
+    settings, roster, mode, botLevel, weapons, randomWeapons, extraBots, pool, arena, randomArena = false,
     controlMode = 'arcade', gameMode = 'classic', endHold = false, onEvent, record = false,
   }) {
-    this.roster = (roster ?? rosterFor({ mode, weapons, botLevel, randomWeapons, extraBots }))
+    this.roster = (roster ?? rosterFor({ mode, weapons, botLevel, randomWeapons, extraBots, pool }))
       .map((r, i) => ({ ...r, name: r.name || TEAM_NAMES[i] }));
     this.arena = ARENAS[arena] ?? ARENAS.dojo;
     this.randomArena = randomArena;
@@ -58,6 +59,8 @@ export class Engine {
     this.fxLog = [];
     this.sounds = []; // sound events for the client to play (drained each frame)
     this.score = this.roster.map(() => 0);
+    // Coin stats for the whole match: seconds alive while a round is live, and K.O.s credited.
+    this.stats = { survived: this.roster.map(() => 0), kills: this.roster.map(() => 0) };
     this.particles = [];
     this.effects = [];
     this.shake = 0;
@@ -71,7 +74,9 @@ export class Engine {
   newRound() {
     if (this.randomArena && this.players) this.arena = ARENAS[randomOf(ARENA_KEYS)];
     if (this.gun) this.roster.forEach((r, i) => { r.weapon = GUN_LADDER[Math.min(this.score[i], GUN_LADDER.length - 1)]; r.random = false; });
-    for (const r of this.roster) if (r.random || !WEAPONS[r.weapon]) r.weapon = randomOf(WEAPON_KEYS);
+    for (const r of this.roster) {
+      if (r.random || !WEAPONS[r.weapon]) r.weapon = randomOf(r.pool?.filter((k) => WEAPONS[k]).length ? r.pool.filter((k) => WEAPONS[k]) : WEAPON_KEYS);
+    }
     this.world = new World({ gravity: new Vec2(0, this.settings.Gravity ? GRAVITY_Y * (this.arena.gravity ?? 1) : 0) });
     this.entities = [];
     this.runtime = new ArenaRuntime(this.world, this.arena);
@@ -553,6 +558,7 @@ export class Engine {
 
     this.updateVisuals();
 
+    if (this.readyTime <= 0 && !this.roundOver) for (const p of this.players) if (p.alive) this.stats.survived[p.id] += FIXED_DT;
     const alive = this.players.filter((p) => p.alive);
     if ((this.gun ? this.gunWinner !== null : alive.length < 2) && !this.roundOver) {
       this.roundOver = 75; // ~1.5 s slow ragdoll before reset (StickmanManag POLISH_TIME_*)
@@ -615,6 +621,7 @@ export class Engine {
   eliminated(target, attacker, ringOut = false) {
     let by = attacker && attacker !== target ? attacker : null;
     if (!by && target.lastHit && this.time - target.lastHit.t < CREDIT_WINDOW && target.lastHit.by !== target) by = target.lastHit.by;
+    if (by && !this.roundOver) this.stats.kills[by.id]++;
     this.onEvent({ type: 'elim', player: target.id, by: by?.id ?? null, ringOut });
     if (!this.gun || this.gunWinner !== null) return;
     this.respawns.push({ id: target.id, at: this.time + RESPAWN_TIME });

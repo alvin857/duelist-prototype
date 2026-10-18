@@ -7,6 +7,7 @@ import { HomeIcon } from './icons.jsx';
 import { WeaponPreview } from './Previews.jsx';
 import StageMount from './stage/StageMount.jsx';
 import WeaponBrowser from './WeaponBrowser.jsx';
+import { useAccount } from '../account/account.js';
 
 // Damage line under a move's description.
 function Damage({ text }) {
@@ -88,6 +89,7 @@ export function WeaponDetail({ weaponKey, onClose, onPick }) {
 }
 
 export default function Catalog({ onBack }) {
+  const { owned } = useAccount(); // locked weapons show a padlock but can still be read about
   const [open, setOpen] = useState(null);
   return (
     <div className="screen catalog-screen">
@@ -96,7 +98,7 @@ export default function Catalog({ onBack }) {
         <button className="icon-btn home" onClick={onBack} aria-label="Back to menu"><HomeIcon /></button>
         <div className="screen-title">weapons</div>
       </header>
-      <WeaponBrowser color={COLORS[0]} onSelect={setOpen} stickyTop={96} />
+      <WeaponBrowser color={COLORS[0]} onSelect={setOpen} stickyTop={96} owned={owned} />
       {open && <WeaponDetail weaponKey={open} onClose={() => setOpen(null)} />}
     </div>
   );

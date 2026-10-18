@@ -21,6 +21,7 @@ import useMatchEvents from './useMatchEvents.js';
 import { setHudSource, stageReady } from './stage/stage.js';
 import StageMount from './stage/StageMount.jsx';
 import WeaponPicker from './WeaponPicker.jsx';
+import { authToken, useAccount } from '../account/account.js';
 
 const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
@@ -29,7 +30,10 @@ const cycle = (list, cur, d) => list[(list.indexOf(cur) + d + list.length) % lis
 // Online play: connect (create / join a room by code), lobby, then the networked match.
 export default function Online({ onBack, touch }) {
   const [name, setName] = useState(() => load('netName', ''));
-  const [weapon, setWeapon] = useState(() => load('netWeapon', 'sword'));
+  const { owned } = useAccount();
+  const [savedWeapon, setWeapon] = useState(() => load('netWeapon', 'sword'));
+  // Online you fight with weapons your account owns (the server checks too).
+  const weapon = owned.has(savedWeapon) ? savedWeapon : [...owned][0] ?? 'sword';
   const [code, setCode] = useState(() => new URLSearchParams(location.search).get('room') ?? '');
   const [room, setRoom] = useState(null);
   const [start, setStart] = useState(null);
@@ -106,11 +110,11 @@ export default function Online({ onBack, touch }) {
           <span>Your name</span>
           <input value={name} maxLength={MAX_NAME} placeholder="Player" onChange={(e) => setName(e.target.value)} />
         </label>
-        <button className="tile tile-orange quick-btn" disabled={busy} onClick={() => connect().send({ t: 'quick', name: who(), weapon })}>
+        <button className="tile tile-orange quick-btn" disabled={busy} onClick={() => connect().send({ t: 'quick', name: who(), weapon, token: authToken() })}>
           <span className="tile-label">quick match</span>
         </button>
         <p className="online-note center">Jump into an open public room; it starts by itself once a second player joins.</p>
-        <button className="tile tile-blue" disabled={busy} onClick={() => connect().send({ t: 'create', name: who(), weapon })}>
+        <button className="tile tile-blue" disabled={busy} onClick={() => connect().send({ t: 'create', name: who(), weapon, token: authToken() })}>
           <span className="tile-label">create room</span>
         </button>
         <div className="join-row">
@@ -118,7 +122,7 @@ export default function Online({ onBack, touch }) {
             className="code-input" value={code} maxLength={4} placeholder="CODE" aria-label="Room code"
             onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
           />
-          <button className="tile tile-green" disabled={busy || code.length !== 4} onClick={() => connect().send({ t: 'join', code, name: who(), weapon })}>
+          <button className="tile tile-green" disabled={busy || code.length !== 4} onClick={() => connect().send({ t: 'join', code, name: who(), weapon, token: authToken() })}>
             <span className="tile-label">join</span>
           </button>
         </div>
@@ -159,6 +163,7 @@ export function PingTag({ ms }) {
 
 function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
   const [picking, setPicking] = useState(null); // 'me' | slot index of a bot
+  const { owned } = useAccount();
   const [info, setInfo] = useState(null);
   const startsIn = useDeadline(room.countdown, room);
   const isHost = room.players[room.you]?.host;
@@ -259,6 +264,7 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
           onPick={(k) => { if (picking === 'me') onWeapon(k); else send({ t: 'bot', slot: picking, weapon: k }); setPicking(null); }}
           onRandom={() => { send(picking === 'me' ? { t: 'pick', random: true } : { t: 'bot', slot: picking, random: true }); setPicking(null); }}
           randomOn={picking === 'me' ? !!me?.random : !!room.players[picking]?.random}
+          owned={picking === 'me' ? owned : null}
           onClose={() => setPicking(null)}
         />
       )}

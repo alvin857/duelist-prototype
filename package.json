@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:itch": "vite build --base ./ --outDir itch",
     "preview": "vite preview",
     "server": "node server/server.js",
-    "host": "vite build && node server/server.js"
+    "host": "vite build && PLAYTEST=1 node server/server.js",
+    "accounts": "node server/server.js"
   },
   "dependencies": {
     "pixi.js": "8.22.0",

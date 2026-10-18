@@ -1,9 +1,10 @@
 import { ARENAS } from '../game/arenas.js';
 import { updateCamera } from '../game/camera.js';
 import { spawnSparks, stepParticle } from '../game/engine.js';
+import { wsUrl } from '../account/api.js';
 import { PlayerView, TICK, syncEntities } from './protocol.js';
 
-// Browser side of online play: one WebSocket to the server (same origin, /ws), lobby state, and a
+// Browser side of online play: one WebSocket to the server (/ws, see account/api.js), lobby state, and a
 // RemoteWorld that interpolates server snapshots ~INTERP_DELAY behind the newest one. The world
 // exposes the fields render.js reads from an Engine (players, entities, particles, effects,
 // camera, arena, time, shake).
@@ -11,10 +12,7 @@ import { PlayerView, TICK, syncEntities } from './protocol.js';
 const INTERP_DELAY = 0.1; // s behind the estimated server time (2.5 snapshots at 25 Hz)
 const PING_EVERY = 2000; // ms
 
-export function serverUrl() {
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  return `${proto}://${location.host}/ws`;
-}
+export const serverUrl = wsUrl;
 
 export class NetClient {
   constructor({ onRoom, onError, onStart, onEvent, onClose, onPing }) {

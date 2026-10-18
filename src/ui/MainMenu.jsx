@@ -2,7 +2,8 @@ import GameCanvas from '../GameCanvas.jsx';
 import { DEFAULT_SETTINGS } from '../game/constants.js';
 import { uiBurst } from './uiParticles.js';
 import StageMount from './stage/StageMount.jsx';
-import { CrossedSwordsIcon, GearIcon, GlobeIcon, KeyboardIcon, SwordIcon, WeaponsIcon } from './icons.jsx';
+import { AccountChip } from './AccountPanel.jsx';
+import { BoxIcon, CrossedSwordsIcon, GearIcon, GlobeIcon, KeyboardIcon, SwordIcon, WeaponsIcon } from './icons.jsx';
 
 // Main menu laid out after the wiki "Menu" screenshot: title plate, dark utility tiles on the
 // left and colour-coded mode tiles on the right, over a live CPU-vs-CPU match (random weapons
@@ -60,7 +61,7 @@ function Tile({ color, icon, label, sub, big = false, onClick }) {
   );
 }
 
-export default function MainMenu({ legacy = false, onMode, onOnline, onSettings, onHelp, onCatalog }) {
+export default function MainMenu({ legacy = false, onMode, onOnline, onSettings, onHelp, onCatalog, onAccount, onBox }) {
   return (
     <div className="screen menu-screen">
       {!legacy && <MenuBattle />}
@@ -70,6 +71,7 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
           <span className="title-main">STICK DUELIST</span>
           <span className="title-sub">PROTOTYPE</span>
         </div>
+        <AccountChip onOpen={onAccount} />
       </header>
 
       {legacy ? (
@@ -82,6 +84,7 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
 
       <div className="tiles-left">
         <Tile color="slate" icon={<WeaponsIcon size={42} />} label="weapons" onClick={onCatalog} />
+        <Tile color="slate" icon={<BoxIcon size={42} />} label="weapons box" onClick={onBox} />
         <Tile color="slate" icon={<GearIcon size={38} />} label="settings" onClick={onSettings} />
         <Tile color="slate" icon={<KeyboardIcon size={38} />} label="controls" onClick={onHelp} />
       </div>

@@ -122,3 +122,31 @@ export const GlobeIcon = ({ size = 40 }) => svg(size, (
     <path d="M18 14 Q14 20 15 26" stroke="#ffffff" strokeWidth="3" fill="none" opacity="0.6" />
   </>
 ));
+
+// v11 economy: padlock (weapons not owned yet), coin, and the weapons box (a crate with a star).
+export const LockIcon = ({ size = 40 }) => svg(size, (
+  <>
+    <path d="M20 28 V20 a12 12 0 0 1 24 0 V28" fill="none" stroke={O} strokeWidth="9" />
+    <path d="M20 28 V20 a12 12 0 0 1 24 0 V28" fill="none" stroke="#c8d0dc" strokeWidth="4" />
+    <rect x="12" y="27" width="40" height="30" rx="6" fill="#ffd34d" stroke={O} strokeWidth="3.5" />
+    <circle cx="32" cy="40" r="4.5" fill={O} />
+    <path d="M32 42 V49" stroke={O} strokeWidth="4" />
+  </>
+));
+export const CoinIcon = ({ size = 40 }) => svg(size, (
+  <>
+    <circle cx="32" cy="34" r="25" fill="#c98a12" stroke={O} strokeWidth="3.5" />
+    <circle cx="32" cy="30" r="25" fill="#ffd34d" stroke={O} strokeWidth="3.5" />
+    <circle cx="32" cy="30" r="17" fill="none" stroke="#e8a920" strokeWidth="3" />
+    <path d="M32 19 L35 27 L43 27 L36.5 32 L39 40 L32 35 L25 40 L27.5 32 L21 27 L29 27 Z" fill="#fff3b8" stroke="#c98a12" strokeWidth="1.5" />
+  </>
+));
+export const BoxIcon = ({ size = 40 }) => svg(size, (
+  <>
+    <path d="M8 24 L32 14 L56 24 V48 L32 58 L8 48 Z" fill="#c9762b" stroke={O} strokeWidth="3.5" />
+    <path d="M8 24 L32 34 L56 24 M32 34 V58" fill="none" stroke={O} strokeWidth="3" />
+    <path d="M8 24 L32 14 L56 24 L32 34 Z" fill="#e8964a" stroke={O} strokeWidth="3" />
+    <path d="M20 19 L44 29 V37 L40 35.5 V29.8 L16 20.5 Z" fill="#ffd34d" stroke={O} strokeWidth="2" />
+    <path d="M32 40 L34 45 L39 45 L35 48 L36.5 53 L32 50 L27.5 53 L29 48 L25 45 L30 45 Z" fill="#ffe23c" stroke={O} strokeWidth="1.8" transform="translate(12 -4) scale(0.9)" />
+  </>
+));

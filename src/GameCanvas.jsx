@@ -12,7 +12,8 @@ import { setHudSource, stageReady } from './ui/stage/stage.js';
 // through a GameView (PixiJS, or Canvas 2D as the fallback), interpolated between physics steps.
 // local: indices of human-controlled players (input slots 0..n-1 map onto them in order).
 // background: a silent, input-free match (the main menu backdrop).
-export default function GameCanvas({ config, onEvent, paused, touchRef, local = [0], touch = false, background = false }) {
+// engineRef (optional) is pointed at the running Engine (the coin stats are read from it).
+export default function GameCanvas({ config, onEvent, paused, touchRef, local = [0], touch = false, background = false, engineRef }) {
   const hostRef = useRef(null);
   const onEventRef = useRef(onEvent);
   const pausedRef = useRef(paused);
@@ -24,6 +25,7 @@ export default function GameCanvas({ config, onEvent, paused, touchRef, local = 
     const view = new GameView(host);
     const interp = new Interpolator();
     const engine = new Engine({ ...config, onEvent: (e) => onEventRef.current?.(e) });
+    if (engineRef) engineRef.current = engine;
     const screenPos = (i) => {
       const p = engine.players[local[i]];
       if (!p) return null;

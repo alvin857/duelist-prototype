@@ -1,0 +1,196 @@
+// v11 player accounts, served by the game server under /api (JSON over HTTP, CORS open so the
+// itch.io build, which runs on itch's own domain, can reach it).
+//   Storage: one JSON file (ACCOUNTS_FILE, default server/data/accounts.json), rewritten
+//   atomically a moment after each change. Passwords are scrypt-hashed; sessions are random bearer
+//   tokens (stored hashed), sent in the Authorization header because itch.io embeds the game in a
+//   cross-site iframe where cookies are unreliable.
+//   Coins are paid by the server: the client opens a bot match (/api/match/start), and reports its
+//   stats when it ends; the server caps them by the real time elapsed and applies the economy rules.
+//   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
+//   every weapon.
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { BOX_COST, BOX_WEAPONS, STARTER_WEAPONS, matchCoins } from '../src/game/economy.js';
+import { WEAPONS, WEAPON_KEYS } from '../src/game/weapons/index.js';
+
+const scryptAsync = promisify(scrypt);
+export const PLAYTEST = /^(1|true|yes)$/i.test(process.env.PLAYTEST ?? '');
+const FILE = process.env.ACCOUNTS_FILE || join(dirname(fileURLToPath(import.meta.url)), 'data', 'accounts.json');
+const MAX_SESSIONS = 10;
+const MATCH_TTL = 3 * 3600e3;
+const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
+
+const ADMIN = { name: 'admin', admin: true, coins: null, owned: WEAPON_KEYS };
+
+// ---- Store -------------------------------------------------------------------------------------
+let db = { users: {} };
+if (existsSync(FILE)) {
+  try { db = JSON.parse(readFileSync(FILE, 'utf8')); db.users ??= {}; } catch (e) { console.error(`accounts: could not read ${FILE}:`, e.message); process.exit(1); }
+}
+let saveTimer = null;
+function persist() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    mkdirSync(dirname(FILE), { recursive: true });
+    writeFileSync(`${FILE}.tmp`, JSON.stringify(db));
+    renameSync(`${FILE}.tmp`, FILE);
+  }, 250);
+}
+
+const sha = (s) => createHash('sha256').update(s).digest('hex');
+const publicView = (u) => ({ name: u.name, admin: false, coins: u.coins, owned: u.owned });
+
+async function hashPassword(password, salt = randomBytes(16).toString('hex')) {
+  return { salt, hash: (await scryptAsync(password, salt, 64)).toString('hex') };
+}
+
+function newSession(u) {
+  const token = randomBytes(32).toString('base64url');
+  u.sessions = [...(u.sessions ?? []), { h: sha(token), t: Date.now() }].slice(-MAX_SESSIONS);
+  persist();
+  return token;
+}
+
+function userFor(req) {
+  const m = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '');
+  if (!m) return null;
+  const h = sha(m[1]);
+  for (const u of Object.values(db.users)) if (u.sessions?.some((s) => s.h === h)) return u;
+  return null;
+}
+
+// The weapons a websocket player may use online (playtest: all; signed in: owned; else starters).
+export function ownedFor(token) {
+  if (PLAYTEST) return new Set(WEAPON_KEYS);
+  const u = token ? userFor({ headers: { authorization: `Bearer ${token}` } }) : null;
+  return new Set(u ? u.owned : STARTER_WEAPONS);
+}
+
+// ---- Rate limiting (sign-in attempts per address) ----------------------------------------------
+const attempts = new Map();
+function limited(ip) {
+  const now = Date.now();
+  const a = (attempts.get(ip) ?? []).filter((t) => now - t < 60e3);
+  a.push(now);
+  attempts.set(ip, a);
+  return a.length > 20;
+}
+
+// ---- Matches -----------------------------------------------------------------------------------
+const matches = new Map(); // id → { user, start, botLevel, gameMode }
+setInterval(() => { const now = Date.now(); for (const [id, m] of matches) if (now - m.start > MATCH_TTL) matches.delete(id); }, 600e3).unref();
+
+// ---- HTTP --------------------------------------------------------------------------------------
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': 'authorization, content-type',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
+};
+function send(res, status, body) {
+  res.writeHead(status, { ...CORS, 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+function readBody(req) {
+  return new Promise((resolve) => {
+    let s = '';
+    req.on('data', (c) => { s += c; if (s.length > 4096) req.destroy(); });
+    req.on('end', () => { try { resolve(JSON.parse(s || '{}')); } catch { resolve({}); } });
+    req.on('error', () => resolve({}));
+  });
+}
+
+// Returns true when the request was an /api request (handled here).
+export function handleApi(req, res) {
+  const url = new URL(req.url, 'http://x');
+  if (!url.pathname.startsWith('/api/')) return false;
+  if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return true; }
+  route(req, res, url.pathname.slice(5)).catch((e) => { console.error('api', e); send(res, 500, { error: 'Server error' }); });
+  return true;
+}
+
+async function route(req, res, path) {
+  const ip = req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress;
+  if (path === 'config') return send(res, 200, { playtest: PLAYTEST, boxCost: BOX_COST });
+
+  if (path === 'signup' || path === 'login') {
+    if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+    if (PLAYTEST) return send(res, 400, { error: 'Playtest server: everyone is signed in as admin' });
+    if (limited(ip)) return send(res, 429, { error: 'Too many attempts, wait a minute' });
+    const { name, password } = await readBody(req);
+    if (typeof name !== 'string' || typeof password !== 'string') return send(res, 400, { error: 'Name and password required' });
+    const key = name.toLowerCase();
+    if (path === 'signup') {
+      if (!NAME_RE.test(name)) return send(res, 400, { error: 'Name: 3–16 letters, digits or _' });
+      if (password.length < 6 || password.length > 128) return send(res, 400, { error: 'Password: at least 6 characters' });
+      if (db.users[key] || key === 'admin') return send(res, 409, { error: 'That name is taken' });
+      const u = { name, ...(await hashPassword(password)), coins: 0, owned: [...STARTER_WEAPONS], created: Date.now(), sessions: [] };
+      db.users[key] = u;
+      return send(res, 200, { token: newSession(u), account: publicView(u) });
+    }
+    const u = db.users[key];
+    const { hash } = await hashPassword(password, u?.salt ?? 'x'.repeat(32));
+    if (!u || !timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(u.hash, 'hex'))) return send(res, 401, { error: 'Wrong name or password' });
+    return send(res, 200, { token: newSession(u), account: publicView(u) });
+  }
+
+  const u = userFor(req);
+  const acct = () => (u ? publicView(u) : ADMIN);
+  if (!u && !PLAYTEST) return send(res, 401, { error: 'Not signed in' });
+
+  if (path === 'me') return send(res, 200, { account: acct() });
+
+  if (path === 'logout') {
+    const h = sha(/^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1] ?? '');
+    if (u) { u.sessions = u.sessions.filter((s) => s.h !== h); persist(); }
+    return send(res, 200, {});
+  }
+
+  if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+  const body = await readBody(req);
+
+  if (path === 'match/start') {
+    const id = randomBytes(12).toString('base64url');
+    const owner = u?.name ?? 'admin';
+    // A few open matches per account at most (abandoned ones fall off, oldest first).
+    const open = [...matches].filter(([, m]) => m.user === owner);
+    for (const [k] of open.slice(0, Math.max(0, open.length - 4))) matches.delete(k);
+    matches.set(id, { user: owner, start: Date.now(), botLevel: [1, 2, 3].includes(body.botLevel) ? body.botLevel : 2, gameMode: body.gameMode === 'gunGame' ? 'gunGame' : 'classic' });
+    return send(res, 200, { id });
+  }
+
+  if (path === 'match/end') {
+    const m = matches.get(body.id);
+    if (!m || m.user !== (u?.name ?? 'admin')) return send(res, 404, { error: 'Unknown match' });
+    matches.delete(body.id);
+    const elapsed = (Date.now() - m.start) / 1000;
+    const num = (v, hi) => (Number.isFinite(v) ? Math.max(0, Math.min(hi, v)) : 0);
+    // Stats can't beat the clock: survival at most the time elapsed, a K.O. at most every 1.5 s.
+    const result = matchCoins({
+      survived: num(body.survived, elapsed),
+      kills: Math.floor(num(body.kills, 1 + elapsed / 1.5)),
+      won: !!body.won && elapsed > 5,
+      gameMode: m.gameMode,
+      botLevel: m.botLevel,
+    });
+    if (u) { u.coins += result.coins; persist(); }
+    return send(res, 200, { ...result, account: acct() });
+  }
+
+  if (path === 'box') {
+    if (u && u.coins < BOX_COST) return send(res, 400, { error: `A weapons box costs ${BOX_COST} coins` });
+    const weapon = BOX_WEAPONS[randomBytes(4).readUInt32BE() % BOX_WEAPONS.length];
+    const duplicate = !u || u.owned.includes(weapon);
+    if (u) {
+      u.coins -= BOX_COST;
+      if (!duplicate) u.owned.push(weapon);
+      persist();
+    }
+    return send(res, 200, { weapon, name: WEAPONS[weapon].name, duplicate, account: acct() });
+  }
+
+  return send(res, 404, { error: 'Not found' });
+}

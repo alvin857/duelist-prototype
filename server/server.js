@@ -9,6 +9,8 @@
 //   Rematch vote: when a match is won the room holds on the final K.O.; once every player has
 //   voted the next match starts, otherwise everyone goes back to the lobby after VOTE_TIME.
 //   Ping: clients ping every few seconds and report their round-trip time, shown to everyone.
+//   Accounts (v11): /api/* is the account server (accounts.js). Online, a player can only pick the
+//   weapons their account owns (create / quick / join carry its token).
 //   Prediction: inputs carry the client's step number (sq); snapshots echo, per player, the last
 //   sq applied and how many ticks ago, so the client can reconcile its predicted fighter.
 import { createReadStream, existsSync, statSync } from 'node:fs';
@@ -16,6 +18,7 @@ import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { PLAYTEST, handleApi, ownedFor } from './accounts.js';
 import { ARENAS } from '../src/game/arenas.js';
 import { DEFAULT_SETTINGS } from '../src/game/constants.js';
 import { COLORS, Engine, MAX_PLAYERS } from '../src/game/engine.js';
@@ -33,6 +36,7 @@ const VOTE_TIME = 30000; // ms to vote for a rematch
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 
 const server = createServer((req, res) => {
+  if (handleApi(req, res)) return;
   if (!existsSync(ROOT)) {
     res.writeHead(200, { 'content-type': 'text/plain' });
     res.end('Game server running. Build the client with `npm run build` (or use `npm run host`) to serve it from here.');
@@ -60,6 +64,9 @@ function newCode() {
 
 const clampNum = (v, lo, hi, fallback) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback);
 const validWeapon = (k) => (typeof k === 'string' && WEAPONS[k] ? k : null);
+// A weapon this player owns (any weapon for bots and when not checking).
+const ownWeapon = (c, k) => (validWeapon(k) && (!c.owned || c.owned.has(k)) ? k : null);
+const randomOf = (list) => list[Math.floor(Math.random() * list.length)];
 
 function createRoom(host, isPublic = false) {
   const room = {
@@ -141,6 +148,7 @@ function joinRoom(room, c, name, weapon) {
       Object.assign(room.slots[bot], { name, clientId: c.id, bot: false, wasHuman: false });
       room.engine.setBot(bot, false);
       room.engine.roster[bot].name = name;
+      room.engine.roster[bot].pool = c.owned ? [...c.owned] : undefined;
       c.room = room; c.slot = bot;
       room.clients.set(c.id, c);
       broadcastRoom(room);
@@ -149,7 +157,7 @@ function joinRoom(room, c, name, weapon) {
     }
     return send(c, { t: 'error', msg: 'A match is in progress. Ask the host to return to the lobby.' });
   }
-  room.slots.push({ name, weapon: weapon ?? WEAPON_KEYS[Math.floor(Math.random() * WEAPON_KEYS.length)], random: false, clientId: c.id, bot: false, level: 2 });
+  room.slots.push({ name, weapon: weapon ?? randomOf(c.owned ? [...c.owned] : WEAPON_KEYS), random: false, clientId: c.id, bot: false, level: 2 });
   c.room = room;
   room.clients.set(c.id, c);
   reindex(room);
@@ -193,7 +201,10 @@ function startMatch(room) {
   room.state = 'game';
   room.events = [];
   room.engine = new Engine({
-    roster: room.slots.map((s) => ({ name: s.name, weapon: s.weapon, random: s.random, bot: s.bot, level: s.level })),
+    roster: room.slots.map((s) => {
+      const owned = s.clientId !== null ? room.clients.get(s.clientId)?.owned : null;
+      return { name: s.name, weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, pool: owned ? [...owned] : undefined };
+    }),
     arena: room.config.arena, randomArena: room.config.randomArena, controlMode: room.config.controlMode,
     gameMode: room.config.gameMode, endHold: true,
     settings: room.config.settings, record: true,
@@ -271,7 +282,8 @@ function onMessage(c, m) {
       if (room) leave(c);
       if (rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'Server is full.' });
       const r = createRoom(c);
-      joinRoom(r, c, cleanName(m.name) || 'Player', validWeapon(m.weapon));
+      c.owned = ownedFor(typeof m.token === 'string' ? m.token : null);
+      joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon));
       return;
     }
     case 'quick': {
@@ -279,7 +291,8 @@ function onMessage(c, m) {
       const open = [...rooms.values()].find((r) => r.public && r.state === 'lobby' && humansOf(r).length < MAX_PLAYERS);
       if (!open && rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'Server is full.' });
       const r = open ?? createRoom(c, true);
-      joinRoom(r, c, cleanName(m.name) || 'Player', validWeapon(m.weapon));
+      c.owned = ownedFor(typeof m.token === 'string' ? m.token : null);
+      joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon));
       scheduleAutoStart(r);
       broadcastRoom(r);
       return;
@@ -295,7 +308,8 @@ function onMessage(c, m) {
       if (room) leave(c);
       const r = rooms.get(String(m.code ?? '').toUpperCase().trim());
       if (!r) return send(c, { t: 'error', msg: 'No room with that code.' });
-      joinRoom(r, c, cleanName(m.name) || 'Player', validWeapon(m.weapon));
+      c.owned = ownedFor(typeof m.token === 'string' ? m.token : null);
+      joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon));
       return;
     }
     case 'leave': leave(c); return;
@@ -304,7 +318,7 @@ function onMessage(c, m) {
       const slot = room.slots[c.slot];
       if (!slot) return;
       if (m.random) slot.random = true;
-      else if (validWeapon(m.weapon)) { slot.weapon = m.weapon; slot.random = false; }
+      else if (ownWeapon(c, m.weapon)) { slot.weapon = m.weapon; slot.random = false; }
       if (room.engine) Object.assign(room.engine.roster[c.slot], { weapon: slot.weapon, random: slot.random }); // next round
       broadcastRoom(room);
       return;
@@ -390,5 +404,5 @@ wss.on('connection', (ws) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Stick Duelist server on http://localhost:${PORT}  (WebSocket /ws)${existsSync(ROOT) ? '' : '  [no dist/ yet: run npm run build]'}`);
+  console.log(`Stick Duelist server on http://localhost:${PORT}  (WebSocket /ws)${PLAYTEST ? '  [playtest: everyone is admin]' : ''}${existsSync(ROOT) ? '' : '  [no dist/ yet: run npm run build]'}`);
 });

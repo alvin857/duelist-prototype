@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { accountNow, canEarn, endMatch, startMatch as openMatch } from './account/account.js';
 import { playMusic, setVolumes } from './audio/sound.js';
 import GameCanvas from './GameCanvas.jsx';
 import { DEFAULT_SETTINGS } from './game/constants.js';
@@ -10,7 +11,9 @@ import Hud from './ui/Hud.jsx';
 import TouchControls from './ui/Joystick.jsx';
 import MainMenu from './ui/MainMenu.jsx';
 import Online from './ui/Online.jsx';
-import Settings from './ui/Settings.jsx';
+import AccountPanel from './ui/AccountPanel.jsx';
+import SettingsMenu, { MATCH_RULES } from './ui/Settings.jsx';
+import WeaponBox from './ui/WeaponBox.jsx';
 import Setup from './ui/Setup.jsx';
 import { uiAmbient } from './ui/uiParticles.js';
 import StageMount from './ui/stage/StageMount.jsx';
@@ -31,6 +34,14 @@ const LOCAL = { bot: [0], pvp: [0, 1], cpu: [] };
 export default function App() {
   const [screen, setScreenNow] = useState(() => (new URLSearchParams(location.search).get('room') ? 'online' : 'menu'));
   const [settings, setSettingsRaw] = useState(() => ({ ...DEFAULT_SETTINGS, Arcade: true, ...load('settings', {}) }));
+  // Match rules from game setup (v11; earlier versions kept them in settings, so start from those).
+  const [rules, setRulesRaw] = useState(() => load('rules', null)
+    ?? Object.fromEntries(MATCH_RULES.map((r) => [r.key, load('settings', {})[r.key] ?? r.def])));
+  const [panel, setPanel] = useState(null); // 'settings' | 'account' | 'box' (drop-downs over the menu)
+  const [reward, setReward] = useState(null);
+  const [toast, setToast] = useState('');
+  const engineRef = useRef(null);
+  const run = useRef(null); // the bot match being paid for: { id: Promise<id | null>, paid }
   const [touch, setTouchRaw] = useState(() => load('touch', coarsePointer));
   const [setup, setSetup] = useState({
     mode: 'bot', botLevel: 2, cpus: 1, weapons: ['sword', 'hammer'], lockWeapon: [true, true], arena: 'dojo', lockArena: true,
@@ -41,7 +52,13 @@ export default function App() {
   const [help, setHelp] = useState(false);
   const touchRef = useRef([]);
   const match = useMatchEvents({
-    onMatchEnd: () => setPaused(true),
+    onMatchEnd: (e) => {
+      setPaused(true);
+      if (!run.current) return;
+      if (!canEarn()) { setReward({ note: accountNow().offline ? 'Offline: no coins this match' : 'Sign in to earn coins' }); return; }
+      setReward('pending');
+      payout(e.matchWinner === 0).then((res) => setReward(res ?? { note: 'Couldn’t reach the server: no coins this match' }));
+    },
   });
 
   useEffect(() => {
@@ -54,25 +71,41 @@ export default function App() {
   useEffect(() => setDisplayPrefs(settings), [settings.ScreenShake, settings.Effects]);
   // Scene music (in a match, the arena track starts with each round's event).
   useEffect(() => {
-    if (screen === 'menu' || screen === 'catalog' || screen === 'settings') playMusic('menu');
+    if (screen === 'menu' || screen === 'catalog') playMusic('menu');
     else if (screen === 'setup') playMusic('select');
   }, [screen]);
 
   // Drifting UI motes on the menu screens (the Pixi overlay in uiParticles.js).
   useEffect(() => {
-    uiAmbient(screen === 'menu' || screen === 'setup' || screen === 'catalog' || screen === 'settings');
+    uiAmbient(screen === 'menu' || screen === 'setup' || screen === 'catalog');
   }, [screen]);
+  useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(''), 3200); return () => clearTimeout(id); }, [toast]);
 
   // Screen changes go through a slanted wipe on the PixiJS overlay (instant without it).
   const setScreen = (s, also) => wipe(() => { also?.(); setScreenNow(s); });
 
   const setSettings = (fn) => setSettingsRaw((s) => { const n = fn(s); save('settings', n); return n; });
   const setTouch = (v) => { setTouchRaw(v); save('touch', v); };
+  const setRules = (r) => { setRulesRaw(r); save('rules', r); };
+
+  // Coins (v11, 1-player games): the server pays out the match's survival time and K.O.s for
+  // player 1, once, when the match is won or when the player leaves it.
+  const payout = (won) => {
+    const r = run.current;
+    const engine = engineRef.current;
+    if (!r || r.paid || !engine) return Promise.resolve(null);
+    r.paid = true;
+    const stats = { survived: engine.stats.survived[0], kills: engine.stats.kills[0], won };
+    return r.id.then((id) => endMatch(id, stats));
+  };
+  const leaveMatch = () => payout(false).then((res) => { if (res?.coins) setToast(`+${res.coins} coins`); });
   const controlMode = settings.Arcade === false ? 'classic' : 'arcade';
 
   const startMatch = () => {
+    leaveMatch();
     const next = {
-      settings,
+      settings: { ...settings, ...rules },
+      pool: [...accountNow().owned],
       controlMode,
       gameMode: setup.gameMode,
       mode: setup.mode,
@@ -83,8 +116,10 @@ export default function App() {
       randomArena: !setup.lockArena,
       extraBots: setup.mode === 'bot' ? Array.from({ length: setup.cpus - 1 }, () => ({ random: true })) : [],
     };
+    run.current = setup.mode === 'bot' ? { id: openMatch({ botLevel: setup.botLevel, gameMode: setup.gameMode }), paid: false } : null;
     setScreen('game', () => {
       setConfig(next);
+      setReward(null);
       match.reset();
       touchRef.current = [];
       setPaused(false);
@@ -93,26 +128,27 @@ export default function App() {
 
   if (screen === 'catalog') return <Catalog onBack={() => setScreen('menu')} />;
   if (screen === 'online') return <Online onBack={() => setScreen('menu')} touch={touch} />;
-  if (screen === 'settings') {
-    return <Settings settings={settings} setSettings={setSettings} touch={touch} setTouch={setTouch} onBack={() => setScreen('menu')} />;
-  }
   if (screen === 'setup') {
-    return <Setup setup={setup} setSetup={setSetup} onBack={() => setScreen('menu')} onGo={startMatch} />;
+    return (
+      <Setup setup={setup} setSetup={setSetup} rules={rules} setRules={setRules} classicControls={controlMode === 'classic'}
+        onBack={() => setScreen('menu')} onGo={startMatch} />
+    );
   }
   if (screen === 'game' && config) {
     const local = LOCAL[config.mode] ?? [0];
     const { hud, moves } = match;
     return (
       <div className="game">
-        <GameCanvas config={config} onEvent={match.onEvent} paused={paused} touchRef={touchRef} local={local} touch={touch} />
+        <GameCanvas config={config} onEvent={match.onEvent} paused={paused} touchRef={touchRef} local={local} touch={touch} engineRef={engineRef} />
         <StageMount backdrop={{ kind: 'none' }} />
         {moves.banners.map((b) => b && <MoveBanner key={b.key} event={b} />)}
         <Hud
           hud={hud}
           paused={paused}
           onPause={() => setPaused((p) => !p)}
-          onHome={() => setScreen('menu', () => setConfig(null))}
+          onHome={() => { leaveMatch(); setScreen('menu', () => setConfig(null)); }}
           onRestart={startMatch}
+          reward={reward}
         />
         {touch && !paused && (
           config.mode === 'pvp' ? (
@@ -132,10 +168,16 @@ export default function App() {
         legacy={!!settings.LegacyMenu}
         onMode={(mode) => setScreen('setup', () => setSetup((s) => ({ ...s, mode })))}
         onOnline={() => setScreen('online')}
-        onSettings={() => setScreen('settings')}
+        onSettings={() => setPanel('settings')}
+        onAccount={() => setPanel('account')}
+        onBox={() => setPanel('box')}
         onCatalog={() => setScreen('catalog')}
         onHelp={() => setHelp(true)}
       />
+      {panel === 'settings' && <SettingsMenu settings={settings} setSettings={setSettings} touch={touch} setTouch={setTouch} onClose={() => setPanel(null)} />}
+      {panel === 'account' && <AccountPanel onClose={() => setPanel(null)} />}
+      {panel === 'box' && <WeaponBox onClose={() => setPanel(null)} />}
+      {toast && <div className="toast coins">{toast}</div>}
       {help && (
         <div className="overlay" onClick={() => setHelp(false)}>
           <div className="help-card" onClick={(e) => e.stopPropagation()}>

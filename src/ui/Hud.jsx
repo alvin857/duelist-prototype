@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { HomeIcon, PauseIcon } from './icons.jsx';
+import { CoinIcon, HomeIcon, PauseIcon } from './icons.jsx';
 import { uiBurst, uiConfetti, uiParticlesActive } from './uiParticles.js';
 import { setResults, stageAnnounce } from './stage/stage.js';
 import { useStageReady } from './stage/StageMount.jsx';
@@ -87,7 +87,22 @@ function useVoteLeft(vote, stamp) {
 // In-game overlay after the wiki screenshots: home icon top-left, outlined pause button
 // top-centre, big outlined numbers for the score (one per fighter, in their colour), "GG" in cyan
 // block letters at match end. Online matches have no pause; the overlay offers leave / lobby.
-export default function Hud({ hud, paused, onPause, onHome, onRestart, online = null }) {
+// reward (bot games, v11): the coins the match paid out ({ coins, parts, mult }), 'pending' while
+// the server answers, or a { note } when nothing could be earned.
+export function RewardLine({ reward }) {
+  if (!reward) return null;
+  if (reward === 'pending') return <div className="reward-line pending"><CoinIcon size={30} /><span>counting coins…</span></div>;
+  if (reward.note) return <div className="reward-line muted"><span>{reward.note}</span></div>;
+  const detail = reward.parts.filter(([, c]) => c > 0).map(([l, c]) => `${l} ${c}`).join(' · ');
+  return (
+    <div className="reward-line">
+      <CoinIcon size={34} /><b>+{reward.coins}</b>
+      <span className="reward-detail">{detail || 'nothing this time'}{reward.mult > 1 ? ` · ×${reward.mult}` : ''}</span>
+    </div>
+  );
+}
+
+export default function Hud({ hud, paused, onPause, onHome, onRestart, online = null, reward = null }) {
   const { score, players, banner, gg, arena } = hud;
   const voted = !!online?.vote?.yes.includes(online.you);
   const voteLeft = useVoteLeft(online?.vote, online?.voteStamp);
@@ -125,6 +140,7 @@ export default function Hud({ hud, paused, onPause, onHome, onRestart, online = 
         <div className={`overlay results ${stage ? 'on-stage' : ''}`} style={{ '--win': gg.color }}>
           <div ref={ggRef} className="gg">GG</div>
           <div className="gg-sub" style={{ color: gg.color }}><span>{gg.text}</span></div>
+          <RewardLine reward={reward} />
           <div className="overlay-tiles">
             {online ? (
               <>
