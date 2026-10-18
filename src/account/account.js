@@ -37,7 +37,7 @@ function fromServer(a, offline = false) {
   const cosmetics = new Set(a.cosmetics ?? []);
   const looks = cleanLooks(a.equipped, cosmetics);
   write(CACHE, JSON.stringify({ name: a.name, owned: a.owned, cosmetics: [...cosmetics], looks }));
-  return { status: 'signed-in', name: a.name, coins: a.coins, owned: new Set(a.owned), cosmetics, looks, offline, google: !!a.google, hasPassword: a.hasPassword !== false };
+  return { status: 'signed-in', name: a.name, coins: a.coins, owned: new Set(a.owned), cosmetics, looks, offline, google: !!a.google, hasPassword: a.hasPassword !== false, halloweenKos: a.halloweenKos ?? 0 };
 }
 
 // Whether this server offers Google sign-in (its OAuth client ID).

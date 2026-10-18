@@ -50,9 +50,9 @@ function mannequin(looks, t = 0) {
 
 const FRAMES = {
   full: { x: -0.2, y: 2.95, span: 7.4 },
-  hat: { x: 0.05, y: 5.0, span: 3.1 },
+  hat: { x: 0.05, y: 5.2, span: 3.6 },
   gloves: { x: 0.55, y: 3.4, span: 3.6 },
-  cape: { x: -0.35, y: 3.2, span: 5.2 },
+  cape: { x: -0.4, y: 3.3, span: 4.8 },
 };
 
 // Paint into a 2D context of w × h CSS pixels at dpr.
@@ -118,7 +118,7 @@ export default function LookPreview({ looks, focus = 'full', locked = false, ani
     const figure = { id: 0 };
     // Let the cape settle before the first picture.
     const pose = { parts: mannequin(looks, 0), looks, facing: 1 };
-    for (let t = 0; t < 2; t += 1 / 30) capeRope(Object.assign(figure, pose), t);
+    for (let t = 0; t < 2; t += 1 / 30) { capeRope(Object.assign(figure, pose), t); capeRope(figure, t, 'tail'); }
     if (!animate) { paintLook(ctx, w, h, dpr, { looks, focus, locked, time: 2, figure }); return undefined; }
     let raf = 0;
     const t0 = performance.now() / 1000 - 2;

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { equip, useAccount } from '../account/account.js';
-import { COSMETICS, RARITIES, RARITY_ORDER, SLOTS, SLOT_NAMES, forSale, howToGet } from '../game/cosmetics/catalog.js';
+import { COSMETICS, HALLOWEEN_KOS, RARITIES, RARITY_ORDER, SLOTS, SLOT_NAMES, forSale, howToGet } from '../game/cosmetics/catalog.js';
 import LookPreview from './LookPreview.jsx';
 import { Modal, ScreenHeader } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
@@ -52,6 +52,12 @@ export function CosmeticDetail({ c, onClose, onShop, action, blackout = true }) 
       <div className="sk-how">
         <span className="sl-label">{owned ? 'Obtained' : 'How to get it'}</span>
         <p>{howToGet(c)}</p>
+        {c.source === 'halloweenKos' && !owned && a.status === 'signed-in' && (
+          <div className="shop-progress">
+            <div className="shop-bar"><i style={{ width: `${Math.min(100, (a.halloweenKos / HALLOWEEN_KOS) * 100)}%` }} /></div>
+            <span>{a.halloweenKos.toLocaleString('en-US')} / {HALLOWEEN_KOS.toLocaleString('en-US')} K.O.s this October</span>
+          </div>
+        )}
       </div>
       <div className="shop-actions">
         {action}

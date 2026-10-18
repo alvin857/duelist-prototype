@@ -16,7 +16,8 @@
 //   Cosmetics (v19, src/game/cosmetics/catalog.js): /api/buy buys a weapon or cosmetic at full
 //   price, /api/equip wears one, /api/offers is the player's own daily shop (six face-down cards,
 //   flipped with /api/offers/flip, bought with /api/offers/buy). Accounts with Google connected get
-//   the Early Tester Cape.
+//   the Early Tester Cape; HALLOWEEN_KOS K.O.s in one October (v20, counted in u.halloween) earn the
+//   Ghost Cape.
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -26,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { BOX_COST, STARTER_WEAPONS, boxPool, matchCoins } from '../src/game/economy.js';
 import { WEAPONS, WEAPON_KEYS } from '../src/game/weapons/index.js';
-import { COSMETIC, COSMETIC_KEYS, SLOTS, WEAPON_PRICE, basePrice, cleanLooks, dealOffers, forSale, nextOfferReset, offerDay, offerPrice, priceOf } from '../src/game/cosmetics/catalog.js';
+import { COSMETIC, COSMETIC_KEYS, HALLOWEEN_KOS, SLOTS, WEAPON_PRICE, basePrice, cleanLooks, dealOffers, forSale, nextOfferReset, offerDay, offerPrice, priceOf } from '../src/game/cosmetics/catalog.js';
 import { GOOGLE_CLIENT_ID, verifyGoogleToken } from './google.js';
 
 const scryptAsync = promisify(scrypt);
@@ -62,12 +63,27 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 function grant(u) {
   u.cosmetics ??= [];
   if (u.google && !u.cosmetics.includes('testerCape')) { u.cosmetics.push('testerCape'); persist(); }
+  if (halloweenKos(u) >= HALLOWEEN_KOS && !u.cosmetics.includes('ghostCape')) { u.cosmetics.push('ghostCape'); persist(); }
+}
+
+// K.O.s scored this October (0 outside October).
+function halloweenKos(u, now = new Date()) {
+  return now.getUTCMonth() === 9 && u.halloween?.year === now.getUTCFullYear() ? u.halloween.kos : 0;
+}
+
+// Count K.O.s on the account (leaderboard, and in October towards the Ghost Cape).
+function addKos(u, n) {
+  if (!n) return;
+  u.kills = (u.kills ?? 0) + n;
+  const now = new Date();
+  if (now.getUTCMonth() === 9) u.halloween = { year: now.getUTCFullYear(), kos: halloweenKos(u, now) + n };
+  grant(u);
 }
 const publicView = (u) => {
   grant(u);
   return {
     name: u.name, admin: false, coins: u.coins, owned: u.owned, kills: u.kills ?? 0, google: !!u.google, hasPassword: !!u.hash,
-    cosmetics: u.cosmetics, equipped: cleanLooks(u.equipped, new Set(u.cosmetics)),
+    cosmetics: u.cosmetics, equipped: cleanLooks(u.equipped, new Set(u.cosmetics)), halloweenKos: halloweenKos(u),
   };
 };
 const googleUser = (sub) => Object.values(db.users).find((x) => x.google === sub) ?? null;
@@ -131,7 +147,7 @@ export function looksFor(token, looks) {
 // An online K.O. scored by a signed-in player (counted by the game server itself).
 export function creditKill(u) {
   if (!u) return;
-  u.kills = (u.kills ?? 0) + 1;
+  addKos(u, 1);
   boardCache = null;
   persist();
 }
@@ -331,7 +347,7 @@ async function route(req, res, path) {
       gameMode: m.gameMode,
       botLevel: m.botLevel,
     });
-    if (u) { u.coins += result.coins; u.kills = (u.kills ?? 0) + kills; boardCache = null; persist(); }
+    if (u) { u.coins += result.coins; addKos(u, kills); boardCache = null; persist(); }
     return send(res, 200, { ...result, account: acct() });
   }
 

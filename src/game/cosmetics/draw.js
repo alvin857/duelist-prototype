@@ -212,14 +212,26 @@ const HATS = {
     ctx.beginPath(); ctx.ellipse(0.72, -0.45, 0.24, 0.16, 0, 0, TAU); fillStroke(ctx, skin);
   },
 
+  // Over-ear headphones as in design-reference/headphones.jpg: a thick band rising from the ear cup
+  // over the top of the head, and a big rounded cup with a cushion line along its front edge.
   headphones(ctx, look) {
-    ctx.beginPath(); ctx.arc(-0.12, 0.05, 1.36, Math.PI * 0.08, Math.PI * 0.92, false);
-    ctx.lineWidth = 0.42; ctx.strokeStyle = OUTLINE; ctx.stroke();
-    ctx.lineWidth = 0.24; ctx.strokeStyle = look.color; ctx.stroke();
-    ctx.lineWidth = 0.16; ctx.strokeStyle = OUTLINE;
-    roundRect(ctx, -0.6, -0.55, 0.78, 1.1, 0.32);
+    // band: up from the cup, over the top of the head, leaning a little toward the face
+    ctx.beginPath();
+    ctx.moveTo(-0.46, 0.3);
+    ctx.lineTo(-0.44, 1.15);
+    ctx.quadraticCurveTo(-0.42, 1.66, -0.02, 1.64);
+    ctx.quadraticCurveTo(0.2, 1.6, 0.17, 1.3);
+    ctx.lineTo(0.14, 0.3);
+    ctx.closePath();
     fillStroke(ctx, look.color);
-    ctx.beginPath(); ctx.ellipse(-0.21, 0, 0.22, 0.36, 0, 0, TAU); ctx.fillStyle = look.trim; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-0.25, 0.45); ctx.lineTo(-0.24, 1.18); ctx.quadraticCurveTo(-0.22, 1.42, -0.04, 1.44);
+    ctx.lineWidth = 0.07; ctx.strokeStyle = look.trim; ctx.stroke();
+    ctx.lineWidth = 0.16; ctx.strokeStyle = OUTLINE;
+    // cup over the ear, cushion line along its front edge
+    roundRect(ctx, -0.62, -0.62, 0.92, 1.2, 0.4);
+    fillStroke(ctx, look.color);
+    ctx.beginPath(); ctx.moveTo(0.14, -0.42); ctx.quadraticCurveTo(0.24, -0.02, 0.14, 0.38);
+    ctx.lineWidth = 0.07; ctx.strokeStyle = look.trim; ctx.stroke();
   },
 
   catEars(ctx, look, time) {
@@ -233,6 +245,151 @@ const HATS = {
     };
     ear(-0.55, 0.35, true);
     ear(0.5, -0.3 - twitch, false);
+  },
+
+  plunger(ctx, look, time) {
+    // stuck on with a wobble every few seconds
+    const wob = Math.sin(time * 14) * 0.16 * pulse(time, 3.4, 0.9);
+    ctx.save(); ctx.translate(0, 0.9); ctx.rotate(0.12 + wob); ctx.translate(0, -0.9);
+    roundRect(ctx, -0.13, 1.2, 0.26, 2.05, 0.1); fillStroke(ctx, '#c8894a');
+    ctx.beginPath(); ctx.arc(0, 3.28, 0.17, 0, TAU); fillStroke(ctx, '#a86d34');
+    ctx.beginPath(); ctx.moveTo(-0.95, 0.82); ctx.bezierCurveTo(-0.95, 1.78, 0.95, 1.78, 0.95, 0.82); ctx.closePath(); fillStroke(ctx, '#c4232f');
+    ctx.beginPath(); ctx.ellipse(0, 0.82, 1.02, 0.17, 0, 0, TAU); fillStroke(ctx, '#8f1620');
+    ctx.beginPath(); ctx.moveTo(-0.55, 1.05); ctx.quadraticCurveTo(-0.5, 1.35, -0.25, 1.48);
+    ctx.lineWidth = 0.08; ctx.strokeStyle = '#ff6b6b'; ctx.stroke();
+    ctx.restore();
+  },
+
+  witch(ctx) {
+    // crooked cone bending back, purple band, gold buckle, wide brim
+    ctx.beginPath();
+    ctx.moveTo(-1.05, 0.95);
+    ctx.quadraticCurveTo(-0.55, 1.9, -0.45, 2.5);
+    ctx.quadraticCurveTo(-0.6, 3.0, -1.3, 3.05);
+    ctx.quadraticCurveTo(-0.15, 3.1, 0.1, 2.35);
+    ctx.quadraticCurveTo(0.45, 1.6, 1.0, 0.95);
+    ctx.closePath();
+    fillStroke(ctx, '#2a2238');
+    ctx.beginPath(); ctx.moveTo(-1.0, 1.0); ctx.lineTo(0.97, 1.0); ctx.lineTo(0.8, 1.34); ctx.lineTo(-0.82, 1.34); ctx.closePath(); fillStroke(ctx, '#8a4fd6');
+    ctx.beginPath(); ctx.ellipse(0, 0.88, 1.95, 0.3, 0, 0, TAU); fillStroke(ctx, '#2a2238');
+    ctx.beginPath(); ctx.rect(0.05, 1.02, 0.34, 0.3); ctx.lineWidth = 0.08; ctx.strokeStyle = '#f5c518'; ctx.stroke();
+  },
+
+  wizard(ctx) {
+    ctx.beginPath();
+    ctx.moveTo(-1.0, 0.95);
+    ctx.quadraticCurveTo(-0.35, 2.0, 0.2, 3.15);
+    ctx.quadraticCurveTo(0.42, 2.0, 1.0, 0.95);
+    ctx.closePath();
+    fillStroke(ctx, '#2f47c8');
+    star(ctx, -0.1, 1.55, 0.24, 0.45, 5); ctx.fillStyle = '#ffd23f'; ctx.fill();
+    star(ctx, 0.3, 2.2, 0.15, 0.45, 5); ctx.fill();
+    ctx.beginPath(); ctx.arc(0.5, 1.3, 0.17, 0.6, 5.7); ctx.arc(0.58, 1.3, 0.13, 5.4, 0.9, true); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, 0.9, 1.75, 0.27, 0, 0, TAU); fillStroke(ctx, '#24399e');
+  },
+
+  viking(ctx) {
+    const horn = (s) => {
+      ctx.beginPath();
+      ctx.moveTo(s * 0.78, 1.15);
+      ctx.quadraticCurveTo(s * 1.6, 1.2, s * 1.75, 2.2);
+      ctx.quadraticCurveTo(s * 1.35, 1.65, s * 0.92, 1.62);
+      ctx.closePath();
+      fillStroke(ctx, '#f1e6c8');
+    };
+    horn(-1);
+    const g = ctx.createLinearGradient(0, 0.5, 0, 1.9);
+    g.addColorStop(0, '#7d8696'); g.addColorStop(1, '#d7dde6');
+    ctx.beginPath(); ctx.moveTo(-1.18, 0.55); ctx.bezierCurveTo(-1.2, 2.0, 1.2, 2.0, 1.18, 0.55); ctx.closePath(); fillStroke(ctx, g);
+    ctx.beginPath(); ctx.moveTo(-0.1, 1.62); ctx.quadraticCurveTo(0.5, 1.5, 0.78, 0.7);
+    ctx.lineWidth = 0.14; ctx.strokeStyle = '#b8862a'; ctx.stroke();
+    ctx.lineWidth = 0.16; ctx.strokeStyle = OUTLINE;
+    roundRect(ctx, -1.27, 0.4, 2.54, 0.32, 0.12); fillStroke(ctx, '#b8862a');
+    ctx.fillStyle = '#f2d27a';
+    for (const x of [-0.85, -0.3, 0.25, 0.8]) { ctx.beginPath(); ctx.arc(x, 0.56, 0.07, 0, TAU); ctx.fill(); }
+    horn(1);
+  },
+
+  chef(ctx) {
+    const puffs = [[-0.62, 1.62, 0.55], [0, 1.88, 0.68], [0.62, 1.62, 0.55]];
+    ctx.lineWidth = 0.32;
+    for (const [x, y, r] of puffs) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke(); }
+    ctx.fillStyle = '#ffffff';
+    for (const [x, y, r] of puffs) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
+    ctx.fillRect(-0.95, 1.1, 1.9, 0.6);
+    ctx.lineWidth = 0.16;
+    roundRect(ctx, -0.98, 0.72, 1.96, 0.55, 0.12); fillStroke(ctx, '#ffffff');
+    ctx.strokeStyle = '#c9d2df'; ctx.lineWidth = 0.06;
+    for (const x of [-0.5, 0, 0.5]) { ctx.beginPath(); ctx.moveTo(x, 0.82); ctx.lineTo(x, 1.18); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(-0.3, 1.95); ctx.quadraticCurveTo(-0.1, 2.2, 0.2, 2.1); ctx.stroke();
+  },
+
+  cone(ctx) {
+    roundRect(ctx, -1.22, 0.68, 2.44, 0.26, 0.08); fillStroke(ctx, '#d9561b');
+    const half = (y) => 0.95 - ((y - 0.9) / (2.85 - 0.9)) * (0.95 - 0.18);
+    ctx.beginPath(); ctx.moveTo(-0.95, 0.9); ctx.lineTo(-0.18, 2.85); ctx.quadraticCurveTo(0, 2.97, 0.18, 2.85); ctx.lineTo(0.95, 0.9); ctx.closePath();
+    fillStroke(ctx, '#ff7a1f');
+    ctx.fillStyle = '#ffffff';
+    for (const [y0, y1] of [[1.3, 1.62], [2.0, 2.28]]) {
+      ctx.beginPath(); ctx.moveTo(-half(y0), y0); ctx.lineTo(half(y0), y0); ctx.lineTo(half(y1), y1); ctx.lineTo(-half(y1), y1); ctx.closePath(); ctx.fill();
+    }
+  },
+
+  // design-reference/Sprouttransparent.webp: a curved stem with two leaves, the right one bigger
+  sprout(ctx, look, time) {
+    ctx.save(); ctx.translate(0, 1.1); ctx.rotate(Math.sin(time * 2.3) * 0.12); ctx.translate(0, -1.1);
+    const stem = () => { ctx.beginPath(); ctx.moveTo(0, 1.05); ctx.quadraticCurveTo(0.18, 1.7, -0.04, 2.3); };
+    stem(); ctx.lineWidth = 0.32; ctx.strokeStyle = OUTLINE; ctx.stroke();
+    stem(); ctx.lineWidth = 0.17; ctx.strokeStyle = '#6b9a35'; ctx.stroke();
+    ctx.lineWidth = 0.14; ctx.strokeStyle = OUTLINE;
+    const leaf = (tipX, tipY, ctrl) => {
+      ctx.beginPath(); ctx.moveTo(-0.04, 2.25);
+      ctx.quadraticCurveTo(ctrl[0], ctrl[1], tipX, tipY);
+      ctx.quadraticCurveTo(ctrl[2], ctrl[3], -0.04, 2.25);
+      ctx.closePath();
+    };
+    const g = ctx.createLinearGradient(-0.9, 2.2, 1.3, 2.9);
+    g.addColorStop(0, '#2f6d1f'); g.addColorStop(1, '#8cc265');
+    leaf(-0.95, 2.6, [-0.4, 3.0, -0.6, 2.25]); fillStroke(ctx, g);
+    leaf(1.3, 2.75, [0.45, 3.25, 0.95, 2.05]); fillStroke(ctx, g);
+    ctx.lineWidth = 0.05; ctx.strokeStyle = 'rgba(20, 60, 15, 0.6)';
+    ctx.beginPath(); ctx.moveTo(0, 2.3); ctx.quadraticCurveTo(0.6, 2.65, 1.15, 2.72); ctx.stroke();
+    ctx.restore();
+  },
+
+  glasses(ctx, look) {
+    const arm = () => { ctx.beginPath(); ctx.moveTo(0.52, 0.4); ctx.lineTo(-0.3, 0.46); };
+    arm(); ctx.lineWidth = 0.2; ctx.strokeStyle = OUTLINE; ctx.stroke();
+    arm(); ctx.lineWidth = 0.1; ctx.strokeStyle = look.color; ctx.stroke();
+    roundRect(ctx, 0.48, 0.1, 0.66, 0.46, 0.15);
+    ctx.fillStyle = 'rgba(180, 225, 255, 0.4)'; ctx.fill();
+    ctx.lineWidth = 0.2; ctx.strokeStyle = OUTLINE; ctx.stroke();
+    ctx.lineWidth = 0.1; ctx.strokeStyle = look.color; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0.62, 0.42); ctx.lineTo(0.78, 0.24);
+    ctx.lineWidth = 0.05; ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'; ctx.stroke();
+  },
+
+  starGlasses(ctx, look, time) {
+    ctx.beginPath(); ctx.moveTo(0.5, 0.38); ctx.lineTo(-0.3, 0.46);
+    ctx.lineWidth = 0.2; ctx.strokeStyle = OUTLINE; ctx.stroke();
+    ctx.lineWidth = 0.1; ctx.strokeStyle = '#b04dff'; ctx.stroke();
+    const g = ctx.createLinearGradient(0.5, 0.75, 1.1, -0.1);
+    g.addColorStop(0, '#e6b3ff'); g.addColorStop(1, '#8a2be2');
+    star(ctx, 0.84, 0.3, 0.46, 0.48, 5);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = 0.14; ctx.strokeStyle = '#5a1696'; ctx.stroke();
+    const k = pulse(time, 2.2, 0.5);
+    if (k > 0) { star(ctx, 1.05, 0.55, 0.32 * k, 0.22, 4); ctx.fillStyle = '#ffffff'; ctx.fill(); }
+  },
+
+  fangs(ctx) {
+    ctx.beginPath(); ctx.moveTo(0.35, -0.3); ctx.quadraticCurveTo(0.7, -0.42, 1.05, -0.3);
+    ctx.lineWidth = 0.08; ctx.strokeStyle = '#7a0d1a'; ctx.stroke();
+    ctx.lineWidth = 0.06; ctx.strokeStyle = OUTLINE;
+    for (const x of [0.52, 0.86]) {
+      ctx.beginPath(); ctx.moveTo(x - 0.1, -0.35); ctx.lineTo(x + 0.1, -0.35); ctx.lineTo(x, -0.7); ctx.closePath();
+      fillStroke(ctx, '#ffffff');
+    }
   },
 };
 
@@ -264,46 +421,59 @@ export function drawGloves(ctx, p) {
 // A chain of points hanging from the neck (verlet integration with distance constraints), swept
 // back as the fighter moves; it settles a little behind the back.
 
-const CAPE_POINTS = 8;
-const CAPE_SEG = 0.36;
+// Rope kinds: points, segment length, where it hangs from, and the steady push on each point
+// (world units / s², on top of gravity) besides a flutter that grows down the rope.
 const GRAVITY = -26;
-const capes = new WeakMap(); // fighter view → { pts, t }
+const ROPES = {
+  cape: {
+    points: 8, seg: 0.36,
+    anchor: (p, face) => { const { body, def } = p.parts.torsoUpper; return body.getWorldPoint({ x: -face * 0.16, y: def.len / 2 - 0.02 }); },
+    push: (i, n, face) => [-face * 7, 0],
+    flutter: 1.6,
+  },
+  // a cat's tail: rises from the hip and hooks over at the tip
+  tail: {
+    points: 7, seg: 0.24,
+    anchor: (p, face) => { const { body, def } = p.parts.torsoLower; return body.getWorldPoint({ x: -face * 0.12, y: -def.len / 2 + 0.12 }); },
+    push: (i, n, face) => [i >= n - 1 ? face * 6 : -face * 34, i < n / 2 ? 18 : 38],
+    flutter: 3,
+  },
+};
+const ropes = new WeakMap(); // fighter view → { [kind]: { pts, t } }
 
-function neckOf(p) {
-  const { body, def } = p.parts.torsoUpper;
-  return body.getWorldPoint({ x: -facingOf(p) * 0.16, y: def.len / 2 - 0.02 });
-}
-
-export function capeRope(p, time) {
-  const anchor = neckOf(p);
+export function capeRope(p, time, kind = 'cape') {
+  const R = ROPES[kind];
   const face = facingOf(p);
-  let s = capes.get(p);
+  const anchor = R.anchor(p, face);
+  let all = ropes.get(p);
+  if (!all) { all = {}; ropes.set(p, all); }
+  let s = all[kind];
   if (!s || Math.hypot(s.pts[0].x - anchor.x, s.pts[0].y - anchor.y) > 4) {
-    s = { pts: Array.from({ length: CAPE_POINTS }, (_, i) => ({ x: anchor.x - face * 0.05 * i, y: anchor.y - CAPE_SEG * i, px: anchor.x - face * 0.05 * i, py: anchor.y - CAPE_SEG * i })), t: time };
-    capes.set(p, s);
+    const pt = (i) => ({ x: anchor.x - face * 0.05 * i, y: anchor.y - R.seg * i });
+    s = all[kind] = { pts: Array.from({ length: R.points }, (_, i) => ({ ...pt(i), px: pt(i).x, py: pt(i).y })), t: time };
   }
   const dt = Math.max(0, Math.min(1 / 30, time - s.t));
   s.t = time;
   if (dt > 0) {
     const steps = 2, h = dt / steps;
+    const pts = s.pts, n = pts.length;
     for (let k = 0; k < steps; k++) {
-      const pts = s.pts;
       pts[0].x = pts[0].px = anchor.x; pts[0].y = pts[0].py = anchor.y;
-      for (let i = 1; i < pts.length; i++) {
+      for (let i = 1; i < n; i++) {
         const q = pts[i];
         const vx = (q.x - q.px) * 0.97, vy = (q.y - q.py) * 0.97;
         q.px = q.x; q.py = q.y;
-        // a little lift behind the back, plus a flutter that grows down the cape
-        const flutter = Math.sin(time * 7 + i * 0.9) * 1.6 * (i / pts.length);
-        q.x += vx + (-face * 7 + flutter) * h * h;
-        q.y += vy + GRAVITY * h * h;
+        const [ax, ay] = R.push(i, n, face);
+        const flutter = Math.sin(time * 7 + i * 0.9) * R.flutter * (i / n);
+        q.x += vx + (ax + flutter) * h * h;
+        q.y += vy + (GRAVITY + ay) * h * h;
       }
       for (let it = 0; it < 4; it++) {
-        for (let i = 1; i < pts.length; i++) {
+        for (let i = 1; i < n; i++) {
           const a = pts[i - 1], b = pts[i];
           const dx = b.x - a.x, dy = b.y - a.y;
           const d = Math.hypot(dx, dy) || 1e-6;
-          const f = (d - CAPE_SEG) / d;
+          const f = (d - R.seg) / d;
           if (i === 1) { b.x -= dx * f; b.y -= dy * f; } else { a.x += dx * f * 0.5; a.y += dy * f * 0.5; b.x -= dx * f * 0.5; b.y -= dy * f * 0.5; }
         }
         pts[0].x = anchor.x; pts[0].y = anchor.y;
@@ -313,13 +483,13 @@ export function capeRope(p, time) {
   return s.pts;
 }
 
-// Ribbon edges along the rope: narrow at the neck, wider at the hem.
-function ribbon(pts) {
+// Ribbon edges along a rope, its half-width going from w0 at the top to w1 at the end.
+function ribbon(pts, w0 = 0.24, w1 = 0.6) {
   const left = [], right = [];
   pts.forEach((q, i) => {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
     const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
-    const w = 0.24 + 0.36 * (i / (pts.length - 1));
+    const w = w0 + (w1 - w0) * (i / (pts.length - 1));
     left.push({ x: q.x - (dy / d) * w, y: q.y + (dx / d) * w });
     right.push({ x: q.x + (dy / d) * w, y: q.y - (dx / d) * w });
   });
@@ -333,6 +503,7 @@ const TOWEL = ['#35c6d9', '#ffffff', '#ffd23f', '#ffffff', '#ff6f91', '#ffffff']
 export function drawCape(ctx, p, time) {
   const look = lookOf(p, 'cape');
   if (!look) return;
+  if (look.cape === 'tail') { drawTail(ctx, p, time); return; }
   const pts = capeRope(p, time);
   const { left, right } = ribbon(pts);
   const outline = [...left, ...right.slice().reverse()];
@@ -340,6 +511,26 @@ export function drawCape(ctx, p, time) {
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
+  if (look.cape === 'ghost') {
+    // Semi-transparent, slowly fading between faint and half there, with a wavy hem.
+    const fade = 0.32 + 0.24 * Math.sin(time * 1.1 + (p.id ?? 0));
+    const hem = [];
+    const a = left[left.length - 1], b = right[right.length - 1];
+    const end = pts[pts.length - 1], prev = pts[pts.length - 2];
+    const ex = end.x - prev.x, ey = end.y - prev.y, el = Math.hypot(ex, ey) || 1;
+    for (let k = 1; k < 6; k++) {
+      const x = a.x + ((b.x - a.x) * k) / 6, y = a.y + ((b.y - a.y) * k) / 6;
+      const out = k % 2 ? 0.22 : -0.02;
+      hem.push({ x: x + (ex / el) * out, y: y + (ey / el) * out });
+    }
+    ctx.globalAlpha = fade;
+    polyPath(ctx, [...left, ...hem, ...right.slice().reverse()]);
+    ctx.fillStyle = '#eef4ff'; ctx.fill();
+    ctx.globalAlpha = fade * 0.9;
+    ctx.strokeStyle = '#b9c8e8'; ctx.lineWidth = 0.08; ctx.stroke();
+    ctx.restore();
+    return;
+  }
   // dark rim under everything
   polyPath(ctx, outline);
   ctx.strokeStyle = OUTLINE; ctx.lineWidth = 0.16; ctx.stroke();
@@ -372,6 +563,26 @@ export function drawCape(ctx, p, time) {
     star(ctx, m.x, m.y, 0.2, 0.45, 5, Math.atan2(n.x - m.x, m.y - n.y));
     ctx.fillStyle = '#f5c518'; ctx.fill();
   }
+  ctx.restore();
+}
+
+// Black cat tail: a soft curve through the rope, thick at the base and rounded at the tip.
+function drawTail(ctx, p, time) {
+  const pts = capeRope(p, time, 'tail');
+  const curve = () => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i].x + pts[i + 1].x) / 2, my = (pts[i].y + pts[i + 1].y) / 2;
+      ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last.x, last.y);
+  };
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  curve(); ctx.strokeStyle = OUTLINE; ctx.lineWidth = 0.34; ctx.stroke();
+  curve(); ctx.strokeStyle = p.alive === false ? '#3a3c45' : '#22232b'; ctx.lineWidth = 0.22; ctx.stroke();
   ctx.restore();
 }
 
@@ -416,7 +627,10 @@ export function drawLooksTrail(ctx, p, time) {
 
 // How far the worn hat reaches above the head's centre, in head radii (1: no hat), so overhead tags
 // sit above it.
-const HAT_TOP = { cap: 1.7, crown: 2.4, pirate: 2.4, pumpkin: 1.9, crab: 2.3, skiMask: 1.25, headphones: 1.6, catEars: 1.95 };
+const HAT_TOP = {
+  cap: 1.7, crown: 2.4, pirate: 2.4, pumpkin: 1.9, crab: 2.3, skiMask: 1.25, headphones: 1.7, catEars: 1.95,
+  plunger: 3.5, witch: 3.15, wizard: 3.2, viking: 2.25, chef: 2.6, cone: 3.0, sprout: 3.0,
+};
 export const hatTop = (p) => HAT_TOP[lookOf(p, 'hat')?.hat] ?? 1;
 
 export const wearsAnything = (p) => !!(p.looks && (p.looks.hat || p.looks.cape || p.looks.gloves || p.looks.trail));
