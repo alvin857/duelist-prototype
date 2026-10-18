@@ -31,7 +31,8 @@ export function CosmeticCard({ c, locked, worn = false, onClick, children }) {
   );
 }
 
-export function CosmeticDetail({ c, onClose, onShop, action }) {
+// blackout: draw an unowned cosmetic as a silhouette (the skins screen; the shop shows it in full).
+export function CosmeticDetail({ c, onClose, onShop, action, blackout = true }) {
   const a = useAccount();
   const owned = a.cosmetics.has(c.key);
   const worn = a.looks[c.slot] === c.key;
@@ -39,7 +40,7 @@ export function CosmeticDetail({ c, onClose, onShop, action }) {
   return (
     <Modal onClose={onClose} className="sk-detail" label={c.name}>
       <div className="sk-detail-head" style={{ '--rar': RARITIES[c.rarity].color }}>
-        <div className="sk-detail-art"><LookPreview looks={owned ? { ...a.looks, [c.slot]: c.key } : { [c.slot]: c.key }} focus={c.slot === 'trail' ? 'full' : c.slot} locked={!owned} animate /></div>
+        <div className="sk-detail-art"><LookPreview looks={owned ? { ...a.looks, [c.slot]: c.key } : { [c.slot]: c.key }} focus={c.slot === 'trail' ? 'full' : c.slot} locked={blackout && !owned} animate /></div>
         <div className="sk-detail-title">
           <span className="sl-kicker">{SLOT_SINGULAR[c.slot]}{owned ? '' : ' · locked'}</span>
           <h2>{c.name}</h2>

@@ -313,7 +313,7 @@ function CosmeticsTab({ a, onOpen }) {
         {list.map((c) => {
           const owned = a.cosmetics.has(c.key);
           return (
-            <CosmeticCard key={c.key} c={c} locked={!owned} onClick={() => onOpen({ kind: 'cosmetic', key: c.key })}>
+            <CosmeticCard key={c.key} c={c} locked={false} onClick={() => onOpen({ kind: 'cosmetic', key: c.key })}>
               <span className="sk-card-price">{owned ? 'Owned' : <><CoinGlyph />{priceOf(c).toLocaleString('en-US')}</>}</span>
             </CosmeticCard>
           );
@@ -347,7 +347,7 @@ export default function Shop({ onBack, tab: startTab = 'offers' }) {
     const action = owned ? null : <BuyButton a={a} price={price} was={isOffer ? card.base : null} owned={false} onBuy={purchase} />;
     detail = open.kind === 'weapon'
       ? <WeaponDetail weaponKey={open.key} onClose={() => setOpen(null)} action={action ?? <button className="sl-btn" disabled>Owned</button>} />
-      : <CosmeticDetail c={COSMETIC[open.key]} onClose={() => setOpen(null)} action={action} />;
+      : <CosmeticDetail c={COSMETIC[open.key]} onClose={() => setOpen(null)} action={action} blackout={false} />;
   }
 
   return (
