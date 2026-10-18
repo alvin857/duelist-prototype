@@ -1229,3 +1229,10 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
   background: rgba(4, 22, 62, 0.65); border: 1px solid rgba(140, 200, 255, 0.3); color: #dceafc; font: 700 12px 'Rubik', system-ui, sans-serif;
 }
 .move-banner.small { scale: 0.5; }
+
+/* ---- v16: Google sign-in ------------------------------------------------------------------------ */
+.io-google { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 44px; }
+.io-google-btn { width: 100%; display: flex; justify-content: center; color-scheme: light; }
+.io-or { display: flex; align-items: center; gap: 10px; color: var(--sl-dim); font: 600 13px var(--sl-body); }
+.io-or::before, .io-or::after { content: ''; flex: 1; height: 2px; border-radius: 1px; background: rgba(140, 200, 255, 0.2); }
+.io-google-link { display: flex; flex-direction: column; gap: 8px; }

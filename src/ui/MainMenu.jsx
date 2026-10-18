@@ -16,6 +16,7 @@ const BATTLE = {
 
 // Newest first; shown in the "What's new" panel.
 const CHANGES = [
+  ['v16', 'Sign in with Google, or link Google to your existing account.'],
   ['v15', 'New settings: key rebinding, reduce flashing, FPS counter, interface size, touch options and more.'],
   ['v14', 'A new .io look: rounded panels, chunky buttons and a blue theme.'],
   ['v13', 'The Shop and its Classic box: a classic weapon you don’t own yet, every time.'],

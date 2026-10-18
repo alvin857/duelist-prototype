@@ -9,7 +9,10 @@
 //   Leaderboard (v12): /api/leaderboard ranks accounts by K.O.s (bot games and online), weapons
 //   owned and coins.
 //   Account management (v15): /api/password, /api/logout-all and /api/delete, each confirmed with
-//   the current password.
+//   the current password (or, v16, a fresh Google sign-in for a Google account).
+//   Google sign-in (v16, google.js): /api/google signs in with a Google ID token, creating the
+//   account (after the player picks a name) the first time; /api/google/link adds Google to an
+//   existing account. Accounts store only Google's stable user id (sub).
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -19,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { BOX_COST, STARTER_WEAPONS, boxPool, matchCoins } from '../src/game/economy.js';
 import { WEAPONS, WEAPON_KEYS } from '../src/game/weapons/index.js';
+import { GOOGLE_CLIENT_ID, verifyGoogleToken } from './google.js';
 
 const scryptAsync = promisify(scrypt);
 export const PLAYTEST = /^(1|true|yes)$/i.test(process.env.PLAYTEST ?? '');
@@ -46,10 +50,27 @@ function persist() {
 }
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
-const publicView = (u) => ({ name: u.name, admin: false, coins: u.coins, owned: u.owned, kills: u.kills ?? 0 });
+const publicView = (u) => ({ name: u.name, admin: false, coins: u.coins, owned: u.owned, kills: u.kills ?? 0, google: !!u.google, hasPassword: !!u.hash });
+const googleUser = (sub) => Object.values(db.users).find((x) => x.google === sub) ?? null;
+
+// A free player name from a Google profile name ("Ana María" → "AnaMaria", "AnaMaria2", …).
+function suggestName(raw) {
+  const base = (raw.normalize('NFKD').replace(/[^A-Za-z0-9_]/g, '') || 'Player').slice(0, 12).padEnd(3, '0');
+  for (let n = 0; n < 1000; n++) {
+    const name = n ? `${base}${n + 1}` : base;
+    if (!db.users[name.toLowerCase()] && name.toLowerCase() !== 'admin') return name;
+  }
+  return `Player${randomBytes(2).readUInt16BE()}`;
+}
 
 async function hashPassword(password, salt = randomBytes(16).toString('hex')) {
   return { salt, hash: (await scryptAsync(password, salt, 64)).toString('hex') };
+}
+
+// Whether `password` is this account's (false for a Google-only account; constant time).
+async function passwordOk(u, password) {
+  const { hash } = await hashPassword(String(password), u?.salt ?? 'x'.repeat(32));
+  return !!(u?.hash && timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(u.hash, 'hex')));
 }
 
 function newSession(u) {
@@ -155,7 +176,7 @@ export function handleApi(req, res) {
 
 async function route(req, res, path) {
   const ip = req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress;
-  if (path === 'config') return send(res, 200, { playtest: PLAYTEST, boxCost: BOX_COST });
+  if (path === 'config') return send(res, 200, { playtest: PLAYTEST, boxCost: BOX_COST, googleClientId: PLAYTEST ? null : GOOGLE_CLIENT_ID || null });
   if (path === 'leaderboard') return send(res, 200, leaderboard(userFor(req)));
 
   if (path === 'signup' || path === 'login') {
@@ -174,8 +195,28 @@ async function route(req, res, path) {
       return send(res, 200, { token: newSession(u), account: publicView(u) });
     }
     const u = db.users[key];
-    const { hash } = await hashPassword(password, u?.salt ?? 'x'.repeat(32));
-    if (!u || !timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(u.hash, 'hex'))) return send(res, 401, { error: 'Wrong name or password' });
+    if (!(await passwordOk(u, password))) return send(res, 401, { error: u && !u.hash ? 'This account signs in with Google' : 'Wrong name or password' });
+    return send(res, 200, { token: newSession(u), account: publicView(u) });
+  }
+
+  // Sign in with Google. A new Google user gets { needName, suggestion } first and sends the
+  // credential again with the name they picked.
+  if (path === 'google') {
+    if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+    if (PLAYTEST || !GOOGLE_CLIENT_ID) return send(res, 400, { error: 'Google sign-in isn’t set up on this server' });
+    if (limited(ip)) return send(res, 429, { error: 'Too many attempts, wait a minute' });
+    const body = await readBody(req);
+    const g = await verifyGoogleToken(body.credential);
+    if (!g) return send(res, 401, { error: 'Google sign-in failed, try again' });
+    let u = googleUser(g.sub);
+    if (!u) {
+      if (typeof body.name !== 'string') return send(res, 200, { needName: true, suggestion: suggestName(g.name) });
+      const name = body.name;
+      if (!NAME_RE.test(name)) return send(res, 400, { error: 'Name: 3–16 letters, digits or _' });
+      if (db.users[name.toLowerCase()] || name.toLowerCase() === 'admin') return send(res, 409, { error: 'That name is taken' });
+      u = { name, google: g.sub, coins: 0, owned: [...STARTER_WEAPONS], created: Date.now(), sessions: [] };
+      db.users[name.toLowerCase()] = u;
+    }
     return send(res, 200, { token: newSession(u), account: publicView(u) });
   }
 
@@ -194,12 +235,27 @@ async function route(req, res, path) {
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
   const body = await readBody(req);
 
-  // Account management (v15): each needs the current password (rate-limited like sign-in).
+  // Add Google to a signed-in account (then either way signs in).
+  if (path === 'google/link') {
+    if (!u) return send(res, 400, { error: 'The playtest admin account can’t be changed' });
+    if (!GOOGLE_CLIENT_ID) return send(res, 400, { error: 'Google sign-in isn’t set up on this server' });
+    if (limited(ip)) return send(res, 429, { error: 'Too many attempts, wait a minute' });
+    const g = await verifyGoogleToken(body.credential);
+    if (!g) return send(res, 401, { error: 'Google sign-in failed, try again' });
+    const other = googleUser(g.sub);
+    if (other && other !== u) return send(res, 409, { error: `That Google account is already used by ${other.name}` });
+    u.google = g.sub;
+    persist();
+    return send(res, 200, { account: publicView(u) });
+  }
+
+  // Account management (v15): each needs the current password, or for a Google account a fresh
+  // Google sign-in (rate-limited like sign-in).
   if (path === 'password' || path === 'logout-all' || path === 'delete') {
     if (!u) return send(res, 400, { error: 'The playtest admin account can’t be changed' });
     if (limited(ip)) return send(res, 429, { error: 'Too many attempts, wait a minute' });
-    const { hash } = await hashPassword(String(body.password ?? ''), u.salt);
-    if (!timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(u.hash, 'hex'))) return send(res, 401, { error: 'Wrong password' });
+    const viaGoogle = body.credential && u.google && (await verifyGoogleToken(body.credential))?.sub === u.google;
+    if (!viaGoogle && !(await passwordOk(u, String(body.password ?? '')))) return send(res, 401, { error: u.hash ? 'Wrong password' : 'Confirm with Google first' });
     const current = sha(/^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1] ?? '');
     if (path === 'password') {
       const next = String(body.newPassword ?? '');
