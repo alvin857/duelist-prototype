@@ -1,3 +1,4 @@
+import { hatTop } from '../../game/cosmetics/draw.js';
 import { drawAbilityPanels, drawStickman, screenFlashes, tagLabel, worldToScreen } from '../../game/render.js';
 
 // Native screen-space overlay (CSS pixels), drawn like render.js drawScreenOverlay:
@@ -69,7 +70,7 @@ export class OverlayLayer {
       L.name.visible = L.label.visible = false;
       if (!show || !p.alive) return;
       const hd = p.headPos;
-      const s = worldToScreen(engine, { x: hd.x, y: hd.y + p.parts.head.def.radius * (p.drawScale ?? 1) });
+      const s = worldToScreen(engine, { x: hd.x, y: hd.y + p.parts.head.def.radius * hatTop(p) * (p.drawScale ?? 1) });
       if (!s) return;
       const w = 58, h = 7;
       const x = Math.round(s.x - w / 2), y = Math.round(s.y - 18);

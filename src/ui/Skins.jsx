@@ -1,0 +1,150 @@
+import { useMemo, useState } from 'react';
+import { equip, useAccount } from '../account/account.js';
+import { COSMETICS, RARITIES, RARITY_ORDER, SLOTS, SLOT_NAMES, forSale, howToGet } from '../game/cosmetics/catalog.js';
+import LookPreview from './LookPreview.jsx';
+import { Modal, ScreenHeader } from './sleek.jsx';
+import StageMount from './stage/StageMount.jsx';
+
+// Skins (v19): every cosmetic with a search bar and filters. Each card's border is its rarity
+// colour; the ones you don't own are blacked out. A card opens its details: how to get it, and
+// Equip / Take off for the ones you own. The outfit you wear is shown on the left.
+
+const SLOT_SINGULAR = { hat: 'Hat', cape: 'Cape', gloves: 'Gloves', trail: 'Trail' };
+const USED_SLOTS = SLOTS.filter((s) => COSMETICS.some((c) => c.slot === s));
+const OWN = ['owned', 'locked'];
+const sorted = [...COSMETICS].sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || RARITY_ORDER.indexOf(b.rarity) - RARITY_ORDER.indexOf(a.rarity) || a.name.localeCompare(b.name));
+
+export function RarityTag({ rarity }) {
+  const r = RARITIES[rarity];
+  return <span className="sk-rarity" style={{ '--rar': r.color }}>{r.name}</span>;
+}
+
+// One cosmetic on its own (a stickman wearing just it, framed on it).
+export function CosmeticCard({ c, locked, worn = false, onClick, children }) {
+  return (
+    <button className={`sk-card ${locked ? 'locked' : ''} ${worn ? 'worn' : ''}`} style={{ '--rar': RARITIES[c.rarity].color }} onClick={onClick}>
+      <LookPreview looks={{ [c.slot]: c.key }} focus={c.slot === 'trail' ? 'full' : c.slot} locked={locked} />
+      <span className="sk-card-name">{c.name}</span>
+      <span className="sk-card-sub">{worn ? 'Equipped' : `${RARITIES[c.rarity].name} ${SLOT_SINGULAR[c.slot].toLowerCase()}`}</span>
+      {children}
+    </button>
+  );
+}
+
+export function CosmeticDetail({ c, onClose, onShop, action }) {
+  const a = useAccount();
+  const owned = a.cosmetics.has(c.key);
+  const worn = a.looks[c.slot] === c.key;
+  const canEquip = owned && (a.status === 'signed-in' || a.status === 'playtest');
+  return (
+    <Modal onClose={onClose} className="sk-detail" label={c.name}>
+      <div className="sk-detail-head" style={{ '--rar': RARITIES[c.rarity].color }}>
+        <div className="sk-detail-art"><LookPreview looks={owned ? { ...a.looks, [c.slot]: c.key } : { [c.slot]: c.key }} focus={c.slot === 'trail' ? 'full' : c.slot} locked={!owned} animate /></div>
+        <div className="sk-detail-title">
+          <span className="sl-kicker">{SLOT_SINGULAR[c.slot]}{owned ? '' : ' · locked'}</span>
+          <h2>{c.name}</h2>
+          <RarityTag rarity={c.rarity} />
+          {c.desc && <p>{c.desc}</p>}
+        </div>
+        <button className="sl-x" onClick={onClose} aria-label="Close">✕</button>
+      </div>
+      <div className="sk-how">
+        <span className="sl-label">{owned ? 'Obtained' : 'How to get it'}</span>
+        <p>{howToGet(c)}</p>
+      </div>
+      <div className="shop-actions">
+        {action}
+        {!action && canEquip && (
+          <button className={`sl-btn ${worn ? '' : 'primary'}`} onClick={() => equip(c.slot, worn ? null : c.key)}>{worn ? 'Take off' : 'Equip'}</button>
+        )}
+        {!action && !owned && forSale(c) && onShop && <button className="sl-btn primary" onClick={onShop}>Go to the shop</button>}
+      </div>
+    </Modal>
+  );
+}
+
+export default function Skins({ onBack, onShop }) {
+  const a = useAccount();
+  const [query, setQuery] = useState('');
+  const [slots, setSlots] = useState([]);
+  const [rarities, setRarities] = useState([]);
+  const [own, setOwn] = useState([]);
+  const [open, setOpen] = useState(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const q = query.trim().toLowerCase();
+  const match = (c, s = slots, r = rarities, o = own) => (!s.length || s.includes(c.slot))
+    && (!r.length || r.includes(c.rarity))
+    && (!o.length || o.includes(a.cosmetics.has(c.key) ? 'owned' : 'locked'))
+    && (!q || q.split(/\s+/).every((w) => `${c.name} ${c.rarity} ${SLOT_NAMES[c.slot]} ${c.slot}`.toLowerCase().includes(w)));
+  const list = useMemo(() => sorted.filter((c) => match(c)), [q, slots, rarities, own, a.cosmetics]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = (arr, set, v) => set(arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+  const chip = (label, on, onClick, n, tint) => (
+    <button key={label} className={`sl-chip ${on ? 'on' : ''} ${n === 0 && !on ? 'empty' : ''}`} style={{ '--tint': tint }} onClick={onClick} aria-pressed={on}>
+      <span>{label}</span><i>{n}</i>
+    </button>
+  );
+  const group = (title, children) => <div className="sl-fgroup"><span className="sl-label">{title}</span><div className="sl-fchips">{children}</div></div>;
+  const nFilters = slots.length + rarities.length + own.length;
+  const clear = () => { setQuery(''); setSlots([]); setRarities([]); setOwn([]); };
+  const ownedCount = COSMETICS.filter((c) => a.cosmetics.has(c.key)).length;
+  const signedIn = a.status === 'signed-in' || a.status === 'playtest';
+
+  return (
+    <div className="screen sl-screen skins-screen">
+      <StageMount />
+      <div className="sl-bg" aria-hidden="true" />
+      <ScreenHeader onBack={onBack} kicker="Wardrobe" title="Skins"
+        right={<span className="sl-count"><b>{ownedCount}</b>/{COSMETICS.length} owned</span>} />
+      <div className="sk-layout">
+        <aside className="sk-side">
+          <div className="sl-panel sk-outfit">
+            <span className="sl-label">Your look</span>
+            <LookPreview looks={a.looks} animate className="sk-outfit-art" />
+            <div className="sk-worn">
+              {USED_SLOTS.map((s) => {
+                const c = COSMETICS.find((x) => x.key === a.looks[s]);
+                return (
+                  <div key={s} className="sk-worn-row" style={c ? { '--rar': RARITIES[c.rarity].color } : undefined}>
+                    <span>{SLOT_SINGULAR[s]}</span>
+                    {c ? <button className="sl-textbtn" onClick={() => setOpen(c.key)}>{c.name}</button> : <em>none</em>}
+                  </div>
+                );
+              })}
+            </div>
+            {!signedIn && <p className="sl-note">Sign in to collect skins. They change how you look, never how you play.</p>}
+          </div>
+          <div className={`sl-filters sk-filters ${filtersOpen ? 'open' : ''}`}>
+            <div className="sl-search-row">
+              <label className="sl-search">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="2.4" /><path d="M15 15 L21 21" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" /></svg>
+                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search skins" aria-label="Search skins" />
+                {query && <button onClick={() => setQuery('')} aria-label="Clear search">✕</button>}
+              </label>
+              <button className="sl-btn small sl-filters-toggle" onClick={() => setFiltersOpen((o) => !o)} aria-expanded={filtersOpen}>
+                Filters{nFilters ? ` · ${nFilters}` : ''}
+              </button>
+            </div>
+            <div className="sl-filter-body">
+              {group('Unlocked', OWN.map((o) => chip(o, own.includes(o), () => toggle(own, setOwn, o), sorted.filter((c) => match(c, slots, rarities, [o])).length, o === 'owned' ? '#7dff6a' : '#a99fd6')))}
+              {group('Type', USED_SLOTS.map((s) => chip(SLOT_NAMES[s], slots.includes(s), () => toggle(slots, setSlots, s), sorted.filter((c) => match(c, [s])).length, '#38f2ff')))}
+              {group('Rarity', RARITY_ORDER.map((r) => chip(RARITIES[r].name, rarities.includes(r), () => toggle(rarities, setRarities, r), sorted.filter((c) => match(c, slots, [r])).length, RARITIES[r].color)))}
+              <div className="sl-filter-foot">
+                <span>{list.length} skin{list.length === 1 ? '' : 's'}</span>
+                {(q || nFilters > 0) && <button className="sl-textbtn" onClick={clear}>Clear all</button>}
+              </div>
+            </div>
+          </div>
+        </aside>
+        <main className="sk-grid">
+          {list.map((c) => (
+            <CosmeticCard key={c.key} c={c} locked={!a.cosmetics.has(c.key)} worn={a.looks[c.slot] === c.key} onClick={() => setOpen(c.key)} />
+          ))}
+          {!list.length && (
+            <div className="sl-empty"><p>No skin matches.</p><button className="sl-textbtn" onClick={clear}>Clear filters</button></div>
+          )}
+        </main>
+      </div>
+      {open && <CosmeticDetail c={COSMETICS.find((x) => x.key === open)} onClose={() => setOpen(null)} onShop={onShop} />}
+    </div>
+  );
+}

@@ -168,7 +168,7 @@ export class RemoteWorld {
     for (const m of b.m ?? []) {
       let v = this.minionViews.get(m.nid);
       if (!v) {
-        v = new PlayerView({ id: m.id, name: this.players[m.id]?.name ?? '', color: this.players[m.id]?.color, weaponKey: m.wk }, this.arcade);
+        v = new PlayerView({ id: m.id, name: this.players[m.id]?.name ?? '', color: this.players[m.id]?.color, weaponKey: m.wk, looks: this.players[m.id]?.looks }, this.arcade);
         v.isClone = true;
         this.minionViews.set(m.nid, v);
       }

@@ -2,22 +2,21 @@ import { nextSpecial } from '../../game/abilities.js';
 import { MAX_HP } from '../../game/constants.js';
 import { displayPrefs } from '../../render/prefs.js';
 import { paintWeapon } from '../Previews.jsx';
-import { DIM, GOLD, PANEL, clamp01, clipped, heat, sleekText, toNum } from './kit.js';
+import { DIM, PANEL, clamp01, clipped, heat, sleekText, toNum } from './kit.js';
 
 // In-game HUD on the PixiJS stage, fed live from the engine (or the online world) every frame.
 //   Plates (v17: spread across the bottom, one column per fighter like Smash Ultimate): weapon
 //   portrait in a team-ringed disc, the fighter's
 //   HP counting down to 0 (it cools from white to crimson as it drops and shakes on every hit),
-//   round-win pips and the special's recharge strip.
-//   Ability panels (one per fighter played on this screen, sitting on top of that fighter's plate):
-//   a recharge gauge, the next special (or Ready! in its colour), and the primary attack.
-// Touch layout (source.top): plates along the top with the panels under them, clear of the sticks.
+//   round-win pips and (v19, replacing the separate ability panel) the special bar: the next
+//   special's name on a bar that fills in its colour as it recharges, then Ready! in that colour.
+// Touch layout (source.top): plates along the top, clear of the sticks.
 //
 // source: { world: () => engine-like ({ players, score }), goal: () => number, local: [indices],
 //           top: bool }
 
-const PW = 230, PH = 76, CUT = 14; // plate size and corner radius
-const AW = PW, AH = 56; // ability panel size (as wide as a plate)
+const PW = 290, PH = 88, CUT = 14; // plate size and corner radius
+const BX = 80, BH = 20, BY = PH - BH - 9; // special bar (left edge, height, top)
 const GAP = 18, EDGE = 16;
 // HP is normalised in the engine (MAX_HP = 1 for a normal fighter); shown as points out of 100, so
 // a fighter with more health (p.maxHp > 1) shows more than 100.
@@ -29,7 +28,6 @@ export class Hud {
     this.tex = tex;
     this.container = new PIXI.Container();
     this.plates = [];
-    this.panels = [];
     this.src = null;
     this.icons = new Map();
   }
@@ -41,9 +39,7 @@ export class Hud {
 
   clear() {
     for (const p of this.plates) p.c.destroy({ children: true });
-    for (const p of this.panels) p.c.destroy({ children: true });
     this.plates = [];
-    this.panels = [];
   }
 
   icon(key, color) {
@@ -65,12 +61,10 @@ export class Hud {
     const src = this.src;
     const world = src?.world?.();
     const players = world?.players ?? [];
-    if (!src || !players.length) { if (this.plates.length || this.panels.length) this.clear(); return; }
+    if (!src || !players.length) { if (this.plates.length) this.clear(); return; }
     while (this.plates.length < players.length) this.plates.push(this.plate());
     while (this.plates.length > players.length) this.plates.pop().c.destroy({ children: true });
     const local = (src.local ?? []).filter((i) => players[i]);
-    while (this.panels.length < local.length) this.panels.push(this.panel());
-    while (this.panels.length > local.length) this.panels.pop().c.destroy({ children: true });
 
     const n = players.length;
     const top = !!src.top;
@@ -79,7 +73,6 @@ export class Hud {
     const colW = (w - 2 * EDGE) / n;
     const s = Math.min(Math.min(1, h / 520) * u, (colW - GAP) / PW, u);
     const plateY = top ? 66 : h - (PH + 14) * s;
-    const panelY = top ? plateY + (PH + 12) * s : plateY - (AH + 22) * s;
     const plateX = (i) => EDGE + colW * (i + 0.5) - (PW * s) / 2;
 
     const goal = src.goal?.() ?? 0;
@@ -89,12 +82,6 @@ export class Hud {
       pl.c.scale.set(s);
       pl.c.position.set(plateX(i), plateY);
       this.drawPlate(pl, p, i, score[i] ?? 0, goal, local, dt, time);
-    });
-    local.forEach((pi, k) => {
-      const pa = this.panels[k];
-      pa.c.scale.set(s);
-      pa.c.position.set(plateX(pi), panelY);
-      this.drawPanel(pa, players[pi], local.length > 1 ? `P${k + 1}` : '', dt, time);
     });
   }
 
@@ -113,16 +100,22 @@ export class Hud {
     const disc = new PIXI.Graphics();
     const glow = new PIXI.Sprite({ texture: tex.glow, anchor: 0.5, blendMode: 'add', alpha: 0 });
     const art = new PIXI.Sprite({ anchor: 0.5 });
-    const hp = sleekText(PIXI, '100', 52, { anchor: [1, 0.62] });
+    const hp = sleekText(PIXI, '100', 48, { anchor: [1, 0.62] });
+    const barGlow = new PIXI.Sprite({ texture: tex.glow, anchor: 0.5, blendMode: 'add', alpha: 0 });
+    const barLabel = sleekText(PIXI, '', 13, { anchor: [0, 0.5], weight: '700', spacing: 0.5 });
+    const barStar = sleekText(PIXI, '★', 13, { anchor: [0.5, 0.5], shadow: false });
     const unit = sleekText(PIXI, 'HP', 15, { anchor: [0, 0.1], weight: '700', spacing: 0.5, fill: DIM });
     const name = sleekText(PIXI, '', 15, { anchor: [0, 0.5], weight: '700', spacing: 0.5, fill: '#e6f1ff' });
     const tag = sleekText(PIXI, '', 12, { anchor: [0.5, 0.5], weight: '800', spacing: 0.5, fill: '#10131c', shadow: false });
     const tagBg = new PIXI.Graphics();
     const ko = sleekText(PIXI, 'KO', 30, { fill: '#ff2e88', spacing: 0.5 });
     const pipText = sleekText(PIXI, '', 14, { anchor: [1, 0.5], weight: '700', spacing: 1 });
-    c.addChild(base, band, bandMask, accent, strip, glow, disc, art, ko, hp, unit, name, tagBg, tag, pips, pipText);
+    c.addChild(base, band, bandMask, accent, barGlow, strip, barStar, barLabel, glow, disc, art, ko, hp, unit, name, tagBg, tag, pips, pipText);
     this.container.addChild(c);
-    return { c, base, band, bandMask, accent, strip, pips, disc, glow, art, hp, unit, name, tag, tagBg, ko, pipText, shown: null, shake: 0, pop: 0, key: '', drawnFor: '', pipKey: '' };
+    return {
+      c, base, band, bandMask, accent, strip, barGlow, barLabel, barStar, pips, disc, glow, art, hp, unit, name, tag, tagBg, ko, pipText,
+      shown: null, shake: 0, pop: 0, key: '', drawnFor: '', pipKey: '', barKey: '', readyT: 0,
+    };
   }
 
   drawPlate(pl, p, i, won, goal, local, dt, time) {
@@ -138,22 +131,25 @@ export class Hud {
       pl.band.position.set(0, 0); pl.band.width = PW * 0.7; pl.band.height = PH;
       pl.accent.clear().roundRect(10, 0, PW * 0.36, 3, 1.5).fill(team);
       pl.disc.clear()
-        .circle(40, 36, 29).fill(0x0d3a8a)
-        .circle(40, 36, 29).stroke({ color: team, width: 2 });
-      pl.glow.tint = 0xff3a3a; pl.glow.position.set(40, 36); pl.glow.scale.set(1.1);
+        .circle(40, 40, 29).fill(0x0d3a8a)
+        .circle(40, 40, 29).stroke({ color: team, width: 2 });
+      pl.glow.tint = 0xff3a3a; pl.glow.position.set(40, 40); pl.glow.scale.set(1.1);
     }
     // Portrait
     const key = p.weaponKey ?? '';
     if (pl.key !== key) {
       pl.key = key;
       pl.art.texture = this.icon(key, color);
-      pl.art.position.set(40, 36);
+      pl.art.position.set(40, 40);
       pl.art.width = pl.art.height = 50;
     }
     // Name and YOU / P1 tag
     const nm = (p.name ?? `Player ${i + 1}`).slice(0, 13);
-    if (pl.name.text !== nm) pl.name.text = nm;
-    pl.name.position.set(80, PH - 14);
+    if (pl.name.text !== nm) {
+      pl.name.text = nm;
+      pl.name.scale.set(Math.min(1, 104 / Math.max(1, pl.name.width / pl.name.scale.x)));
+    }
+    pl.name.position.set(BX, 22);
     const li = local.indexOf(i);
     const tg = li < 0 ? '' : local.length === 1 ? 'YOU' : `P${li + 1}`;
     if (pl.tag.text !== tg) {
@@ -181,9 +177,9 @@ export class Hud {
     pl.shake *= Math.exp(-11 * dt);
     pl.pop *= Math.exp(-9 * dt);
     const jx = (Math.random() - 0.5) * pl.shake, jy = (Math.random() - 0.5) * pl.shake;
-    pl.hp.position.set(PW - 40 + jx, 38 + jy);
+    pl.hp.position.set(PW - 38 + jx, 33 + jy);
     pl.hp.scale.set(1 + pl.pop);
-    pl.unit.position.set(PW - 37 + jx, 18 + jy);
+    pl.unit.position.set(PW - 35 + jx, 13 + jy);
     // A red pulse behind the portrait once HP gets low.
     pl.glow.alpha = !out && hpVal <= 30 ? 0.35 + 0.25 * Math.sin(time * 9) : 0;
 
@@ -206,102 +202,48 @@ export class Hud {
       }
     }
 
-    // Special recharge strip along the bottom edge; pulses in the ready ability's colour.
-    const ready = p.readyColor;
-    const charge = ready ? 1 : clamp01(p.charge ?? 0);
-    const g = pl.strip.clear();
-    g.roundRect(CUT, PH - 6, (PW - 2 * CUT) * charge, 3, 1.5).fill({ color: ready ? toNum(ready) : GOLD, alpha: ready ? 0.75 + 0.25 * Math.sin(time * 10) : 0.85 });
+    this.drawBar(pl, p, dt, time);
 
     // KO'd: dim the plate, stamp the portrait.
     pl.c.alpha += ((out ? 0.55 : 1) - pl.c.alpha) * Math.min(1, dt * 8);
     pl.ko.visible = out;
-    pl.ko.position.set(40, 36);
+    pl.ko.position.set(40, 40);
     pl.art.alpha = out ? 0.3 : 1;
   }
 
-  // ---- Ability panel -----------------------------------------------------------------------------
-
-  panel() {
-    const { PIXI, tex } = this;
-    const c = new PIXI.Container();
-    const base = new PIXI.Graphics();
-    const band = new PIXI.Sprite({ texture: tex.fadeRight, alpha: 0.2 });
-    const bandMask = new PIXI.Graphics();
-    band.mask = bandMask;
-    const accent = new PIXI.Graphics();
-    const glow = new PIXI.Sprite({ texture: tex.glow, anchor: 0.5, blendMode: 'add', alpha: 0 });
-    const gauge = new PIXI.Graphics();
-    const star = sleekText(PIXI, '★', 17, { shadow: false });
-    const head = sleekText(PIXI, 'SPECIAL', 11, { anchor: [0, 0.5], weight: '700', spacing: 0.5 });
-    const name = sleekText(PIXI, '', 20, { anchor: [0, 0.5], spacing: 0.5 });
-    const prim = sleekText(PIXI, '', 11, { anchor: [0, 0.5], weight: '600', spacing: 0.5, fill: DIM });
-    const tag = sleekText(PIXI, '', 12, { anchor: [0.5, 0.5], weight: '800', spacing: 0.5 });
-    c.addChild(base, band, bandMask, accent, glow, gauge, star, head, name, prim, tag);
-    this.container.addChild(c);
-    return { c, base, band, bandMask, accent, glow, gauge, star, head, name, prim, tag, key: '', drawnFor: '', readyT: 0 };
-  }
-
-  drawPanel(pa, p, tagText, dt, time) {
-    const kit = p?.weapon?.kit;
-    const show = !!(p && kit && p.arcade !== false && p.alive !== false);
-    pa.c.alpha += ((show ? 1 : 0) - pa.c.alpha) * Math.min(1, dt * 10);
-    pa.c.visible = pa.c.alpha > 0.01;
-    if (!p || !kit) return;
-
-    const color = p.color ?? '#ffffff';
-    if (pa.drawnFor !== color) {
-      pa.drawnFor = color;
-      pa.base.clear();
-      clipped(pa.base, 0, 0, AW, AH, CUT).fill({ color: PANEL, alpha: 0.82 }).stroke({ color: 0x8cc8ff, width: 2, alpha: 0.4 });
-      pa.bandMask.clear(); clipped(pa.bandMask, 0, 0, AW, AH, CUT).fill(0xffffff);
-      pa.band.tint = toNum(color); pa.band.width = AW * 0.6; pa.band.height = AH;
-      pa.accent.clear().roundRect(10, 0, AW * 0.36, 3, 1.5).fill(toNum(color));
-      pa.tag.style.fill = color;
-    }
-    if (pa.tag.text !== tagText) pa.tag.text = tagText;
-    pa.tag.position.set(AW - 18, 13);
-
+  // ---- Special bar (v19) ----------------------------------------------------------------------
+  // The next special's name on a bar filling in its colour as it recharges; once ready the bar is
+  // full, pulses, and reads Ready! (punching in as it turns ready).
+  drawBar(pl, p, dt, time) {
+    const kit = p.weapon?.kit;
     const ready = p.readyColor;
-    const special = ready ? kit.specials.find((a) => a.color === ready) : nextSpecial(p) ?? kit.specials[0];
-    const sColor = ready ?? special?.color ?? '#ffd23f';
+    const special = kit && (ready ? kit.specials.find((a) => a.color === ready) : nextSpecial(p) ?? kit.specials[0]);
+    const color = ready ?? special?.color ?? '#ffd23f';
     const charge = ready ? 1 : clamp01(p.charge ?? 0);
-    const primReady = !(p.ab?.pcd > 0);
-    const key = `${special?.name}|${ready}|${kit.primary?.name}|${primReady}`;
-    if (pa.key !== key) {
-      if (ready && !pa.key.includes(`|${ready}|`)) pa.readyT = 0; // just became ready: punch in
-      pa.key = key;
-      pa.head.text = ready ? 'Ready!' : 'Next special';
-      pa.head.style.fill = ready ? sColor : '#ffd23f';
-      pa.name.text = special?.name ?? '';
-      pa.name.style.fill = ready ? '#ffffff' : '#e6f1ff';
-      const nameMax = AW - 70;
-      pa.name.scale.set(Math.min(1, nameMax / Math.max(1, pa.name.width / pa.name.scale.x)));
-      pa.prim.text = kit.primary ? `${kit.primary.name}${primReady ? '  ✓' : ''}` : '';
-      pa.star.style.fill = ready ? '#ffffff' : '#5f86c4';
+    const sc = toNum(color);
+    const W = PW - BX - 14;
+    const key = `${special?.name}|${ready}`;
+    if (pl.barKey !== key) {
+      if (ready && !pl.barKey.endsWith(`|${ready}`)) pl.readyT = 0;
+      pl.barKey = key;
+      pl.barLabel.text = special ? (ready ? `Ready! ${special.name}` : special.name) : '';
+      pl.barLabel.style.fill = ready ? '#ffffff' : '#e6f1ff';
+      pl.barLabel.scale.set(Math.min(1, (W - 34) / Math.max(1, pl.barLabel.width / pl.barLabel.scale.x)));
+      pl.barStar.style.fill = ready ? '#ffffff' : color;
     }
-    pa.readyT += dt;
-
-    // Recharge gauge: a thin ring filling in the special's colour, a solid disc once ready.
-    const cx = 30, cy = AH / 2, r = 17;
-    const sc = toNum(sColor);
-    const g = pa.gauge.clear();
-    g.circle(cx, cy, r).fill(ready ? sc : 0x0d3a8a);
-    g.circle(cx, cy, r + 3.5).stroke({ color: 0xffffff, width: 3, alpha: 0.08 });
-    if (!ready && charge > 0) {
-      g.arc(cx, cy, r + 3.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge).stroke({ color: sc, width: 3 });
-    } else if (ready) {
-      g.circle(cx, cy, r + 3.5).stroke({ color: 0xffffff, width: 2, alpha: 0.5 + 0.4 * Math.sin(time * 10) });
-    }
-    pa.star.position.set(cx, cy + 1);
-    const pop = ready ? 1 + 0.45 * Math.max(0, 1 - pa.readyT / 0.25) : 1;
-    pa.star.scale.set(pop * (ready ? 1 + 0.06 * Math.sin(time * 8) : 1));
-    pa.glow.tint = sc;
-    pa.glow.position.set(cx, cy);
-    pa.glow.scale.set(0.85);
-    pa.glow.alpha = ready ? 0.45 + 0.2 * Math.sin(time * 8) : 0;
-
-    pa.head.position.set(58, 13);
-    pa.name.position.set(57, 30);
-    pa.prim.position.set(58, 46);
+    pl.readyT += dt;
+    const g = pl.strip.clear();
+    g.roundRect(BX, BY, W, BH, BH / 2).fill({ color: 0x06204f, alpha: 0.9 });
+    if (charge > 0) g.roundRect(BX, BY, Math.max(BH, W * charge), BH, BH / 2).fill({ color: sc, alpha: ready ? 0.8 + 0.2 * Math.sin(time * 10) : 0.55 });
+    g.roundRect(BX, BY, W, BH, BH / 2).stroke({ color: ready ? 0xffffff : sc, width: 1.5, alpha: ready ? 0.5 + 0.4 * Math.sin(time * 10) : 0.5 });
+    pl.barStar.position.set(BX + 12, BY + BH / 2 + 0.5);
+    pl.barLabel.position.set(BX + 24, BY + BH / 2);
+    const pop = ready ? 1 + 0.25 * Math.max(0, 1 - pl.readyT / 0.25) : 1;
+    pl.barStar.scale.set(pop * (ready ? 1 + 0.1 * Math.sin(time * 8) : 1));
+    pl.barGlow.tint = sc;
+    pl.barGlow.position.set(BX + W / 2, BY + BH / 2);
+    pl.barGlow.scale.set(W / 120, 0.5);
+    pl.barGlow.alpha = ready ? 0.35 + 0.15 * Math.sin(time * 8) : 0;
+    pl.strip.visible = pl.barLabel.visible = pl.barStar.visible = !!kit;
   }
 }

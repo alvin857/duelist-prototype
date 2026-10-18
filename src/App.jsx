@@ -16,6 +16,7 @@ import MainMenu from './ui/MainMenu.jsx';
 import Online from './ui/Online.jsx';
 import AccountPanel from './ui/AccountPanel.jsx';
 import Shop from './ui/Shop.jsx';
+import Skins from './ui/Skins.jsx';
 import { Modal, ModalHead } from './ui/sleek.jsx';
 import SettingsMenu, { MATCH_RULES } from './ui/Settings.jsx';
 import Leaderboard from './ui/Leaderboard.jsx';
@@ -70,6 +71,7 @@ export default function App() {
     gameMode: 'classic',
   });
   const [config, setConfig] = useState(null);
+  const [shopTab, setShopTab] = useState('offers');
   const [paused, setPaused] = useState(false);
   const [help, setHelp] = useState(false);
   const touchRef = useRef([]);
@@ -103,13 +105,13 @@ export default function App() {
   }, [settings.UiScale, settings.TouchSize, settings.TouchOpacity, settings.LeftHanded]);
   // Scene music (in a match, the arena track starts with each round's event).
   useEffect(() => {
-    if (screen === 'menu' || screen === 'catalog' || screen === 'shop') playMusic('menu');
+    if (screen === 'menu' || screen === 'catalog' || screen === 'shop' || screen === 'skins') playMusic('menu');
     else if (screen === 'setup') playMusic('select');
   }, [screen]);
 
   // Drifting UI motes on the menu screens (the Pixi overlay in uiParticles.js).
   useEffect(() => {
-    uiAmbient(screen === 'menu' || screen === 'setup' || screen === 'catalog' || screen === 'shop');
+    uiAmbient(screen === 'menu' || screen === 'setup' || screen === 'catalog' || screen === 'shop' || screen === 'skins');
   }, [screen]);
   useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(''), 3200); return () => clearTimeout(id); }, [toast]);
 
@@ -138,6 +140,7 @@ export default function App() {
     const next = {
       settings: { ...settings, ...rules },
       pool: [...accountNow().owned],
+      looks: [accountNow().looks], // player 1 wears the account's cosmetics
       controlMode,
       gameMode: setup.gameMode,
       mode: setup.mode,
@@ -159,7 +162,8 @@ export default function App() {
   };
 
   if (screen === 'catalog') return <Catalog onBack={() => setScreen('menu')} />;
-  if (screen === 'shop') return <Shop onBack={() => setScreen('menu')} />;
+  if (screen === 'shop') return <Shop onBack={() => setScreen('menu')} tab={shopTab} />;
+  if (screen === 'skins') return <Skins onBack={() => setScreen('menu')} onShop={() => setScreen('shop', () => setShopTab('cosmetics'))} />;
   if (screen === 'online') return <Online onBack={() => setScreen('menu')} touch={touch} settings={settings} />;
   if (screen === 'setup') {
     return (
@@ -206,7 +210,8 @@ export default function App() {
         onOnline={() => setScreen('online')}
         onSettings={() => setPanel('settings')}
         onAccount={() => setPanel('account')}
-        onShop={() => setScreen('shop')}
+        onShop={() => setScreen('shop', () => setShopTab('offers'))}
+        onSkins={() => setScreen('skins')}
         onLeaderboard={() => setPanel('leaderboard')}
         onCatalog={() => setScreen('catalog')}
         onHelp={() => setHelp(true)}

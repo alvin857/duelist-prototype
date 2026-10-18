@@ -1,6 +1,8 @@
 import { CHAR_SCALE as S, RIG, WEAPON_SCALE } from '../../game/constants.js';
 import { fireTongues, flailChain } from '../../game/render.js';
 import { ROTATION_DEPENDENT, WeaponCanvas, WeaponTextures, tierFor } from './weaponTextures.js';
+import { drawCape, drawGloves, drawHat, drawLooksTrail, wearsAnything } from '../../game/cosmetics/draw.js';
+import { VectorLayer } from './vector.js';
 
 // Native fighters: each stickman is PixiJS graphics and sprites that follow its (interpolated)
 // physics bodies every frame, drawn exactly like render.js drawStickman / drawTrail /
@@ -14,6 +16,8 @@ import { ROTATION_DEPENDENT, WeaponCanvas, WeaponTextures, tierFor } from './wea
 //   status     stun stars, bind ring, slow arc
 //   chain      the Flail's chain from the handle to its spiked head
 //   ball       the Fireball form (replaces the body while active)
+//   cosmetics  (v19) cape behind the body, hat on it, gloves over the weapon grip, trail particles
+//              under everyone: the Canvas 2D art of cosmetics/draw.js through vector layers
 // All positions are world units straight from the bodies (the parent container carries the
 // camera); nothing here touches physics.
 
@@ -50,7 +54,8 @@ export class FighterLayer {
     this.retire = retire;
     this.container = new PIXI.Container({ label: 'fighters' });
     this.trailGfx = fine(PIXI);
-    this.container.addChild(this.trailGfx);
+    this.looksTrail = new VectorLayer(PIXI, { label: 'looks-trail' });
+    this.container.addChild(this.trailGfx, this.looksTrail.container);
     this.textures = new WeaponTextures(PIXI, retire);
     this.views = new Map(); // fighter (stable view object) -> FighterView
     this.trails = new WeakMap();
@@ -62,6 +67,9 @@ export class FighterLayer {
     this.trailGfx.clear();
     const fighters = world.fighters ?? world.players; // players and their clones
     for (const p of fighters) this.trail(p);
+    const vt = looksPass(this.looksTrail, pxPerUnit);
+    for (const p of fighters) if (p.looks?.trail) drawLooksTrail(vt, p, time);
+    this.looksTrail.end();
     for (const p of fighters) {
       let v = this.views.get(p);
       if (!v) { v = new FighterView(this.PIXI, this.textures); this.views.set(p, v); this.container.addChild(v.root); }
@@ -101,6 +109,7 @@ export class FighterLayer {
     for (const v of this.views.values()) v.destroy(now);
     this.views.clear();
     this.textures.destroy();
+    this.looksTrail.destroy();
     if (!this.container.destroyed) this.container.destroy({ children: true });
   }
 }
@@ -122,6 +131,7 @@ class FighterView {
     this.ballGlow = fine(PIXI);
     this.ballGlow.filters = [new PIXI.BlurFilter({ strength: BLUR * 30, quality: 3 })];
     this.inner.addChild(this.glow, this.body, this.chain, this.weapons);
+    this.looks = null; // { cape, hat, gloves } vector layers, made for the first cosmetic worn
     this.root.addChild(this.ballGlow, this.ball, this.inner, this.status);
     this.slots = [];
   }
@@ -169,6 +179,7 @@ class FighterView {
     limbs(g, t, p.has('freeze') ? '#bfe9ff' : color, head.def.radius);
 
     this.syncWeapons(p, time, pxPerUnit, color);
+    this.syncLooks(p, time, pxPerUnit);
     this.drawStatus(p, time);
   }
 
@@ -245,6 +256,22 @@ class FighterView {
       const phase = p.alive && i === 0 && cyc < 0.35 ? cyc / 0.35 : 0;
       this.drawGlint(slot.glint, phase, pos, angle, sc);
     });
+  }
+
+  // Cosmetics (v19): the Canvas 2D art drawn into vector layers placed in the stickman's stack.
+  syncLooks(p, time, pxPerUnit) {
+    if (!this.looks) {
+      if (!wearsAnything(p)) return;
+      const L = (label) => new VectorLayer(this.PIXI, { label });
+      this.looks = { cape: L('cape'), hat: L('hat'), gloves: L('gloves') };
+      this.inner.addChildAt(this.looks.cape.container, 0);
+      this.inner.addChildAt(this.looks.hat.container, this.inner.getChildIndex(this.body) + 1);
+      this.inner.addChild(this.looks.gloves.container);
+    }
+    const { cape, hat, gloves } = this.looks;
+    drawCape(looksPass(cape, pxPerUnit), p, time); cape.end();
+    drawHat(looksPass(hat, pxPerUnit), p, time); hat.end();
+    drawGloves(looksPass(gloves, pxPerUnit), p); gloves.end();
   }
 
   place(sprite, pos, angle, sc, res) {
@@ -326,7 +353,17 @@ class FighterView {
 
   destroy(retire) {
     if (!this.root.destroyed) this.root.destroy({ children: true });
+    if (this.looks) for (const l of Object.values(this.looks)) l.destroy();
     for (const s of this.slots) if (s.canvas) retire(() => s.canvas.destroy());
     for (const s of this.slots) s.football?.destroy();
   }
+}
+
+// Start a cosmetics frame on a vector layer: world units in, device pixels out (so curves are
+// tessellated for their size on screen), shown back at world scale.
+function looksPass(layer, pxPerUnit) {
+  const c = layer.begin(1, 1, 1);
+  c.setTransform(pxPerUnit, 0, 0, pxPerUnit, 0, 0);
+  layer.container.scale.set(1 / pxPerUnit);
+  return c;
 }

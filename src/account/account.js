@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import { STARTER_WEAPONS } from '../game/economy.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
+import { COSMETIC_KEYS, cleanLooks } from '../game/cosmetics/catalog.js';
 import { api } from './api.js';
 
 // The player's account (v11), shared by every screen:
 //   { status: 'loading' | 'playtest' | 'signed-in' | 'guest', name, coins, owned: Set, offline,
-//     google (signs in with Google), hasPassword, googleClientId (null: no Google sign-in here) }
+//     google (signs in with Google), hasPassword, googleClientId (null: no Google sign-in here),
+//     cosmetics: Set, looks: { hat, cape, gloves, trail } (worn; v19) }
 // Playtest servers sign everyone in as admin (every weapon). Guests (not signed in, or the server
 // can't be reached) play with the starter weapons and earn nothing: coins live on the server.
 const TOKEN = 'authToken';
@@ -14,7 +16,8 @@ const CACHE = 'account';
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 
-const GUEST = { status: 'guest', name: 'Guest', coins: 0, owned: new Set(STARTER_WEAPONS), offline: false };
+const GUEST = { status: 'guest', name: 'Guest', coins: 0, owned: new Set(STARTER_WEAPONS), cosmetics: new Set(), looks: {}, offline: false };
+const ADMIN_LOOKS = 'adminLooks'; // the playtest admin's outfit, kept on this device
 
 let googleClientId = null; // from the server's /api/config
 let state = { ...GUEST, status: 'loading', googleClientId };
@@ -27,9 +30,14 @@ function set(next) {
 }
 
 function fromServer(a, offline = false) {
-  if (a.admin) return { status: 'playtest', name: 'admin', coins: null, owned: new Set(WEAPON_KEYS), offline };
-  write(CACHE, JSON.stringify({ name: a.name, owned: a.owned }));
-  return { status: 'signed-in', name: a.name, coins: a.coins, owned: new Set(a.owned), offline, google: !!a.google, hasPassword: a.hasPassword !== false };
+  if (a.admin) {
+    const looks = cleanLooks(JSON.parse(read(ADMIN_LOOKS) ?? 'null'));
+    return { status: 'playtest', name: 'admin', coins: null, owned: new Set(WEAPON_KEYS), cosmetics: new Set(COSMETIC_KEYS), looks, offline };
+  }
+  const cosmetics = new Set(a.cosmetics ?? []);
+  const looks = cleanLooks(a.equipped, cosmetics);
+  write(CACHE, JSON.stringify({ name: a.name, owned: a.owned, cosmetics: [...cosmetics], looks }));
+  return { status: 'signed-in', name: a.name, coins: a.coins, owned: new Set(a.owned), cosmetics, looks, offline, google: !!a.google, hasPassword: a.hasPassword !== false };
 }
 
 // Whether this server offers Google sign-in (its OAuth client ID).
@@ -53,7 +61,7 @@ export async function refresh() {
     if (e.status === 401) { forget(); return; }
     // Offline: a signed-in player keeps their weapons (cached) but can't earn or spend.
     const cached = token && JSON.parse(read(CACHE) ?? 'null');
-    set(cached ? { status: 'signed-in', name: cached.name, coins: null, owned: new Set(cached.owned), offline: true } : { ...GUEST, offline: true });
+    set(cached ? { status: 'signed-in', name: cached.name, coins: null, owned: new Set(cached.owned), cosmetics: new Set(cached.cosmetics ?? []), looks: cleanLooks(cached.looks), offline: true } : { ...GUEST, offline: true });
   }
 }
 
@@ -124,6 +132,33 @@ export async function endMatch(id, stats) {
 // Spend BOX_COST on a weapons box: { weapon, name, duplicate }. Throws with the server's message.
 export async function openBox() {
   const res = await api('box', { token, body: {} });
+  set(fromServer(res.account));
+  return res;
+}
+
+// ---- Shop and cosmetics (v19) -------------------------------------------------------------------
+
+// Wear a cosmetic in its slot (key null: take it off). Shown at once; the server keeps it.
+export async function equip(slot, key) {
+  const looks = { ...state.looks };
+  if (key) looks[slot] = key; else delete looks[slot];
+  if (state.status === 'playtest') write(ADMIN_LOOKS, JSON.stringify(looks));
+  set({ ...state, looks });
+  if (state.status !== 'signed-in' || state.offline) return;
+  try { set(fromServer((await api('equip', { token, body: { slot, key: key ?? null } })).account)); } catch { /* keeps the local choice */ }
+}
+
+// Buy a weapon or cosmetic at full price. Throws with the server's message.
+export async function buy(kind, key) {
+  const res = await api('buy', { token, body: { kind, key } });
+  set(fromServer(res.account));
+}
+
+// Today's daily offers: { resetsAt, cards: [{ flipped, kind, key, off, base, price, bought, owned }] }.
+export const loadOffers = () => api('offers', { token });
+export const flipOffer = (i) => api('offers/flip', { token, body: { i } });
+export async function buyOffer(i) {
+  const res = await api('offers/buy', { token, body: { i } });
   set(fromServer(res.account));
   return res;
 }

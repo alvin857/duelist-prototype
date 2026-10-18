@@ -24,8 +24,9 @@ export const MAX_PLAYERS = 4;
 // Local modes as rosters: 'bot' (you vs CPU, plus optional extra CPUs), 'pvp' (two players on one
 // keyboard), 'cpu' (CPU vs CPU).
 // pool: the weapons a human player may be dealt at random (the ones they own; default all).
-export function rosterFor({ mode = 'bot', weapons = [], botLevel = 2, randomWeapons = [], extraBots = [], pool }) {
-  const human = (i, name) => ({ name, weapon: weapons[i], random: !!randomWeapons[i], pool });
+// looks: cosmetics worn by the human players ([player 1's, player 2's]; v19).
+export function rosterFor({ mode = 'bot', weapons = [], botLevel = 2, randomWeapons = [], extraBots = [], pool, looks = [] }) {
+  const human = (i, name) => ({ name, weapon: weapons[i], random: !!randomWeapons[i], pool, looks: looks[i] });
   const bot = (i, name) => ({ name, weapon: weapons[i], random: !!randomWeapons[i], bot: true, level: botLevel });
   const base = mode === 'pvp' ? [human(0, 'P1'), human(1, 'P2')]
     : mode === 'cpu' ? [bot(0, 'CPU 1'), bot(1, 'CPU 2')]
@@ -34,14 +35,14 @@ export function rosterFor({ mode = 'bot', weapons = [], botLevel = 2, randomWeap
 }
 
 export class Engine {
-  // roster: [{ name, weapon, random, pool, bot, level }]; controlMode 'arcade' (party rules) | 'classic'.
+  // roster: [{ name, weapon, random, pool, bot, level, looks }]; controlMode 'arcade' (party rules) | 'classic'.
   // gameMode: 'classic' | 'gunGame' (modes.js). endHold: when a match is won, stay on the final
   // K.O. instead of starting the next match (online rematch vote).
   constructor({
-    settings, roster, mode, botLevel, weapons, randomWeapons, extraBots, pool, arena, randomArena = false,
+    settings, roster, mode, botLevel, weapons, randomWeapons, extraBots, pool, looks, arena, randomArena = false,
     controlMode = 'arcade', gameMode = 'classic', endHold = false, onEvent, record = false,
   }) {
-    this.roster = (roster ?? rosterFor({ mode, weapons, botLevel, randomWeapons, extraBots, pool }))
+    this.roster = (roster ?? rosterFor({ mode, weapons, botLevel, randomWeapons, extraBots, pool, looks }))
       .map((r, i) => ({ ...r, name: r.name || TEAM_NAMES[i] }));
     this.arena = ARENAS[arena] ?? ARENAS.dojo;
     this.randomArena = randomArena;
@@ -93,7 +94,7 @@ export class Engine {
       const s = pool[id % pool.length];
       return new Stickman(this.world, {
         id, name: r.name, x: s.x, groundY: s.y, color: COLORS[id], weaponKey: r.weapon, isBot: !!r.bot,
-        facing: s.x <= 0 ? 1 : -1,
+        facing: s.x <= 0 ? 1 : -1, looks: r.looks,
       });
     });
     for (const p of this.players) {
@@ -136,7 +137,7 @@ export class Engine {
 
   playerInfo() {
     return this.players.map((p, i) => ({
-      id: i, name: p.name, color: p.color, weapon: p.weapon.name, weaponKey: p.weaponKey, bot: !!this.roster[i].bot,
+      id: i, name: p.name, color: p.color, weapon: p.weapon.name, weaponKey: p.weaponKey, bot: !!this.roster[i].bot, looks: p.looks,
     }));
   }
 
@@ -170,7 +171,7 @@ export class Engine {
     const c = user.center;
     const footY = Math.min(user.endPoint('shinL').y, user.endPoint('shinR').y);
     const x = c.x - user.facing * 1.4;
-    const clone = new Stickman(this.world, { id: user.id, name: user.name, x, groundY: footY, color: user.color, weaponKey: user.weaponKey, isBot: true, facing: user.facing });
+    const clone = new Stickman(this.world, { id: user.id, name: user.name, x, groundY: footY, color: user.color, weaponKey: user.weaponKey, isBot: true, facing: user.facing, looks: user.looks });
     clone.isClone = true;
     clone.owner = user;
     clone.dealtScale = damage;
@@ -646,7 +647,7 @@ export class Engine {
     const s = [...this.arena.spawnPoints].sort((a, b) => far(b) - far(a))[0];
     const r = this.roster[id];
     const p = new Stickman(this.world, {
-      id, name: r.name, x: s.x, groundY: s.y, color: COLORS[id], weaponKey: r.weapon, isBot: !!r.bot, facing: s.x <= 0 ? 1 : -1,
+      id, name: r.name, x: s.x, groundY: s.y, color: COLORS[id], weaponKey: r.weapon, isBot: !!r.bot, facing: s.x <= 0 ? 1 : -1, looks: r.looks,
     });
     initAbilities(p, this.party);
     p.charge = 0;

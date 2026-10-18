@@ -70,6 +70,15 @@ async function run() {
   check(me.account?.name === 'site_test', 'GET /api/me with the token');
   check((await post('/api/login', { name: 'site_test', password: 'wrong-one' })).status === 401, 'wrong password refused');
 
+  // Shop (v19): a new account's daily offers are six face-down cards; it can't afford anything.
+  const auth = { headers: { authorization: `Bearer ${token}` } };
+  const offers = await (await get('/api/offers', auth)).json();
+  check(offers.cards?.length === 6 && offers.cards.every((c) => !c.flipped && !c.key), 'daily offers dealt face down');
+  const flipped = await (await post('/api/offers/flip', { i: 0 }, token)).json();
+  check(flipped.cards?.[0]?.flipped && flipped.cards[0].price < flipped.cards[0].base, 'flipping an offer reveals a discount');
+  check((await post('/api/buy', { kind: 'cosmetic', key: 'crown' }, token)).status === 400, 'buying without the coins is refused');
+  check((await post('/api/equip', { slot: 'hat', key: 'crown' }, token)).status === 400, 'equipping an unowned cosmetic is refused');
+
   await new Promise((resolve) => {
     const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
     const done = (ok, what) => { check(ok, what); ws.terminate(); resolve(); };

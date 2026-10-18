@@ -18,7 +18,7 @@ import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { PLAYTEST, accountFor, creditKill, handleApi, ownedFor } from './accounts.js';
+import { PLAYTEST, accountFor, creditKill, handleApi, looksFor, ownedFor } from './accounts.js';
 import { ARENAS } from '../src/game/arenas.js';
 import { DEFAULT_SETTINGS } from '../src/game/constants.js';
 import { COLORS, Engine, MAX_PLAYERS } from '../src/game/engine.js';
@@ -177,6 +177,7 @@ function joinRoom(room, c, name, weapon) {
       room.engine.setBot(bot, false);
       room.engine.roster[bot].name = name;
       room.engine.roster[bot].pool = c.owned ? [...c.owned] : undefined;
+      room.engine.roster[bot].looks = c.looks; // from their next spawn
       c.room = room; c.slot = bot;
       room.clients.set(c.id, c);
       broadcastRoom(room);
@@ -230,8 +231,8 @@ function startMatch(room) {
   room.events = [];
   room.engine = new Engine({
     roster: room.slots.map((s) => {
-      const owned = s.clientId !== null ? room.clients.get(s.clientId)?.owned : null;
-      return { name: s.name, weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, pool: owned ? [...owned] : undefined };
+      const c = s.clientId !== null ? room.clients.get(s.clientId) : null;
+      return { name: s.name, weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, pool: c?.owned ? [...c.owned] : undefined, looks: c?.looks };
     }),
     arena: room.config.arena, randomArena: room.config.randomArena, controlMode: room.config.controlMode,
     gameMode: room.config.gameMode, endHold: true,
@@ -308,6 +309,15 @@ function tick(room, step) {
 }
 
 // ---- Messages ----------------------------------------------------------------------------------
+// Who a create / quick / join message comes from: the account behind its token, the weapons it may
+// use and the outfit it wears (v19: only cosmetics the account owns).
+function identify(c, m) {
+  const token = typeof m.token === 'string' ? m.token : null;
+  c.owned = ownedFor(token);
+  c.account = accountFor(token);
+  c.looks = looksFor(token, m.looks);
+}
+
 function onMessage(c, m) {
   const room = c.room;
   const isHost = room && room.hostId === c.id;
@@ -316,8 +326,7 @@ function onMessage(c, m) {
       if (room) leave(c);
       if (rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'Server is full.' });
       const r = createRoom(c);
-      c.owned = ownedFor(typeof m.token === 'string' ? m.token : null);
-      c.account = accountFor(typeof m.token === 'string' ? m.token : null);
+      identify(c, m);
       joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon));
       return;
     }
@@ -326,8 +335,7 @@ function onMessage(c, m) {
       const open = [...rooms.values()].find((r) => r.public && r.state === 'lobby' && humansOf(r).length < MAX_PLAYERS);
       if (!open && rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'Server is full.' });
       const r = open ?? createRoom(c, true);
-      c.owned = ownedFor(typeof m.token === 'string' ? m.token : null);
-      c.account = accountFor(typeof m.token === 'string' ? m.token : null);
+      identify(c, m);
       joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon));
       scheduleAutoStart(r);
       broadcastRoom(r);
@@ -344,8 +352,7 @@ function onMessage(c, m) {
       if (room) leave(c);
       const r = rooms.get(String(m.code ?? '').toUpperCase().trim());
       if (!r) return send(c, { t: 'error', msg: 'No room with that code.' });
-      c.owned = ownedFor(typeof m.token === 'string' ? m.token : null);
-      c.account = accountFor(typeof m.token === 'string' ? m.token : null);
+      identify(c, m);
       joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon));
       return;
     }

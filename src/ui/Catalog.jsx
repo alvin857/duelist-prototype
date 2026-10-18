@@ -29,7 +29,8 @@ function Move({ color, name, meta, tags, desc, damage, outline = false }) {
 }
 
 // Full description of one weapon: its moves (primary, special rotation, passive).
-export function WeaponDetail({ weaponKey, onClose, onPick }) {
+// action: buttons for the footer instead of Equip (the shop's Buy).
+export function WeaponDetail({ weaponKey, onClose, onPick, action = null }) {
   const w = WEAPONS[weaponKey];
   const { kit } = w;
   const { owned } = useAccount();
@@ -44,8 +45,8 @@ export function WeaponDetail({ weaponKey, onClose, onPick }) {
   ].filter(Boolean);
   const order = kit.choose ? kit.chooseDesc ?? 'Which special fires depends on the situation.'
     : kit.specials.length < 2 ? ''
-      : kit.order === 'cycle' ? 'Specials fire in this order; the next one is shown in your ability panel.'
-        : 'The special is picked at random each time it recharges; the next one is shown in your ability panel.';
+      : kit.order === 'cycle' ? 'Specials fire in this order; the next one is shown on your health bar.'
+        : 'The special is picked at random each time it recharges; the next one is shown on your health bar.';
   return (
     <Modal onClose={onClose} className="sl-detail" label={w.name}>
       <div className="sl-detail-head" style={{ '--team': CATEGORY_COLORS[w.category] }}>
@@ -77,9 +78,9 @@ export function WeaponDetail({ weaponKey, onClose, onPick }) {
         )}
         {order && <p className="sl-note">{order}</p>}
       </div>
-      {onPick && (
+      {(onPick || action) && (
         <div className="shop-actions">
-          <button className="sl-btn primary" onClick={() => onPick(weaponKey)}>Equip</button>
+          {action ?? <button className="sl-btn primary" onClick={() => onPick(weaponKey)}>Equip</button>}
         </div>
       )}
     </Modal>

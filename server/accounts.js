@@ -13,6 +13,10 @@
 //   Google sign-in (v16, google.js): /api/google signs in with a Google ID token, creating the
 //   account (after the player picks a name) the first time; /api/google/link adds Google to an
 //   existing account. Accounts store only Google's stable user id (sub).
+//   Cosmetics (v19, src/game/cosmetics/catalog.js): /api/buy buys a weapon or cosmetic at full
+//   price, /api/equip wears one, /api/offers is the player's own daily shop (six face-down cards,
+//   flipped with /api/offers/flip, bought with /api/offers/buy). Accounts with Google connected get
+//   the Early Tester Cape.
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -22,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { BOX_COST, STARTER_WEAPONS, boxPool, matchCoins } from '../src/game/economy.js';
 import { WEAPONS, WEAPON_KEYS } from '../src/game/weapons/index.js';
+import { COSMETIC, COSMETIC_KEYS, SLOTS, WEAPON_PRICE, basePrice, cleanLooks, dealOffers, forSale, nextOfferReset, offerDay, offerPrice, priceOf } from '../src/game/cosmetics/catalog.js';
 import { GOOGLE_CLIENT_ID, verifyGoogleToken } from './google.js';
 
 const scryptAsync = promisify(scrypt);
@@ -31,7 +36,7 @@ const MAX_SESSIONS = 10;
 const MATCH_TTL = 3 * 3600e3;
 const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 
-const ADMIN = { name: 'admin', admin: true, coins: null, owned: WEAPON_KEYS };
+const ADMIN = { name: 'admin', admin: true, coins: null, owned: WEAPON_KEYS, cosmetics: COSMETIC_KEYS, equipped: {} };
 
 // ---- Store -------------------------------------------------------------------------------------
 let db = { users: {} };
@@ -39,18 +44,32 @@ if (existsSync(FILE)) {
   try { db = JSON.parse(readFileSync(FILE, 'utf8')); db.users ??= {}; } catch (e) { console.error(`accounts: could not read ${FILE}:`, e.message); process.exit(1); }
 }
 let saveTimer = null;
-function persist() {
-  if (saveTimer) return;
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    mkdirSync(dirname(FILE), { recursive: true });
-    writeFileSync(`${FILE}.tmp`, JSON.stringify(db));
-    renameSync(`${FILE}.tmp`, FILE);
-  }, 250);
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  mkdirSync(dirname(FILE), { recursive: true });
+  writeFileSync(`${FILE}.tmp`, JSON.stringify(db));
+  renameSync(`${FILE}.tmp`, FILE);
 }
+function persist() {
+  if (!saveTimer) saveTimer = setTimeout(save, 250);
+}
+// A restart (deploy.sh, systemd) doesn't lose the last changes: save them before exiting.
+for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { if (saveTimer) save(); process.exit(0); });
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
-const publicView = (u) => ({ name: u.name, admin: false, coins: u.coins, owned: u.owned, kills: u.kills ?? 0, google: !!u.google, hasPassword: !!u.hash });
+// Gifts an account qualifies for (granted whenever the account is looked at).
+function grant(u) {
+  u.cosmetics ??= [];
+  if (u.google && !u.cosmetics.includes('testerCape')) { u.cosmetics.push('testerCape'); persist(); }
+}
+const publicView = (u) => {
+  grant(u);
+  return {
+    name: u.name, admin: false, coins: u.coins, owned: u.owned, kills: u.kills ?? 0, google: !!u.google, hasPassword: !!u.hash,
+    cosmetics: u.cosmetics, equipped: cleanLooks(u.equipped, new Set(u.cosmetics)),
+  };
+};
 const googleUser = (sub) => Object.values(db.users).find((x) => x.google === sub) ?? null;
 
 // A free player name from a Google profile name ("Ana María" → "AnaMaria", "AnaMaria2", …).
@@ -98,6 +117,15 @@ export function ownedFor(token) {
   if (PLAYTEST) return new Set(WEAPON_KEYS);
   const u = accountFor(token);
   return new Set(u ? u.owned : STARTER_WEAPONS);
+}
+
+// What a websocket player may wear online: the outfit they ask for, minus anything they don't own.
+export function looksFor(token, looks) {
+  if (PLAYTEST) return cleanLooks(looks);
+  const u = accountFor(token);
+  if (!u) return {};
+  grant(u);
+  return cleanLooks(looks, new Set(u.cosmetics));
 }
 
 // An online K.O. scored by a signed-in player (counted by the game server itself).
@@ -176,7 +204,7 @@ export function handleApi(req, res) {
 
 async function route(req, res, path) {
   const ip = req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress;
-  if (path === 'config') return send(res, 200, { playtest: PLAYTEST, boxCost: BOX_COST, googleClientId: PLAYTEST ? null : GOOGLE_CLIENT_ID || null });
+  if (path === 'config') return send(res, 200, { playtest: PLAYTEST, boxCost: BOX_COST, weaponPrice: WEAPON_PRICE, googleClientId: PLAYTEST ? null : GOOGLE_CLIENT_ID || null });
   if (path === 'leaderboard') return send(res, 200, leaderboard(userFor(req)));
 
   if (path === 'signup' || path === 'login') {
@@ -190,7 +218,7 @@ async function route(req, res, path) {
       if (!NAME_RE.test(name)) return send(res, 400, { error: 'Name: 3–16 letters, digits or _' });
       if (password.length < 6 || password.length > 128) return send(res, 400, { error: 'Password: at least 6 characters' });
       if (db.users[key] || key === 'admin') return send(res, 409, { error: 'That name is taken' });
-      const u = { name, ...(await hashPassword(password)), coins: 0, owned: [...STARTER_WEAPONS], created: Date.now(), sessions: [] };
+      const u = { name, ...(await hashPassword(password)), coins: 0, owned: [...STARTER_WEAPONS], cosmetics: [], equipped: {}, created: Date.now(), sessions: [] };
       db.users[key] = u;
       return send(res, 200, { token: newSession(u), account: publicView(u) });
     }
@@ -214,7 +242,7 @@ async function route(req, res, path) {
       const name = body.name;
       if (!NAME_RE.test(name)) return send(res, 400, { error: 'Name: 3–16 letters, digits or _' });
       if (db.users[name.toLowerCase()] || name.toLowerCase() === 'admin') return send(res, 409, { error: 'That name is taken' });
-      u = { name, google: g.sub, coins: 0, owned: [...STARTER_WEAPONS], created: Date.now(), sessions: [] };
+      u = { name, google: g.sub, coins: 0, owned: [...STARTER_WEAPONS], cosmetics: [], equipped: {}, created: Date.now(), sessions: [] };
       db.users[name.toLowerCase()] = u;
     }
     return send(res, 200, { token: newSession(u), account: publicView(u) });
@@ -225,6 +253,7 @@ async function route(req, res, path) {
   if (!u && !PLAYTEST) return send(res, 401, { error: 'Not signed in' });
 
   if (path === 'me') return send(res, 200, { account: acct() });
+  if (path === 'offers' && req.method === 'GET') return send(res, 200, u ? offersView(u) : { cards: [], resetsAt: nextOfferReset(), admin: true });
 
   if (path === 'logout') {
     const h = sha(/^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1] ?? '');
@@ -319,5 +348,97 @@ async function route(req, res, path) {
     return send(res, 200, { weapon, name: WEAPONS[weapon].name, account: acct() });
   }
 
+  // ---- Cosmetics and the shop (v19) ----
+  if (path === 'equip') {
+    const slot = SLOTS.includes(body.slot) ? body.slot : null;
+    if (!slot) return send(res, 400, { error: 'Unknown slot' });
+    if (!u) return send(res, 200, { account: acct() }); // playtest admin: worn locally
+    const key = body.key ?? null;
+    if (key !== null && (COSMETIC[key]?.slot !== slot || !u.cosmetics.includes(key))) return send(res, 400, { error: 'You don’t own that' });
+    u.equipped = { ...cleanLooks(u.equipped, new Set(u.cosmetics)), [slot]: key ?? undefined };
+    if (key === null) delete u.equipped[slot];
+    persist();
+    return send(res, 200, { account: acct() });
+  }
+
+  if (path === 'buy') {
+    if (!u) return send(res, 400, { error: 'The playtest admin owns everything already' });
+    const item = shopItem(body.kind, body.key);
+    if (!item) return send(res, 400, { error: 'That isn’t for sale' });
+    if (item.owned(u)) return send(res, 400, { error: 'You already own that' });
+    if (u.coins < item.price) return send(res, 400, { error: `That costs ${item.price} coins` });
+    u.coins -= item.price;
+    item.give(u);
+    boardCache = null;
+    persist();
+    return send(res, 200, { account: acct() });
+  }
+
+  if (path === 'offers/flip' || path === 'offers/buy') {
+    if (!u) return send(res, 400, { error: 'The playtest admin owns everything already' });
+    const o = offersFor(u);
+    const i = Number.isInteger(body.i) ? body.i : -1;
+    const card = o.cards[i];
+    if (!card) return send(res, 400, { error: 'No such offer' });
+    if (path === 'offers/flip') {
+      card.flipped = true;
+      persist();
+      return send(res, 200, offersView(u));
+    }
+    if (!card.flipped) return send(res, 400, { error: 'Flip the card first' });
+    const item = shopItem(card.kind, card.key, true);
+    if (!item || card.bought || item.owned(u)) return send(res, 400, { error: 'You already own that' });
+    const price = offerPrice(basePrice(card), card.off);
+    if (u.coins < price) return send(res, 400, { error: `That costs ${price} coins` });
+    u.coins -= price;
+    item.give(u);
+    card.bought = true;
+    boardCache = null;
+    persist();
+    return send(res, 200, { ...offersView(u), account: acct() });
+  }
+
   return send(res, 404, { error: 'Not found' });
+}
+
+// A weapon or cosmetic in the shop: { price, owned(u), give(u) }, or null if it can't be bought.
+// fromOffer: a daily offer already dealt (a seasonal item stays buyable until the offers reset).
+function shopItem(kind, key, fromOffer = false) {
+  if (kind === 'weapon' && WEAPONS[key]) {
+    return { price: WEAPON_PRICE, owned: (u) => u.owned.includes(key), give: (u) => u.owned.push(key) };
+  }
+  const c = kind === 'cosmetic' ? COSMETIC[key] : null;
+  if (c && (fromOffer ? priceOf(c) != null : forSale(c))) {
+    return { price: priceOf(c), owned: (u) => u.cosmetics.includes(key), give: (u) => u.cosmetics.push(key) };
+  }
+  return null;
+}
+
+// Today's offers for an account, dealt on its first look each (UTC) day.
+function offersFor(u) {
+  grant(u);
+  const day = offerDay();
+  if (u.offers?.day !== day) {
+    const cards = dealOffers({
+      weaponKeys: WEAPON_KEYS,
+      owned: { weapons: new Set(u.owned), cosmetics: new Set(u.cosmetics) },
+      rand: () => randomBytes(4).readUInt32BE() / 2 ** 32,
+    });
+    u.offers = { day, cards: cards.map((c) => ({ ...c, flipped: false, bought: false })) };
+    persist();
+  }
+  return u.offers;
+}
+
+// Face-down cards hide what they are.
+function offersView(u) {
+  const o = offersFor(u);
+  return {
+    resetsAt: nextOfferReset(),
+    cards: o.cards.map((c) => {
+      if (!c.flipped) return { flipped: false };
+      const owned = c.kind === 'weapon' ? u.owned.includes(c.key) : u.cosmetics.includes(c.key);
+      return { flipped: true, kind: c.kind, key: c.key, off: c.off, base: basePrice(c), price: offerPrice(basePrice(c), c.off), bought: c.bought, owned };
+    }),
+  };
 }

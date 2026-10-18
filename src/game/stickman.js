@@ -85,7 +85,7 @@ const NORMAL_LIMITS = { torso: 25, hip: 50 }; // cie(true): corp +-25, jambesJ1/
 const LOOSE_LIMITS = { torso: 90, hip: 90 }; // cie(false): +-90 while crouched / airborne-dropped
 
 export class Stickman {
-  constructor(world, { id, x, groundY, color, weaponKey, isBot, name, facing }) {
+  constructor(world, { id, x, groundY, color, weaponKey, isBot, name, facing, looks }) {
     this.world = world;
     this.id = id;
     this.name = name ?? '';
@@ -94,6 +94,7 @@ export class Stickman {
     this.hp = MAX_HP;
     this.alive = true;
     this.facing = facing ?? (id === 0 ? 1 : -1);
+    this.looks = looks ?? {}; // cosmetics (v19): drawn only, never part of the simulation
     this.aim = new Vec2(this.facing, 0);
     this.prev = {}; // previous button states for edge detection
     this.fx = []; // motion events (jump, jump2) for the engine's effects and sounds

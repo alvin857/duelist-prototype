@@ -23,7 +23,7 @@ import StageMount from './stage/StageMount.jsx';
 import WeaponPicker from './WeaponPicker.jsx';
 import PerfMeter from './PerfMeter.jsx';
 import KillFeed from './KillFeed.jsx';
-import { authToken, useAccount } from '../account/account.js';
+import { accountNow, authToken, useAccount } from '../account/account.js';
 
 const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
@@ -100,7 +100,7 @@ export default function Online({ onBack, touch, settings = {} }) {
     );
   }
 
-  const go = (m) => connect().send({ ...m, name: who(), weapon, token: authToken() });
+  const go = (m) => connect().send({ ...m, name: who(), weapon, token: authToken(), looks: accountNow().looks });
   return (
     <div className="screen sl-screen online-screen">
       <StageMount />

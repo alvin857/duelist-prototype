@@ -39,7 +39,7 @@ function encodePlayer(p) {
     b, w: p.weaponBodies.map((wb) => [...body(wb.body), wb.art ?? p.weaponKey, wb.loose ? 1 : 0]),
     hp: r3(p.hp), al: p.alive ? 1 : 0, st: statusMask(p), rc: p.readyColor, ch: r2(p.charge ?? 0),
     am: [r2(p.aim.x), r2(p.aim.y)], hd: p.weaponIsHidden ? 1 : 0, nx: p.ab?.next ?? 0, pr: (p.ab?.pcd ?? 0) <= 0 ? 1 : 0,
-    wk: p.weaponKey, tn: p.artTint ?? null,
+    wk: p.weaponKey, tn: p.artTint ?? null, fc: p.facing,
   };
   if (p.weaponScale.l !== 1 || p.weaponScale.w !== 1) out.ws = [r2(p.weaponScale.l), r2(p.weaponScale.w)];
   if (p.shieldTime > 0) out.sh = r2(p.shieldCharge);
@@ -133,6 +133,7 @@ export class PlayerView {
     this.id = info.id;
     this.name = info.name;
     this.color = info.color;
+    this.looks = info.looks ?? {};
     this.arcade = arcade;
     this.parts = Object.fromEntries(PART_NAMES.map((n) => [n, { body: new BodyView(), def: RIG.parts[n] }]));
     this.bout = new BodyView();
@@ -178,6 +179,7 @@ export class PlayerView {
     this.aim = { x: b.am[0], y: b.am[1] };
     this.weaponIsHidden = !!b.hd;
     this.artTint = b.tn;
+    this.facing = b.fc ?? this.facing ?? 1;
     this.ab = { next: b.nx, pcd: b.pr ? 0 : 1 };
     this.weaponScale = b.ws ? { l: b.ws[0], w: b.ws[1] } : { l: 1, w: 1 };
   }

@@ -5,6 +5,7 @@ import { drawGameParticles } from './particleArt.js';
 import { particlesReady } from './pixiParticles.js';
 import { MAP_ART } from './mapArt.js';
 import { drawWeapon } from './weaponArt.js';
+import { drawCape, drawGloves, drawHat, drawLooksTrail, hatTop } from './cosmetics/draw.js';
 import { displayPrefs, visibleParticles } from '../render/prefs.js';
 
 // Visual style follows community-wiki screenshots: flat-colour stickmen with a dark outline
@@ -159,6 +160,7 @@ export function drawFighters(ctx, f, dpr) {
   worldTransform(ctx, f, dpr);
   const fighters = engine.fighters ?? engine.players; // players and their clones
   for (const p of fighters) drawTrail(ctx, p);
+  for (const p of fighters) drawLooksTrail(ctx, p, engine.time);
   for (const p of fighters) drawStickman(ctx, p, engine.time);
 }
 
@@ -677,6 +679,7 @@ export function drawStickman(ctx, p, time) {
 
   ctx.save();
   if (k !== 1) { ctx.translate(c.x, c.y); ctx.scale(k, k); ctx.translate(-c.x, -c.y); }
+  drawCape(ctx, p, time); // cosmetics (v19): cape behind, hat on the head, gloves over the weapon grip
   if (p.has('invuln') || p.has('fly')) { ctx.shadowColor = p.has('fly') ? '#ff9a2a' : '#ffffff'; ctx.shadowBlur = 22; }
   else if (p.alive && p.hp < 0.3) { ctx.shadowColor = '#ff2a2a'; ctx.shadowBlur = 10 + 10 * Math.sin(time * 10); } // danger pulse
 
@@ -696,6 +699,7 @@ export function drawStickman(ctx, p, time) {
   ctx.beginPath();
   ctx.arc(hp.x, hp.y, head.def.radius, 0, Math.PI * 2);
   ctx.fill();
+  drawHat(ctx, p, time);
 
   if (!p.weaponIsHidden) {
     const head = p.weaponBodies.find((wb) => wb.art === 'flailHead');
@@ -710,6 +714,7 @@ export function drawStickman(ctx, p, time) {
       ctx.shadowBlur = 0;
     }
   }
+  drawGloves(ctx, p);
   ctx.restore();
   drawStatus(ctx, p, time);
 }
@@ -973,7 +978,7 @@ const TAG_FONT = "'Lilita One', 'Arial Rounded MT Bold', sans-serif";
 function drawTag(ctx, engine, p, label, names) {
   if (!p.alive) return;
   const hd = p.headPos;
-  const s = worldToScreen(engine, { x: hd.x, y: hd.y + p.parts.head.def.radius * (p.drawScale ?? 1) });
+  const s = worldToScreen(engine, { x: hd.x, y: hd.y + p.parts.head.def.radius * hatTop(p) * (p.drawScale ?? 1) });
   if (!s) return;
   const w = 58, h = 7;
   const x = Math.round(s.x - w / 2), y = Math.round(s.y - 18);

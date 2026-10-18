@@ -1,0 +1,118 @@
+// Cosmetics (v19): looks only, no effect on a match. Shared by the client (shop, skins, drawing)
+// and the account server (prices, what can be bought, daily offers).
+//   slot      hat | cape | gloves | trail (one of each can be worn)
+//   rarity    see RARITIES (border colour in the skins screen, shop price)
+//   source    shop     sold in the shop and dealt in daily offers
+//             october  as shop, but only during October (server's UTC month)
+//             google   special: given to every account with Google sign-in connected
+//   look      what the drawing code (draw.js) needs
+
+export const SLOTS = ['hat', 'cape', 'gloves', 'trail'];
+export const SLOT_NAMES = { hat: 'Hats', cape: 'Capes', gloves: 'Gloves', trail: 'Trails' };
+
+// price: coins in the shop (special: not sold).
+export const RARITIES = {
+  common: { name: 'Common', color: '#9aa0a8', price: 250 },
+  uncommon: { name: 'Uncommon', color: '#8fe07c', price: 350 },
+  rare: { name: 'Rare', color: '#2a55c9', price: 500 },
+  epic: { name: 'Epic', color: '#7d3fe0', price: 1000 },
+  legendary: { name: 'Legendary', color: '#f5c518', price: 2000 },
+  mythic: { name: 'Mythic', color: '#ff6b6b', price: 5000 },
+  special: { name: 'Special', color: '#9e1b25', price: null },
+};
+export const RARITY_ORDER = Object.keys(RARITIES);
+
+// Every weapon costs the same in the shop.
+export const WEAPON_PRICE = 1000;
+
+const glove = (key, name, color) => ({ key, name, slot: 'gloves', rarity: 'common', source: 'shop', look: { color } });
+
+export const COSMETICS = [
+  { key: 'crown', name: 'King’s Crown', slot: 'hat', rarity: 'mythic', source: 'shop', look: { hat: 'crown' }, desc: 'Solid gold. It catches the light.' },
+  { key: 'pirateHat', name: 'Pirate Hat', slot: 'hat', rarity: 'epic', source: 'shop', look: { hat: 'pirate' } },
+  { key: 'jackOLantern', name: 'Jack-o’-Lantern', slot: 'hat', rarity: 'epic', source: 'october', look: { hat: 'pumpkin' }, desc: 'The candle inside flickers.' },
+  { key: 'crabHat', name: 'Crab Hat', slot: 'hat', rarity: 'rare', source: 'shop', look: { hat: 'crab' }, desc: 'It snaps now and then.' },
+  { key: 'skiMask', name: 'Ski Mask', slot: 'hat', rarity: 'uncommon', source: 'shop', look: { hat: 'skiMask' } },
+  { key: 'headphonesBlack', name: 'Black Headphones', slot: 'hat', rarity: 'uncommon', source: 'shop', look: { hat: 'headphones', color: '#22252e', trim: '#5b6170' } },
+  { key: 'headphonesWhite', name: 'White Headphones', slot: 'hat', rarity: 'uncommon', source: 'shop', look: { hat: 'headphones', color: '#f2f4f8', trim: '#b9c0cc' } },
+  { key: 'catEars', name: 'Cat Ears', slot: 'hat', rarity: 'uncommon', source: 'shop', look: { hat: 'catEars' }, desc: 'They twitch.' },
+  { key: 'baseballCap', name: 'Red Baseball Cap', slot: 'hat', rarity: 'common', source: 'shop', look: { hat: 'cap', color: '#e0313b' } },
+  { key: 'towelCape', name: 'Towel Cape', slot: 'cape', rarity: 'legendary', source: 'shop', look: { cape: 'towel' } },
+  { key: 'testerCape', name: 'Early Tester Cape', slot: 'cape', rarity: 'special', source: 'google', look: { cape: 'tester' } },
+  glove('redGloves', 'Red Gloves', '#e8323c'),
+  glove('blueGloves', 'Blue Gloves', '#2f6fe8'),
+  glove('whiteGloves', 'White Gloves', '#f4f6fa'),
+  glove('blackGloves', 'Black Gloves', '#23262f'),
+  glove('pinkGloves', 'Pink Gloves', '#ff7ac0'),
+  glove('purpleGloves', 'Purple Gloves', '#9a4dff'),
+  glove('yellowGloves', 'Yellow Gloves', '#ffd23f'),
+];
+export const COSMETIC = Object.fromEntries(COSMETICS.map((c) => [c.key, c]));
+export const COSMETIC_KEYS = COSMETICS.map((c) => c.key);
+
+export const priceOf = (c) => RARITIES[c.rarity].price;
+
+// Can it be bought (shop, daily offers) on this date?
+export const inSeason = (c, date = new Date()) => c.source === 'shop' || (c.source === 'october' && date.getUTCMonth() === 9);
+export const forSale = (c, date) => priceOf(c) != null && inSeason(c, date);
+
+// How it's obtained, for the skins screen.
+export function howToGet(c) {
+  if (c.source === 'google') return 'Special: given to everyone who connects a Google account (Settings → Account).';
+  const coins = `${priceOf(c).toLocaleString('en-US')} coins in the Shop, or cheaper if it turns up in your daily offers`;
+  if (c.source === 'october') return `Only in October: ${coins}.`;
+  return `${coins[0].toUpperCase()}${coins.slice(1)}.`;
+}
+
+// An outfit ({ hat, cape, gloves, trail } of keys) with anything unknown, mis-slotted or not owned
+// removed. owned: Set of keys, or null for "owns everything".
+export function cleanLooks(looks, owned = null) {
+  const out = {};
+  if (!looks || typeof looks !== 'object') return out;
+  for (const slot of SLOTS) {
+    const key = looks[slot];
+    const c = typeof key === 'string' ? COSMETIC[key] : null;
+    if (c && c.slot === slot && (!owned || owned.has(key))) out[slot] = key;
+  }
+  return out;
+}
+
+// ---- Daily offers -----------------------------------------------------------------------------
+// A personal shop each day (UTC): six face-down cards, each a weapon or cosmetic the player
+// doesn't own, flipped one by one to reveal it and its discount. Bigger discounts are rarer.
+export const OFFER_CARDS = 6;
+export const DISCOUNTS = [[0.1, 36], [0.2, 27], [0.3, 19], [0.4, 12], [0.5, 6]]; // [discount, weight]
+export const offerPrice = (base, off) => Math.round((base * (1 - off)) / 10) * 10;
+export const offerDay = (date = new Date()) => date.toISOString().slice(0, 10);
+export function nextOfferReset(date = new Date()) {
+  const d = new Date(date);
+  d.setUTCHours(24, 0, 0, 0);
+  return d.getTime();
+}
+
+// rand(): [0, 1). owned: { weapons: Set, cosmetics: Set }. weaponKeys: every weapon.
+export function dealOffers({ weaponKeys, owned, rand = Math.random, date = new Date() }) {
+  const pick = (list) => list.splice(Math.floor(rand() * list.length), 1)[0];
+  const weapons = weaponKeys.filter((k) => !owned.weapons.has(k));
+  const cosmetics = COSMETICS.filter((c) => forSale(c, date) && !owned.cosmetics.has(c.key)).map((c) => c.key);
+  const cards = [];
+  // Half and half where possible; whatever's left fills the rest.
+  for (let i = 0; i < OFFER_CARDS; i++) {
+    const wantWeapon = i % 2 === 0;
+    const from = (wantWeapon && weapons.length) || !cosmetics.length ? weapons : cosmetics;
+    if (!from.length) break;
+    cards.push({ kind: from === weapons ? 'weapon' : 'cosmetic', key: pick(from), off: discount(rand) });
+  }
+  // Shuffle so the kinds don't alternate predictably.
+  for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; }
+  return cards;
+}
+
+function discount(rand) {
+  const total = DISCOUNTS.reduce((n, [, w]) => n + w, 0);
+  let r = rand() * total;
+  for (const [off, w] of DISCOUNTS) { if ((r -= w) < 0) return off; }
+  return DISCOUNTS[0][0];
+}
+
+export const basePrice = (card) => (card.kind === 'weapon' ? WEAPON_PRICE : priceOf(COSMETIC[card.key]));
