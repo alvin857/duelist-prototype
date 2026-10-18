@@ -1,6 +1,7 @@
 import { Vec2 } from 'planck';
 import { TRAINED } from './botPolicy.js';
 import { CHAR_SCALE, WEAPON_SCALE } from './constants.js';
+import { blocked, navPlatforms, onCourse, platformUnder, route, steer } from './nav.js';
 
 // [INFERRED] structure from BotAi / S_AIController field names:
 //   target, Distance, decallage (offset), ScanRate, SolDroite/SolGauche (ground rays left/right),
@@ -40,7 +41,8 @@ export class BotAi {
     return 1;
   }
 
-  update(target) {
+  // engine (optional): lets the bot route between platforms (nav.js) while approaching.
+  update(target, engine = null) {
     const me = this.self;
     this.out.jump = this.jumpHold > 0;
     if (this.jumpHold > 0) this.jumpHold--;
@@ -74,6 +76,11 @@ export class BotAi {
     if (this.state === 'recover') {
       x = Math.sign(this.lastSafeX - p.x) || -side;
       this.jumpHold = 36;
+    } else if (this.state === 'approach' && engine && this.routeTo(engine, target)) {
+      // Another platform: follow the route (classic jumps are charged, so only from the ground).
+      const s = steer(this.link, p, me.parts.torsoLower.body.getLinearVelocity(), true);
+      x = s.x;
+      if (s.jump) this.jumpHold = 36;
     } else if (this.state === 'approach') {
       x = solAhead ? side : 0;
       if (dy < -2 && Math.abs(dx) < 4) {
@@ -105,6 +112,15 @@ export class BotAi {
     this.out.x = x / Math.max(1, m);
     this.out.y = y / Math.max(1, m);
     return this.out;
+  }
+
+  // First link of a route to the target's platform, when it's on another one (null otherwise).
+  routeTo(engine, target) {
+    const plats = navPlatforms(engine);
+    const mine = platformUnder(plats, this.self.center, 3.5);
+    const theirs = platformUnder(plats, target.center);
+    this.link = mine && theirs && mine.i !== theirs.i ? route(plats, mine, theirs, engine.arena.gravity ?? 1) : null;
+    return this.link;
   }
 }
 
@@ -160,6 +176,31 @@ export class ArcadeBot {
     this.climb = 0;
     this.t = Math.random() * 10;
     this.seen = new WeakSet(); // projectiles already judged for a dodge
+    this.link = null; // nav.js route link being followed to another platform
+  }
+
+  // Pathfinding (v17): on another platform than the foe, and unable to fight it from here (melee
+  // always; ranged when out of range or a platform blocks the shot), take the first link of a
+  // route there. Recomputed each decision while standing; kept while airborne.
+  plan(engine, foe, dist) {
+    const me = this.self;
+    if (!me.footing && this.link) return;
+    const plats = navPlatforms(engine);
+    const mine = platformUnder(plats, me.center, 3.5);
+    const theirs = platformUnder(plats, foe.center);
+    const stuck = this.melee || dist > this.range * 1.15 || blocked(engine, me.center, foe.headPos);
+    this.link = mine && theirs && mine.i !== theirs.i && stuck ? route(plats, mine, theirs, engine.arena.gravity ?? 1) : null;
+  }
+
+  // Follow the current link: stick, and the ground / air jumps it asks for.
+  follow() {
+    const me = this.self;
+    const o = this.out;
+    const s = steer(this.link, me.center, me.parts.torsoLower.body.getLinearVelocity(), me.footing);
+    o.x = s.x;
+    if (this.jumpCd > 0) return;
+    if (s.jump && me.footing) { o.jump = true; this.jumpCd = 0.3; }
+    else if (s.air && !me.footing && me.airJumps > 0) { o.jump = true; this.jumpCd = 0.3; }
   }
 
   ground(x, y, len = 9) {
@@ -233,8 +274,10 @@ export class ArcadeBot {
 
     // Off stage (nothing underneath at all, not just a drop to a lower platform): head for the
     // nearest platform; jump while falling; use a recovery move.
+    // (Not while crossing a gap on a route that is still on course.)
     const below = this.ground(p.x, p.y, 40);
-    if (!below) {
+    if (this.link && !me.footing && !onCourse(this.link, p, vel)) this.link = null;
+    if (!below && !this.link) {
       const home = this.homeX(engine, p, t.x);
       o.x = Math.sign(home.x - p.x) || side;
       if (vel.y < -1 && this.jumpCd <= 0) { o.jump = true; this.jumpCd = 0.35; }
@@ -263,8 +306,12 @@ export class ArcadeBot {
       if (shot && Math.random() < P.dodge * this.cfg.react) { o.jump = true; this.jumpCd = 0.4; }
     }
 
+    // Following a route to another platform: arrived once standing on its target.
+    if (this.link && me.footing && platformUnder(navPlatforms(engine), p, 3.5)?.i === this.link.to.i) this.link = null;
+    if (this.link) this.follow();
+
     // Climbing: second jump near the top of the first.
-    if (this.climb > 0) {
+    if (!this.link && this.climb > 0) {
       this.climb -= 0.02;
       if (vel.y < 1.5 && !me.footing && this.jumpCd <= 0) { o.jump = true; this.climb = 0; this.jumpCd = 0.4; }
     }
@@ -272,6 +319,12 @@ export class ArcadeBot {
     if (this.tick-- > 0) return o;
     this.tick = this.cfg.think;
     this.aimOffset = (Math.random() - 0.5) * 2 * this.cfg.aimError;
+    this.plan(engine, foe, dist);
+    if (this.link) {
+      this.follow();
+      this.attack(engine, foe, dist);
+      return o;
+    }
 
     // Spacing.
     let x = 0;
@@ -303,10 +356,14 @@ export class ArcadeBot {
       this.shieldHold = 1.1;
     }
 
-    // Attacks.
+    this.attack(engine, foe, dist);
+    return o;
+  }
+
+  attack(engine, foe, dist) {
+    const { self: me, out: o, P } = this;
     const margin = (this.melee ? 0.8 : this.range * 0.6) * P.reach;
     if (dist < this.range + margin && Math.random() < Math.min(1, this.cfg.attack * P.pAtk)) o.primary = true;
     if (me.ab.cd <= 0 && dist < this.range * P.spDist + 1 && Math.random() < Math.min(1, this.cfg.special * P.pSp)) o.special = true;
-    return o;
   }
 }

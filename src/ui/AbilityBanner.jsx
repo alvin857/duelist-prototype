@@ -17,13 +17,13 @@ export function TypeChips({ tags = [] }) {
   );
 }
 
-// Slanted move banner that sweeps in from the user's side of the screen and sweeps back out.
-// Fighters 1 / 3 use the left side, 2 / 4 the right; 3 and 4 sit one row lower.
+// Move banner that sweeps in from the right edge and back out (v17: every fighter on the right,
+// one row each, so the left side stays free for the kill feed).
 // small: Settings → Interface → Move banners "small".
 export function MoveBanner({ event, small = false }) {
   const { player, name, weapon, weaponKey, color, ability, leaving } = event;
   return (
-    <div className={`move-banner side-${player % 2 === 0 ? 'left' : 'right'} ${leaving ? 'leaving' : ''} ${small ? 'small' : ''}`} style={{ '--team': color, '--accent': ability.color, '--row': Math.floor(player / 2) }}>
+    <div className={`move-banner side-right ${leaving ? 'leaving' : ''} ${small ? 'small' : ''}`} style={{ '--team': color, '--accent': ability.color, '--row': player }}>
       <div className="mb-skew">
         <div className="mb-icon"><WeaponPreview weaponKey={weaponKey} color={color} ready={ability.color} /></div>
         <div className="mb-text">

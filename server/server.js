@@ -33,7 +33,15 @@ const QUICK_START = 5000; // ms after a quick-match room has 2+ players
 const VOTE_TIME = 30000; // ms to vote for a rematch
 
 // ---- Static files ------------------------------------------------------------------------------
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
+// The game's own website (v17: stickmen.party): Vite's hashed files under /assets never change, so
+// browsers keep them for a year; everything else is revalidated so a new build shows up at once.
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.webp': 'image/webp', '.json': 'application/json', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+};
+const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
+const cacheFor = (urlPath) => (urlPath.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
 
 // Privacy policy (v16, linked from the game and Google's sign-in screen). CONTACT_EMAIL sets the
 // contact line; without it, players are pointed at the game's itch.io page.
@@ -48,7 +56,7 @@ function privacyPage() {
 const server = createServer((req, res) => {
   if (handleApi(req, res)) return;
   if (new URL(req.url, 'http://x').pathname.replace(/\/$/, '') === '/privacy') {
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...SECURITY });
     res.end(privacyPage());
     return;
   }
@@ -60,8 +68,13 @@ const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   let path = normalize(join(ROOT, decodeURIComponent(url.pathname)));
   if (path !== ROOT && !path.startsWith(ROOT + sep)) { res.writeHead(403); res.end(); return; }
-  if (!existsSync(path) || statSync(path).isDirectory()) path = join(ROOT, 'index.html');
-  res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' });
+  const file = existsSync(path) && !statSync(path).isDirectory();
+  // Unknown paths get the game (it reads ?room= itself), except missing hashed assets: a 404 there
+  // beats handing a script tag an HTML page.
+  if (!file && url.pathname.startsWith('/assets/')) { res.writeHead(404, SECURITY); res.end(); return; }
+  if (!file) path = join(ROOT, 'index.html');
+  res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'cache-control': file ? cacheFor(url.pathname) : 'no-cache', ...SECURITY });
+  if (req.method === 'HEAD') { res.end(); return; }
   createReadStream(path).pipe(res);
 });
 

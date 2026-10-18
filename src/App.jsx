@@ -7,6 +7,7 @@ import { COLORS } from './game/engine.js';
 import { setDisplayPrefs } from './render/prefs.js';
 import { keyBindings, keyLabel, setKeyBindings } from './game/keys.js';
 import PerfMeter from './ui/PerfMeter.jsx';
+import KillFeed from './ui/KillFeed.jsx';
 import { MoveBanner } from './ui/AbilityBanner.jsx';
 import Catalog from './ui/Catalog.jsx';
 import Hud from './ui/Hud.jsx';
@@ -175,6 +176,7 @@ export default function App() {
         <StageMount backdrop={{ kind: 'none' }} />
         {settings.Banners !== 'off' && moves.banners.map((b) => b && <MoveBanner key={b.key} event={b} small={settings.Banners === 'small'} />)}
         {settings.ShowStats && <PerfMeter />}
+        <KillFeed feed={match.feed} low={touch} />
         <Hud
           hud={hud}
           paused={paused}

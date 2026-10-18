@@ -706,7 +706,7 @@ export class Engine {
   inputFor(p, i, raw) {
     const bot = this.bots[i];
     const base = { x: 0, y: 0, jump: false, down: false, ability: false, primary: false, special: false };
-    const input = { ...base, ...(bot ? (bot instanceof ArcadeBot ? bot.update(this) : bot.update(this.foeOf(p))) : raw ?? {}) };
+    const input = { ...base, ...(bot ? (bot instanceof ArcadeBot ? bot.update(this) : bot.update(this.foeOf(p), this)) : raw ?? {}) };
     const foe = this.foeOf(p);
     if (!foe) return input;
     const toFoe = Vec2.sub(foe.headPos, p.center);

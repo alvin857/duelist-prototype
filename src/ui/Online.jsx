@@ -22,6 +22,7 @@ import { setHudSource, stageReady } from './stage/stage.js';
 import StageMount from './stage/StageMount.jsx';
 import WeaponPicker from './WeaponPicker.jsx';
 import PerfMeter from './PerfMeter.jsx';
+import KillFeed from './KillFeed.jsx';
 import { authToken, useAccount } from '../account/account.js';
 
 const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
@@ -408,6 +409,7 @@ function NetGame({ client, start, room, match, touch, touchRef, ping, settings, 
       <StageMount backdrop={{ kind: 'none' }} />
       {settings.Banners !== 'off' && moves.banners.map((b) => b && <MoveBanner key={b.key} event={b} small={settings.Banners === 'small'} />)}
       {settings.ShowStats && <PerfMeter ping={ping} />}
+      <KillFeed feed={match.feed} low={touch} />
       <Hud hud={hud} onHome={onLeave} you={you} online={{ code: room.code, isHost, onLobby, onRematch, vote: room.vote, voteStamp: room, you: room.you }} />
       {isHost && !hud.gg && <button className="sl-btn small hud-lobby" onClick={onLobby}>Lobby</button>}
       <div className="hud-ping">

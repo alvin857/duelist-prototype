@@ -4,10 +4,15 @@ import { playMusic, ui } from '../audio/sound.js';
 const EMPTY_HUD = { score: [], players: [], banner: '', gg: null, arena: '' };
 
 // Turns engine events (local or from the server) into HUD state: scores, READY / GO / KO banners,
-// the match-winner overlay, and Pokémon-style move banners (one per fighter).
+// the match-winner overlay, Pokémon-style move banners (one per fighter), and the kill feed
+// (v17: one line per K.O., newest on top, fading after FEED_TIME).
+const FEED_TIME = 5000;
+const FEED_MAX = 5;
 export default function useMatchEvents({ onMatchEnd } = {}) {
   const [hud, setHud] = useState(EMPTY_HUD);
   const [moves, setMoves] = useState({ banners: [] });
+  const [feed, setFeed] = useState([]); // { key, by: player info | null, victim, ringOut }
+  const feedKey = useRef(0);
   const timers = useRef({});
   const players = useRef([]);
   const endRef = useRef(onMatchEnd);
@@ -37,6 +42,13 @@ export default function useMatchEvents({ onMatchEnd } = {}) {
 
   const onEvent = useCallback((e) => {
     if (e.type === 'ability') { announce(e); return; }
+    if (e.type === 'elim') {
+      const info = (i) => (i === null || i === undefined ? null : players.current[i] ?? { name: `Player ${i + 1}`, color: '#ffffff' });
+      const key = ++feedKey.current;
+      setFeed((f) => [{ key, by: info(e.by), victim: info(e.player), ringOut: !!e.ringOut }, ...f].slice(0, FEED_MAX));
+      timers.current[`feed${key}`] = setTimeout(() => setFeed((f) => f.filter((x) => x.key !== key)), FEED_TIME);
+      return;
+    }
     if (e.type === 'round') {
       players.current = e.players;
       playMusic(e.arena); // each arena has its own battle track
@@ -68,7 +80,8 @@ export default function useMatchEvents({ onMatchEnd } = {}) {
   const reset = useCallback(() => {
     setHud(EMPTY_HUD);
     setMoves({ banners: [] });
+    setFeed([]);
   }, []);
 
-  return { hud, setHud, moves, onEvent, reset };
+  return { hud, setHud, moves, feed, onEvent, reset };
 }

@@ -5,19 +5,19 @@ import { paintWeapon } from '../Previews.jsx';
 import { DIM, GOLD, PANEL, clamp01, clipped, heat, sleekText, toNum } from './kit.js';
 
 // In-game HUD on the PixiJS stage, fed live from the engine (or the online world) every frame.
-//   Plates (bottom right, one per fighter; the v13 flat look): weapon portrait in a team-ringed disc, the fighter's
+//   Plates (v17: spread across the bottom, one column per fighter like Smash Ultimate): weapon
+//   portrait in a team-ringed disc, the fighter's
 //   HP counting down to 0 (it cools from white to crimson as it drops and shakes on every hit),
 //   round-win pips and the special's recharge strip.
-//   Ability panels (bottom left, one per fighter played on this screen): a recharge gauge, the
-//   next special (or READY! in its colour), and the primary attack.
-// Touch layout (source.top): plates top right and panels top left, clear of the sticks. On narrow
-// screens the panels stack above the plates (below them in the touch layout).
+//   Ability panels (one per fighter played on this screen, sitting on top of that fighter's plate):
+//   a recharge gauge, the next special (or Ready! in its colour), and the primary attack.
+// Touch layout (source.top): plates along the top with the panels under them, clear of the sticks.
 //
 // source: { world: () => engine-like ({ players, score }), goal: () => number, local: [indices],
 //           top: bool }
 
 const PW = 230, PH = 76, CUT = 14; // plate size and corner radius
-const AW = 300, AH = 78; // ability panel size
+const AW = PW, AH = 56; // ability panel size (as wide as a plate)
 const GAP = 18, EDGE = 16;
 // HP is normalised in the engine (MAX_HP = 1 for a normal fighter); shown as points out of 100, so
 // a fighter with more health (p.maxHp > 1) shows more than 100.
@@ -72,35 +72,29 @@ export class Hud {
     while (this.panels.length < local.length) this.panels.push(this.panel());
     while (this.panels.length > local.length) this.panels.pop().c.destroy({ children: true });
 
-    const n = players.length, m = local.length;
+    const n = players.length;
     const top = !!src.top;
-    const platesW = n * (PW + GAP) - GAP;
-    const panelsW = m ? m * (AW + GAP) - GAP : 0;
     const u = displayPrefs().uiScale; // Settings → Interface size
-    const hScale = Math.min(1, h / 520) * u;
-    // Side by side when both fit at a readable size; otherwise panels get their own row.
-    const sideBySide = (w - 2 * EDGE - (m ? GAP * 2 : 0)) / (platesW + panelsW);
-    const stacked = sideBySide < 0.62;
-    const s = Math.min(hScale, stacked ? (w - 2 * EDGE) / platesW : sideBySide, u);
-    const sa = stacked ? Math.min(hScale, (w - 2 * EDGE) / Math.max(1, panelsW), u) : s;
+    // One column per fighter across the screen; the plates scale down to fit their columns.
+    const colW = (w - 2 * EDGE) / n;
+    const s = Math.min(Math.min(1, h / 520) * u, (colW - GAP) / PW, u);
     const plateY = top ? 66 : h - (PH + 14) * s;
-    const panelY = !stacked ? (top ? 66 : h - (AH + 12) * sa)
-      : top ? plateY + (PH + 30) * s : plateY - (AH + 34) * sa;
+    const panelY = top ? plateY + (PH + 12) * s : plateY - (AH + 22) * s;
+    const plateX = (i) => EDGE + colW * (i + 0.5) - (PW * s) / 2;
 
     const goal = src.goal?.() ?? 0;
     const score = world.score ?? [];
-    const x0 = w - EDGE - platesW * s;
     players.forEach((p, i) => {
       const pl = this.plates[i];
       pl.c.scale.set(s);
-      pl.c.position.set(x0 + i * (PW + GAP) * s, plateY);
+      pl.c.position.set(plateX(i), plateY);
       this.drawPlate(pl, p, i, score[i] ?? 0, goal, local, dt, time);
     });
     local.forEach((pi, k) => {
       const pa = this.panels[k];
-      pa.c.scale.set(sa);
-      pa.c.position.set(EDGE + k * (AW + GAP) * sa, panelY);
-      this.drawPanel(pa, players[pi], m > 1 ? `P${k + 1}` : '', dt, time);
+      pa.c.scale.set(s);
+      pa.c.position.set(plateX(pi), panelY);
+      this.drawPanel(pa, players[pi], local.length > 1 ? `P${k + 1}` : '', dt, time);
     });
   }
 
@@ -237,11 +231,11 @@ export class Hud {
     const accent = new PIXI.Graphics();
     const glow = new PIXI.Sprite({ texture: tex.glow, anchor: 0.5, blendMode: 'add', alpha: 0 });
     const gauge = new PIXI.Graphics();
-    const star = sleekText(PIXI, '★', 24, { shadow: false });
-    const head = sleekText(PIXI, 'SPECIAL', 12, { anchor: [0, 0.5], weight: '700', spacing: 0.5 });
-    const name = sleekText(PIXI, '', 28, { anchor: [0, 0.5], spacing: 1 });
-    const prim = sleekText(PIXI, '', 13, { anchor: [0, 0.5], weight: '600', spacing: 0.5, fill: DIM });
-    const tag = sleekText(PIXI, '', 13, { anchor: [0.5, 0.5], weight: '800', spacing: 0.5 });
+    const star = sleekText(PIXI, '★', 17, { shadow: false });
+    const head = sleekText(PIXI, 'SPECIAL', 11, { anchor: [0, 0.5], weight: '700', spacing: 0.5 });
+    const name = sleekText(PIXI, '', 20, { anchor: [0, 0.5], spacing: 0.5 });
+    const prim = sleekText(PIXI, '', 11, { anchor: [0, 0.5], weight: '600', spacing: 0.5, fill: DIM });
+    const tag = sleekText(PIXI, '', 12, { anchor: [0.5, 0.5], weight: '800', spacing: 0.5 });
     c.addChild(base, band, bandMask, accent, glow, gauge, star, head, name, prim, tag);
     this.container.addChild(c);
     return { c, base, band, bandMask, accent, glow, gauge, star, head, name, prim, tag, key: '', drawnFor: '', readyT: 0 };
@@ -265,7 +259,7 @@ export class Hud {
       pa.tag.style.fill = color;
     }
     if (pa.tag.text !== tagText) pa.tag.text = tagText;
-    pa.tag.position.set(AW - 22, 16);
+    pa.tag.position.set(AW - 18, 13);
 
     const ready = p.readyColor;
     const special = ready ? kit.specials.find((a) => a.color === ready) : nextSpecial(p) ?? kit.specials[0];
@@ -280,7 +274,7 @@ export class Hud {
       pa.head.style.fill = ready ? sColor : '#ffd23f';
       pa.name.text = special?.name ?? '';
       pa.name.style.fill = ready ? '#ffffff' : '#e6f1ff';
-      const nameMax = AW - 102;
+      const nameMax = AW - 70;
       pa.name.scale.set(Math.min(1, nameMax / Math.max(1, pa.name.width / pa.name.scale.x)));
       pa.prim.text = kit.primary ? `${kit.primary.name}${primReady ? '  ✓' : ''}` : '';
       pa.star.style.fill = ready ? '#ffffff' : '#5f86c4';
@@ -288,26 +282,26 @@ export class Hud {
     pa.readyT += dt;
 
     // Recharge gauge: a thin ring filling in the special's colour, a solid disc once ready.
-    const cx = 40, cy = AH / 2, r = 24;
+    const cx = 30, cy = AH / 2, r = 17;
     const sc = toNum(sColor);
     const g = pa.gauge.clear();
     g.circle(cx, cy, r).fill(ready ? sc : 0x0d3a8a);
-    g.circle(cx, cy, r + 4).stroke({ color: 0xffffff, width: 3, alpha: 0.08 });
+    g.circle(cx, cy, r + 3.5).stroke({ color: 0xffffff, width: 3, alpha: 0.08 });
     if (!ready && charge > 0) {
-      g.arc(cx, cy, r + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge).stroke({ color: sc, width: 3 });
+      g.arc(cx, cy, r + 3.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge).stroke({ color: sc, width: 3 });
     } else if (ready) {
-      g.circle(cx, cy, r + 4).stroke({ color: 0xffffff, width: 2, alpha: 0.5 + 0.4 * Math.sin(time * 10) });
+      g.circle(cx, cy, r + 3.5).stroke({ color: 0xffffff, width: 2, alpha: 0.5 + 0.4 * Math.sin(time * 10) });
     }
     pa.star.position.set(cx, cy + 1);
     const pop = ready ? 1 + 0.45 * Math.max(0, 1 - pa.readyT / 0.25) : 1;
     pa.star.scale.set(pop * (ready ? 1 + 0.06 * Math.sin(time * 8) : 1));
     pa.glow.tint = sc;
     pa.glow.position.set(cx, cy);
-    pa.glow.scale.set(1.15);
+    pa.glow.scale.set(0.85);
     pa.glow.alpha = ready ? 0.45 + 0.2 * Math.sin(time * 8) : 0;
 
-    pa.head.position.set(78, 19);
-    pa.name.position.set(77, 41);
-    pa.prim.position.set(78, 63);
+    pa.head.position.set(58, 13);
+    pa.name.position.set(57, 30);
+    pa.prim.position.set(58, 46);
   }
 }

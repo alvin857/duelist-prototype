@@ -209,11 +209,10 @@ html.lefty .touch-controls.arcade.right { right: auto; left: 24px; flex-directio
   width: min(520px, 78vw);
   animation: mb-in-left 0.38s cubic-bezier(.2, 1.4, .4, 1) both;
 }
-.move-banner { --row: 0; scale: 0.7; }
-/* 70% size, tucked under the top bar beside the scores; fighters 3 / 4 use a second row. */
-.move-banner.side-left { left: 0; top: calc(54px + var(--row) * 96px); transform-origin: left top; }
-.move-banner.side-right { right: 0; top: calc(54px + var(--row) * 96px); transform-origin: right top; animation-name: mb-in-right; }
-.move-banner.leaving.side-left { animation: mb-out-left 0.35s ease-in both; }
+.move-banner { --row: 0; scale: 0.55; }
+/* v17: 55% size down the right edge under the arena name, one row per fighter (the kill feed has
+   the left side). */
+.move-banner.side-right { right: 0; top: calc(56px + var(--row) * 52px); transform-origin: right top; animation-name: mb-in-right; }
 .move-banner.leaving.side-right { animation: mb-out-right 0.35s ease-in both; }
 /* v13: a flat dark slab with the ability's colour along the inner edge (no outlines). */
 .mb-skew {
@@ -244,7 +243,6 @@ html.lefty .touch-controls.arcade.right { right: auto; left: 24px; flex-directio
 .move-banner .type-chip { border-radius: 0; border: 0; font: 700 10px var(--sl-display); letter-spacing: 0.01em; padding: 2px 6px; text-shadow: none; }
 @keyframes mb-in-left { from { transform: translateX(-115%); } to { transform: translateX(0); } }
 @keyframes mb-in-right { from { transform: translateX(115%); } to { transform: translateX(0); } }
-@keyframes mb-out-left { to { transform: translateX(-115%); opacity: 0.6; } }
 @keyframes mb-out-right { to { transform: translateX(115%); opacity: 0.6; } }
 @keyframes mb-shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 
@@ -267,9 +265,7 @@ html.lefty .touch-controls.arcade.right { right: auto; left: 24px; flex-directio
 /* Damage line under a move's description */
 
 @media (max-width: 560px) {
-  .move-banner { top: 70px; width: 92vw; }
-  .move-banner.side-left { top: calc(56px + var(--row) * 150px); }
-  .move-banner.side-right { top: calc(131px + var(--row) * 150px); }
+  .move-banner { width: 92vw; }
   .mb-icon { width: 48px; height: 48px; }
 }
 
@@ -1228,7 +1224,7 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
   position: fixed; top: 21px; left: calc(50% + 34px); z-index: 6; pointer-events: none; padding: 3px 10px; border-radius: 8px;
   background: rgba(4, 22, 62, 0.65); border: 1px solid rgba(140, 200, 255, 0.3); color: #dceafc; font: 700 12px 'Rubik', system-ui, sans-serif;
 }
-.move-banner.small { scale: 0.5; }
+.move-banner.small { scale: 0.4; }
 
 /* ---- v16: Google sign-in ------------------------------------------------------------------------ */
 .io-google { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 44px; }
@@ -1239,3 +1235,23 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .io-foot { position: relative; z-index: 1; display: flex; justify-content: flex-end; padding: 0 22px 14px; }
 .io-foot a, .sl-note a { color: #bfe6ff; font: 600 13px var(--sl-body); }
 .io-foot a:hover, .sl-note a:hover { color: #fff; }
+
+/* ---- v17: kill feed (left), HUD layout ------------------------------------------------------------ */
+.io-feed {
+  position: fixed; left: 14px; top: 66px; z-index: 6; zoom: var(--ui-scale, 1); pointer-events: none;
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; max-width: min(360px, 60vw);
+}
+.io-feed.low { top: 210px; }
+.io-feed-row {
+  display: flex; align-items: center; gap: 7px; padding: 4px 10px 4px 8px; border-radius: 10px; width: fit-content;
+  background: rgba(6, 30, 84, 0.78); border: 2px solid rgba(140, 200, 255, 0.3); border-left: 4px solid var(--team);
+  font: 700 14px 'Rubik', system-ui, sans-serif; color: #fff; text-shadow: 0 1px 0 rgba(0, 20, 60, 0.6);
+  animation: feed-in 0.3s cubic-bezier(.2, 1.3, .4, 1) both, feed-out 0.4s ease-in 4.6s both;
+}
+.io-feed-row b { white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; filter: brightness(1.25); }
+.io-feed-weapon { width: 26px; height: 26px; flex: none; }
+.io-feed-weapon canvas { width: 100%; height: 100%; display: block; }
+.io-feed-ko { padding: 1px 6px; border-radius: 6px; background: #e0453a; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+@keyframes feed-in { from { opacity: 0; transform: translateX(-30px); } to { opacity: 1; transform: none; } }
+@keyframes feed-out { to { opacity: 0; transform: translateX(-20px); } }
+@media (prefers-reduced-motion: reduce) { .io-feed-row { animation: none; } }
