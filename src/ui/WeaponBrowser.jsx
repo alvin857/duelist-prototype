@@ -90,9 +90,9 @@ export default function WeaponBrowser({ color, current, randomOn = false, onSele
           </button>
         </div>
         <div className="sl-filter-body">
-          {owned && group('Unlocked', OWN.map((o) => chip(o, own.includes(o), () => toggle(own, setOwn, o), ownCount(o), o === 'owned' ? '#7dff6a' : '#8d97ad')))}
+          {owned && group('Unlocked', OWN.map((o) => chip(o, own.includes(o), () => toggle(own, setOwn, o), ownCount(o), o === 'owned' ? '#7dff6a' : '#a99fd6')))}
           {group('Type', TYPES.map((t) => chip(t, types.includes(t), () => toggle(types, setTypes, t), typeCount(t), CATEGORY_COLORS[t])))}
-          {group('Set', SETS.map((st) => chip(st, sets.includes(st), () => toggle(sets, setSets, st), setCount(st), st === 'classic' ? '#e8c46a' : '#38f2ff')))}
+          {group('Set', SETS.map((st) => chip(st, sets.includes(st), () => toggle(sets, setSets, st), setCount(st), st === 'classic' ? '#ffd23f' : '#38f2ff')))}
           {group('Role', (
             <>
               {ROLES.map((r) => chip(r, roles.includes(r), () => toggle(roles, setRoles, r), roleCount(r), TAG_COLORS[r]))}

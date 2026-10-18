@@ -99,7 +99,7 @@ export class Announcer {
         const bh = (it.kind === 'band' ? 96 : 150) * open * (1 - out * 0.6);
         const col = it.kind === 'sudden' ? 0xc0102a : it.kind === 'band' ? toNum(it.color) : PANEL;
         band.rect(0, cy - bh / 2, w, bh).fill({ color: col, alpha: it.kind === 'ready' ? 0.72 : 0.85 });
-        const edge = it.kind === 'ready' ? 0xe8c46a : 0xffffff;
+        const edge = it.kind === 'ready' ? 0xffd23f : 0xffffff;
         band.rect(0, cy - bh / 2, w, 2).fill({ color: edge, alpha: 0.5 * open });
         band.rect(0, cy + bh / 2 - 2, w, 2).fill({ color: edge, alpha: 0.5 * open });
         const inT = ease.back(clamp01(it.t / 0.3));

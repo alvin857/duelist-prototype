@@ -25,12 +25,12 @@ export const LockGlyph = ({ size = 16 }) => (
 // Coin: a gold disc (the economy's currency).
 export const CoinGlyph = ({ size = 16 }) => (
   <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
-    <circle cx="12" cy="12" r="9.5" fill="#e8c46a" />
-    <circle cx="12" cy="12" r="6" fill="none" stroke="#b08a2e" strokeWidth="1.6" />
+    <circle cx="12" cy="12" r="9.5" fill="#ffd23f" />
+    <circle cx="12" cy="12" r="6" fill="none" stroke="#e0a800" strokeWidth="1.6" />
   </svg>
 );
 
-// Screen header: back button, gold kicker over a condensed title, optional content on the right.
+// Screen header: back button, cyan kicker over a condensed title, optional content on the right.
 export function ScreenHeader({ kicker, title, onBack, backLabel = 'Menu', right = null, children = null }) {
   return (
     <header className="sl-top">

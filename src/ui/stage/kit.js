@@ -115,9 +115,9 @@ export function para(g, x, y, w, h, slant) {
 // ---- v13 sleek look (matches the .sl-* menus): condensed caps, flat dark panels ---------------
 
 export const SLEEK_FONT = "'Barlow Condensed', 'Arial Narrow', sans-serif";
-export const PANEL = 0x0e1321;
-export const GOLD = 0xe8c46a;
-export const DIM = '#8d97ad';
+export const PANEL = 0x22145a;
+export const GOLD = 0xffd23f;
+export const DIM = '#a99fd6';
 
 // Condensed caps without the ink outline: a soft shadow keeps it readable over the game.
 export function sleekText(PIXI, text, size, { fill = '#ffffff', weight = '800', spacing = 0, anchor = 0.5, shadow = true } = {}) {

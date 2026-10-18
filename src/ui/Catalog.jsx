@@ -67,7 +67,7 @@ export function WeaponDetail({ weaponKey, onClose, onPick }) {
         ))}
         {(passive || traits.length > 0) && (
           <div className="sl-move">
-            <i className="sl-dot" style={{ background: '#8d97ad' }} />
+            <i className="sl-dot" style={{ background: '#a99fd6' }} />
             <div>
               <div className="sl-move-head"><b>Passive</b></div>
               {passive && <p>{passive}</p>}

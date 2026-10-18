@@ -119,10 +119,10 @@ export class Hud {
     const art = new PIXI.Sprite({ anchor: 0.5 });
     const hp = sleekText(PIXI, '100', 52, { anchor: [1, 0.62] });
     const unit = sleekText(PIXI, 'HP', 15, { anchor: [0, 0.1], weight: '700', spacing: 2, fill: DIM });
-    const name = sleekText(PIXI, '', 15, { anchor: [0, 0.5], weight: '700', spacing: 2, fill: '#cfd6e6' });
+    const name = sleekText(PIXI, '', 15, { anchor: [0, 0.5], weight: '700', spacing: 2, fill: '#e2dcff' });
     const tag = sleekText(PIXI, '', 12, { anchor: [0.5, 0.5], weight: '800', spacing: 2, fill: '#10131c', shadow: false });
     const tagBg = new PIXI.Graphics();
-    const ko = sleekText(PIXI, 'KO', 30, { fill: '#ff4655', spacing: 2 });
+    const ko = sleekText(PIXI, 'KO', 30, { fill: '#ff2e88', spacing: 2 });
     const pipText = sleekText(PIXI, '', 14, { anchor: [1, 0.5], weight: '700', spacing: 1 });
     c.addChild(base, band, bandMask, accent, strip, glow, disc, art, ko, hp, unit, name, tagBg, tag, pips, pipText);
     this.container.addChild(c);
@@ -142,7 +142,7 @@ export class Hud {
       pl.band.position.set(0, 0); pl.band.width = PW * 0.7; pl.band.height = PH;
       pl.accent.clear().rect(0, 0, PW * 0.42, 3).fill(team);
       pl.disc.clear()
-        .circle(40, 36, 29).fill(0x161d33)
+        .circle(40, 36, 29).fill(0x2c1a72)
         .circle(40, 36, 29).stroke({ color: team, width: 2 });
       pl.glow.tint = 0xff3a3a; pl.glow.position.set(40, 36); pl.glow.scale.set(1.1);
     }
@@ -267,7 +267,7 @@ export class Hud {
 
     const ready = p.readyColor;
     const special = ready ? kit.specials.find((a) => a.color === ready) : nextSpecial(p) ?? kit.specials[0];
-    const sColor = ready ?? special?.color ?? '#e8c46a';
+    const sColor = ready ?? special?.color ?? '#ffd23f';
     const charge = ready ? 1 : clamp01(p.charge ?? 0);
     const primReady = !(p.ab?.pcd > 0);
     const key = `${special?.name}|${ready}|${kit.primary?.name}|${primReady}`;
@@ -275,13 +275,13 @@ export class Hud {
       if (ready && !pa.key.includes(`|${ready}|`)) pa.readyT = 0; // just became ready: punch in
       pa.key = key;
       pa.head.text = ready ? 'READY' : 'NEXT SPECIAL';
-      pa.head.style.fill = ready ? sColor : '#e8c46a';
+      pa.head.style.fill = ready ? sColor : '#ffd23f';
       pa.name.text = (special?.name ?? '').toUpperCase();
-      pa.name.style.fill = ready ? '#ffffff' : '#cfd6e6';
+      pa.name.style.fill = ready ? '#ffffff' : '#e2dcff';
       const nameMax = AW - 102;
       pa.name.scale.set(Math.min(1, nameMax / Math.max(1, pa.name.width / pa.name.scale.x)));
       pa.prim.text = kit.primary ? `${kit.primary.name.toUpperCase()}${primReady ? '  ✓' : ''}` : '';
-      pa.star.style.fill = ready ? '#ffffff' : '#5d667c';
+      pa.star.style.fill = ready ? '#ffffff' : '#7a6fb0';
     }
     pa.readyT += dt;
 
@@ -289,7 +289,7 @@ export class Hud {
     const cx = 40, cy = AH / 2, r = 24;
     const sc = toNum(sColor);
     const g = pa.gauge.clear();
-    g.circle(cx, cy, r).fill(ready ? sc : 0x161d33);
+    g.circle(cx, cy, r).fill(ready ? sc : 0x2c1a72);
     g.circle(cx, cy, r + 4).stroke({ color: 0xffffff, width: 3, alpha: 0.08 });
     if (!ready && charge > 0) {
       g.arc(cx, cy, r + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge).stroke({ color: sc, width: 3 });
