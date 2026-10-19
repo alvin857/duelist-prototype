@@ -4,13 +4,13 @@ import { held, hit, main } from './shapes.js';
 
 // The Bloodlust set (v23): new weapons, not originals (so not on CLASSIC_KEYS). Each is a normal
 // weapon definition (classic one-button play) plus the ability functions its arcade kit uses
-// (weapons/arcade.js). Damage numbers are written as in the descriptions (exact HP).
+// (weapons/arcade.js). Damage numbers are written as in the descriptions (exact HP; all 1.5× in v23.2).
 //   Rose   ranged: Spiky Ball (bursting into thorns), Bouncy Rosetty (a planted rose that leaps
 //          at whoever comes near), Vinely Execute (passive: nearby enemies under 10% are finished)
 //   Claws  melee on both hands: Furious Slashes (three claw imprints in front), Pounce (a
 //          lightning leap through weapons), Primal Instinct (passive: faster toward a weakened
 //          enemy, eyes ablaze)
-//   Cross  melee: Mark (a nearby enemy bleeds 10 × 1 over 5 s), Judgement (the thrown cross
+//   Cross  melee: Mark (a nearby enemy bleeds 10 × 1.5 over 5 s), Judgement (the thrown cross
 //          executes an enemy under 20%)
 
 export const BLOODLUST_COLOR = '#a3132b'; // the set's label colour (deep red)
@@ -27,13 +27,13 @@ const THORNS = 8;
 export function spikyBall(ctx) {
   let struck = null;
   shoot(ctx, {
-    speed: 15, r: 0.24, life: 0.5, gravity: 0.15, damage: hp(5), exact: true, push: 25, style: 'spikeball', color: '#b8243a', spin: 10,
+    speed: 15, r: 0.24, life: 0.5, gravity: 0.15, damage: hp(7.5), exact: true, push: 25, style: 'spikeball', color: '#b8243a', spin: 10,
     onHit: (p, t) => { struck = t; },
     onExpire: (p, reason, pos) => {
       if (reason === 'claimed') return;
       for (let i = 0; i < THORNS; i++) {
         const a = (i / THORNS) * Math.PI * 2 + Math.random() * 0.2;
-        const thorn = shoot(ctx, { pos, dir: v2(Math.cos(a), Math.sin(a)), speed: 14, w: 0.34, h: 0.09, life: 0.27, damage: hp(3), exact: true, push: 14, style: 'thorn', color: '#5d7a2e', silent: true });
+        const thorn = shoot(ctx, { pos, dir: v2(Math.cos(a), Math.sin(a)), speed: 14, w: 0.34, h: 0.09, life: 0.27, damage: hp(4.5), exact: true, push: 14, style: 'thorn', color: '#5d7a2e', silent: true });
         if (struck) thorn.lastHit.set(struck, 0); // (lives shorter than a re-hit takes)
       }
       ctx.engine.spark(pos, '#b8243a', 8, { speed: 6, shape: 'star', life: 0.4 });
@@ -46,7 +46,7 @@ const ROSE_RANGE = 6; // how close an enemy must come to set it off
 const ROSES_MAX = 2;
 
 // Plant a rose on the ground under you. Armed after 3 s, it waits for an enemy to come close,
-// then leaps and homes in on them (15 damage).
+// then leaps and homes in on them (22.5 damage).
 export function plantRose(ctx) {
   const { user, engine } = ctx;
   const ground = user.rayGround(user.center, 8, v2(0, -1));
@@ -63,7 +63,7 @@ export function plantRose(ctx) {
       if (!prey) return;
       const dir = unit(Vec2.add(unit(Vec2.sub(prey.center, s.pos)), v2(0, 0.9)));
       shoot(ctx, {
-        pos: Vec2.add(s.pos, v2(0, 0.6)), dir, speed: 17, r: 0.52, life: 1.4, homing: 9, damage: hp(15), exact: true, push: 55,
+        pos: Vec2.add(s.pos, v2(0, 0.6)), dir, speed: 17, r: 0.52, life: 1.4, homing: 9, damage: hp(22.5), exact: true, push: 55,
         style: 'rose', color: '#d8323c', trail: 6, reflectable: false,
       });
       engine.spark(s.pos, '#5d7a2e', 10, { speed: 5, dir: 'up', life: 0.5 });
@@ -99,7 +99,7 @@ export function furiousSlashes(ctx) {
     user.startAct('slash', 0.13, { side: face * (n % 2 ? -1 : 1), both: true });
     for (const t of engine.foesOf(user)) {
       if (t.alive && t.partBodies.some((b) => Vec2.distance(b.getPosition(), c) < 2.0)) {
-        engine.damage(t, hp(10), { attacker: user, point: c, dir: v2(face, 0.25), push: 30, src: 'claw', exact: true });
+        engine.damage(t, hp(15), { attacker: user, point: c, dir: v2(face, 0.25), push: 30, src: 'claw', exact: true });
       }
     }
     engine.sound('whoosh', c, { w: user.weaponKey });
@@ -131,7 +131,7 @@ export function pounce(ctx) {
       const hands = [user.endPoint('handL'), user.endPoint('handR'), user.center];
       const prey = engine.foesOf(user).find((t) => t.alive && t.partBodies.some((b) => hands.some((h) => Vec2.distance(b.getPosition(), h) < 0.9)));
       if (!prey) return false;
-      engine.damage(prey, hp(20), { attacker: user, dir, push: 70, src: 'claw', exact: true });
+      engine.damage(prey, hp(30), { attacker: user, dir, push: 70, src: 'claw', exact: true });
       engine.addEffect({ kind: 'claw', x: prey.center.x, y: prey.center.y, face: dir.x < 0 ? -1 : 1, tilt: 0.6, color: '#ff3b4f', life: 0.35, max: 0.35 });
       user.setVelocity(Vec2.mul(dir, 6));
       user.clearStatus('dash');
@@ -154,7 +154,7 @@ function primalInstinct(user, engine) {
 
 const MARK_RANGE = 5.5; // to any part of the enemy's body (was 3 to their centre: too hard to land)
 
-// Curse every enemy close by: they bleed 1 HP every 0.5 s for 5 s.
+// Curse every enemy close by: they bleed 1.5 HP every 0.5 s for 5 s.
 export function mark(ctx) {
   const { user, engine } = ctx;
   const c = user.center;
@@ -168,7 +168,7 @@ export function mark(ctx) {
       if (!target.alive) return true;
       while (ticks < 10 && w.age >= (ticks + 1) * 0.5) {
         ticks++;
-        engine.damage(target, hp(1), { attacker: user, dir: v2(0, -1), push: 0, src: 'bleed', exact: true });
+        engine.damage(target, hp(1.5), { attacker: user, dir: v2(0, -1), push: 0, src: 'bleed', exact: true });
         engine.spark(target.center, '#b0102a', 5, { speed: 2, dir: 'up', gravity: 1.6, life: 0.6, shape: 'dot' });
       }
       return ticks >= 10;
@@ -184,7 +184,7 @@ export function judgement(ctx) {
   throwWeapon(ctx, {
     speed: 26, spin: 14, r: 0.45, life: 1.6, hide: 1.6, returnAfter: 0.6, returnSpeed: 24, damage: 0, push: 0, reflectable: false,
     onHit: (p, t) => {
-      if (!judge(t)) engine.damage(t, hp(10), { attacker: user, dir: unit(p.vel), push: 55, src: 'weapon', exact: true });
+      if (!judge(t)) engine.damage(t, hp(15), { attacker: user, dir: unit(p.vel), push: 55, src: 'weapon', exact: true });
       p.o.returnAfter = 0;
     },
     onWeapon: (p, owner, pos) => {
@@ -196,9 +196,9 @@ export function judgement(ctx) {
 
 // ---- Definitions -------------------------------------------------------------------------------
 
-const ROSE_HIT = hit(0.04, 6, 25, 25, 20);
-const CLAW_HIT = hit(0.075, 8, 50, 45, 45);
-const CROSS_HIT = hit(0.065, 9, 55, 45, 45);
+const ROSE_HIT = hit(0.06, 6, 25, 25, 20);
+const CLAW_HIT = hit(0.1125, 8, 50, 45, 45);
+const CROSS_HIT = hit(0.0975, 9, 55, 45, 45);
 
 export const BLOODLUST = {
   rose: {
@@ -209,8 +209,8 @@ export const BLOODLUST = {
     step: (user, engine) => vinelyExecute(user, engine),
     primary: { name: 'Spiky Ball', cooldown: 2, fire(ctx) { spikyBall(ctx); return null; } },
     abilities: [{
-      id: 'rosetty', name: 'Bouncy Rosetty', color: '#ff4f7a', tags: ['Summon', 'Homing', 'Zoning'], cooldown: 5, dmg: '15',
-      desc: 'Plant a rose at your feet. After 3 s it is armed: the moment an enemy comes close, it leaps up and homes in on them for 15 damage. Up to two can wait at once.',
+      id: 'rosetty', name: 'Bouncy Rosetty', color: '#ff4f7a', tags: ['Summon', 'Homing', 'Zoning'], cooldown: 5, dmg: '22.5',
+      desc: 'Plant a rose at your feet. After 3 s it is armed: the moment an enemy comes close, it leaps up and homes in on them for 22.5 damage. Up to two can wait at once.',
       fire: (ctx) => plantRose(ctx),
     }],
   },
@@ -222,12 +222,12 @@ export const BLOODLUST = {
     passiveDesc: 'Primal Instinct: while an enemy is below 50%, your eyes blaze orange and you run 50% faster toward them.',
     step: (user, engine) => primalInstinct(user, engine),
     abilities: [{
-      id: 'furious', name: 'Furious Slashes', color: '#ff3b4f', tags: ['Damage', 'Burst'], cooldown: 4, dmg: '10 per imprint, ×3',
-      desc: 'Tear three tiger-claw imprints into the air in front of you, one after another. Each deals 10 damage.',
+      id: 'furious', name: 'Furious Slashes', color: '#ff3b4f', tags: ['Damage', 'Burst'], cooldown: 4, dmg: '15 per imprint, ×3',
+      desc: 'Tear three tiger-claw imprints into the air in front of you, one after another. Each deals 15 damage.',
       fire: (ctx) => furiousSlashes(ctx),
     }, {
-      id: 'pounce', name: 'Pounce', color: '#ff8a1a', tags: ['Mobility', 'Burst'], cooldown: 4, dmg: '20',
-      desc: 'Crouch for half a second, then leap forward lightning fast, ignoring your momentum. The first enemy you touch takes 20 damage, straight through their weapon.',
+      id: 'pounce', name: 'Pounce', color: '#ff8a1a', tags: ['Mobility', 'Burst'], cooldown: 4, dmg: '30',
+      desc: 'Crouch for half a second, then leap forward lightning fast, ignoring your momentum. The first enemy you touch takes 30 damage, straight through their weapon.',
       fire: (ctx) => pounce(ctx),
     }],
   },
@@ -237,12 +237,12 @@ export const BLOODLUST = {
     attach: main([{ hx: 0.07, hy: 0.72, cy: 0.72, hit: CROSS_HIT }, { hx: 0.36, hy: 0.07, cy: 1.05, hit: CROSS_HIT }]),
     summary: 'A heavy wooden cross: curse your enemies to bleed, then throw it in judgement.',
     abilities: [{
-      id: 'mark', name: 'Mark', color: '#c8102e', tags: ['Damage', 'Control'], cooldown: 3, dmg: '1 every 0.5 s, 10 in all',
-      desc: 'Curse every enemy close to you: they bleed 1 HP every half second for 5 seconds.',
+      id: 'mark', name: 'Mark', color: '#c8102e', tags: ['Damage', 'Control'], cooldown: 3, dmg: '1.5 every 0.5 s, 15 in all',
+      desc: 'Curse every enemy close to you: they bleed 1.5 HP every half second for 5 seconds.',
       fire: (ctx) => mark(ctx),
     }, {
-      id: 'judgement', name: 'Judgement', color: '#ffd23f', tags: ['Skill Shot', 'Damage'], cooldown: 4, dmg: '10, or an execute below 20%',
-      desc: 'Throw the cross. It deals 10 damage, but if it strikes an enemy (or their weapon) while they are below 20%, they are executed on the spot.',
+      id: 'judgement', name: 'Judgement', color: '#ffd23f', tags: ['Skill Shot', 'Damage'], cooldown: 4, dmg: '15, or an execute below 20%',
+      desc: 'Throw the cross. It deals 15 damage, but if it strikes an enemy (or their weapon) while they are below 20%, they are executed on the spot.',
       fire: (ctx) => judgement(ctx),
     }],
   },
