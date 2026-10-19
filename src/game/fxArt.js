@@ -670,6 +670,7 @@ export function summonBody(c, s) {
       // Rose's planted rose: a closed bud while it arms, then open and pulsing, ready to leap.
       const open = s.data.primed ? 1 : 0;
       const sway = Math.sin(s.age * 3) * 0.08;
+      c.scale(2, 2); // (2× the v23 size)
       c.rotate(sway);
       c.strokeStyle = '#4f7a3a'; c.lineWidth = 0.07; c.beginPath(); c.moveTo(0, -0.35); c.quadraticCurveTo(0.06, -0.05, 0, 0.25); c.stroke();
       c.fillStyle = '#8fae5e';

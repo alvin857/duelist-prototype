@@ -879,7 +879,8 @@ export function clawShape(fx, k) {
   const t = 1 - k;
   const reveal = Math.min(1, t * 5);
   const cos = Math.cos(fx.tilt ?? 0), sin = Math.sin(fx.tilt ?? 0);
-  const to = (x, y) => ({ x: fx.x + (x * cos - y * sin) * fx.face * 1.6, y: fx.y + (x * sin + y * cos) * 1.6 });
+  const s = fx.size ?? 1.6;
+  const to = (x, y) => ({ x: fx.x + (x * cos - y * sin) * fx.face * s, y: fx.y + (x * sin + y * cos) * s });
   const polys = [-1, 0, 1].map((j) => {
     const left = [], right = [];
     const n = 10;

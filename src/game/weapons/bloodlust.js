@@ -50,11 +50,11 @@ const ROSES_MAX = 2;
 export function plantRose(ctx) {
   const { user, engine } = ctx;
   const ground = user.rayGround(user.center, 8, v2(0, -1));
-  const pos = Vec2.add(ground ? ground.point : user.endPoint('shinL'), v2(0, 0.35));
+  const pos = Vec2.add(ground ? ground.point : user.endPoint('shinL'), v2(0, 0.7));
   const roses = (user.statusData.roses ?? []).filter((r) => r.alive);
   while (roses.length >= ROSES_MAX) roses.shift().expire(); // the oldest wilts
   const rose = summon(ctx, {
-    pos, style: 'rosebud', r: 0.35, hp: 2, life: 30, color: '#d8323c',
+    pos, style: 'rosebud', r: 0.7, hp: 2, life: 30, color: '#d8323c', // (2× the v23 size)
     onUpdate(s) {
       s.data.primed = s.age >= ROSE_PRIME ? 1 : 0;
       if (!s.data.primed || !user.alive) return;
@@ -63,7 +63,7 @@ export function plantRose(ctx) {
       if (!prey) return;
       const dir = unit(Vec2.add(unit(Vec2.sub(prey.center, s.pos)), v2(0, 0.9)));
       shoot(ctx, {
-        pos: Vec2.add(s.pos, v2(0, 0.3)), dir, speed: 17, r: 0.26, life: 1.4, homing: 9, damage: hp(15), exact: true, push: 55,
+        pos: Vec2.add(s.pos, v2(0, 0.6)), dir, speed: 17, r: 0.52, life: 1.4, homing: 9, damage: hp(15), exact: true, push: 55,
         style: 'rose', color: '#d8323c', trail: 6, reflectable: false,
       });
       engine.spark(s.pos, '#5d7a2e', 10, { speed: 5, dir: 'up', life: 0.5 });
@@ -94,11 +94,11 @@ export function furiousSlashes(ctx) {
   const face = user.facing < 0 ? -1 : 1;
   let n = 0;
   const strike = () => {
-    const c = Vec2.add(user.center, v2(face * 1.5, 0.35));
-    engine.addEffect({ kind: 'claw', x: c.x, y: c.y, face, tilt: n % 2 ? -0.35 : 0.35, color: '#ff3b4f', life: 0.32, max: 0.32 });
+    const c = Vec2.add(user.center, v2(face * 2.25, 0.5)); // (1.5× the v23 size)
+    engine.addEffect({ kind: 'claw', x: c.x, y: c.y, face, tilt: n % 2 ? -0.35 : 0.35, size: 2.4, color: '#ff3b4f', life: 0.32, max: 0.32 });
     user.startAct('slash', 0.13, { side: face * (n % 2 ? -1 : 1), both: true });
     for (const t of engine.foesOf(user)) {
-      if (t.alive && t.partBodies.some((b) => Vec2.distance(b.getPosition(), c) < 1.35)) {
+      if (t.alive && t.partBodies.some((b) => Vec2.distance(b.getPosition(), c) < 2.0)) {
         engine.damage(t, hp(10), { attacker: user, point: c, dir: v2(face, 0.25), push: 30, src: 'claw', exact: true });
       }
     }
@@ -152,14 +152,14 @@ function primalInstinct(user, engine) {
 
 // ---- Cross -----------------------------------------------------------------------------------------
 
-const MARK_RANGE = 3;
+const MARK_RANGE = 5.5; // to any part of the enemy's body (was 3 to their centre: too hard to land)
 
 // Curse every enemy close by: they bleed 1 HP every 0.5 s for 5 s.
 export function mark(ctx) {
   const { user, engine } = ctx;
   const c = user.center;
   engine.addEffect({ kind: 'ring', x: c.x, y: c.y, r: MARK_RANGE, color: BLOODLUST_COLOR, life: 0.4, max: 0.4 });
-  for (const t of near(engine, user, MARK_RANGE)) {
+  for (const t of engine.foesOf(user).filter((f) => f.alive && f.partBodies.some((b) => Vec2.distance(b.getPosition(), c) < MARK_RANGE))) {
     const target = t;
     engine.label(target, target.headPos, 'Marked!', '#ff3b4f');
     zone(ctx, { follow: () => Vec2.add(target.center, v2(0, 0.45)), r: 0.85, life: 5, style: 'curse', color: BLOODLUST_COLOR });
