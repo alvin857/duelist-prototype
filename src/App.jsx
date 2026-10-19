@@ -40,7 +40,11 @@ const coarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(poi
 const LOCAL = { bot: [0], pvp: [0, 1], cpu: [] };
 
 export default function App() {
-  const [screen, setScreenNow] = useState(() => (new URLSearchParams(location.search).get('room') ? 'online' : 'menu'));
+  // ?room=CODE opens online play; ?shop=coins (the itch.io build's coin buttons) opens the shop there.
+  const [screen, setScreenNow] = useState(() => {
+    const q = new URLSearchParams(location.search);
+    return q.get('room') ? 'online' : q.get('shop') === 'coins' ? 'shop' : 'menu';
+  });
   const [settings, setSettingsRaw] = useState(() => ({ ...DEFAULT_SETTINGS, Arcade: true, ...load('settings', {}) }));
   // Match rules from game setup (v11; earlier versions kept them in settings, so missing ones start
   // from there).
@@ -59,7 +63,7 @@ export default function App() {
     gameMode: 'classic',
   });
   const [config, setConfig] = useState(null);
-  const [shopTab, setShopTab] = useState('offers');
+  const [shopTab, setShopTab] = useState(() => (new URLSearchParams(location.search).get('shop') === 'coins' ? 'coins' : 'offers'));
   const [newsTab, setNewsTab] = useState('news');
   const [paused, setPaused] = useState(false);
   const touchRef = useRef([]);

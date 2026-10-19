@@ -23,7 +23,8 @@
 //   pays a finished one. Bot matches report their rules: Instant KO pays nothing and counts for
 //   nothing, damage above ×1 pays half.
 //   Buying coins (v22, payments.js): /api/coins/checkout opens a Stripe Checkout for a coin pack;
-//   /api/stripe/webhook (signed by Stripe) adds the coins, once per session (db.payments).
+//   /api/stripe/webhook (signed by Stripe) adds the coins, once per session (db.payments), and
+//   takes them back when the payment is refunded or disputed (given back if a dispute is won).
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -48,7 +49,9 @@ const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 const ADMIN = { name: 'admin', admin: true, coins: null, owned: WEAPON_KEYS, cosmetics: COSMETIC_KEYS, equipped: {} };
 
 // ---- Store -------------------------------------------------------------------------------------
-let db = { users: {}, payments: {} }; // payments: Stripe session id → { user, coins, cents, at }
+// payments: Stripe session id → { user, coins, cents, at, pi (payment intent), removed (coins due
+// back after refunds / disputes), taken (coins actually removed) }
+let db = { users: {}, payments: {} };
 if (existsSync(FILE)) {
   try { db = JSON.parse(readFileSync(FILE, 'utf8')); db.users ??= {}; db.payments ??= {}; } catch (e) { console.error(`accounts: could not read ${FILE}:`, e.message); process.exit(1); }
 }
@@ -448,6 +451,8 @@ async function route(req, res, path) {
   if (path === 'coins/checkout') {
     if (!u) return send(res, 400, { error: 'The playtest admin has endless coins' });
     if (!paymentsOn) return send(res, 400, { error: 'Buying coins isn’t open yet' });
+    // Coins are sold on the official website only, not inside the itch.io build.
+    if (/(^|\.)itch\.(zone|io)$/.test(new URL(req.headers.origin || 'http://x').hostname)) return send(res, 400, { error: 'Buy coins on stickmen.party' });
     const pack = COIN_PACKS.find((p) => p.id === body.pack);
     if (!pack) return send(res, 400, { error: 'No such pack' });
     if (limited(ip)) return send(res, 429, { error: 'Too many attempts, wait a minute' });
@@ -527,7 +532,12 @@ async function route(req, res, path) {
   return send(res, 404, { error: 'Not found' });
 }
 
-// Stripe's call after a payment: checks the signature, then adds the pack's coins once.
+// Stripe's calls (checked by signature):
+//   checkout.session.completed  a paid session adds its pack's coins, once
+//   charge.refunded             takes back the refunded share of those coins
+//   charge.dispute.created      a chargeback takes them all back; charge.dispute.closed gives
+//                               them back if the dispute was won
+// Coins never go below 0: a player who already spent them keeps the items.
 function stripeWebhook(req, res) {
   let raw = '';
   req.setEncoding('utf8');
@@ -535,19 +545,46 @@ function stripeWebhook(req, res) {
   req.on('end', () => {
     const event = verifyWebhook(raw, req.headers['stripe-signature']);
     if (!event) { res.writeHead(400); res.end('bad signature'); return; }
-    const s = event.data?.object;
-    if (event.type === 'checkout.session.completed' && s?.payment_status === 'paid' && s.id && !db.payments[s.id]) {
-      const key = String(s.metadata?.user ?? s.client_reference_id ?? '');
-      const pack = COIN_PACKS.find((p) => p.id === s.metadata?.pack);
-      const u = db.users[key];
-      db.payments[s.id] = { user: key, coins: pack?.coins ?? 0, cents: s.amount_total ?? null, at: Date.now(), credited: !!(u && pack) };
-      if (u && pack) { u.coins += pack.coins; boardCache = null; }
-      else console.error('stripe: paid session without a known account or pack', s.id);
-      persist();
-    }
+    const o = event.data?.object ?? {};
+    if (event.type === 'checkout.session.completed') paid(o);
+    else if (event.type === 'charge.refunded') clawBack(o.payment_intent, o.amount ? o.amount_refunded / o.amount : 1);
+    else if (event.type === 'charge.dispute.created') clawBack(o.payment_intent, 1);
+    else if (event.type === 'charge.dispute.closed' && o.status === 'won') clawBack(o.payment_intent, 0);
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end('{"received":true}');
   });
+}
+
+function paid(s) {
+  if (s.payment_status !== 'paid' || !s.id || db.payments[s.id]) return;
+  const key = String(s.metadata?.user ?? s.client_reference_id ?? '');
+  const pack = COIN_PACKS.find((p) => p.id === s.metadata?.pack);
+  const u = db.users[key];
+  db.payments[s.id] = { user: key, coins: pack?.coins ?? 0, cents: s.amount_total ?? null, at: Date.now(), pi: s.payment_intent ?? null, removed: 0, taken: 0, credited: !!(u && pack) };
+  if (u && pack) { u.coins += pack.coins; boardCache = null; }
+  else console.error('stripe: paid session without a known account or pack', s.id);
+  persist();
+}
+
+// Bring the coins taken back for a payment to `share` (0–1) of what it gave.
+function clawBack(pi, share) {
+  const rec = pi && Object.values(db.payments).find((r) => r.pi === pi);
+  if (!rec?.credited) return;
+  const target = Math.round(rec.coins * Math.max(0, Math.min(1, share)));
+  const u = db.users[rec.user];
+  const d = target - rec.removed;
+  if (!d) return;
+  rec.removed = target;
+  // taken: coins actually removed (less than asked if they were already spent); only those are
+  // given back when a dispute is won.
+  let moved = 0;
+  if (u) {
+    if (d > 0) { moved = Math.min(u.coins, d); u.coins -= moved; rec.taken = (rec.taken ?? 0) + moved; }
+    else { moved = Math.min(rec.taken ?? 0, -d); u.coins += moved; rec.taken -= moved; }
+    boardCache = null;
+  }
+  console.log(`stripe: ${d > 0 ? 'took back' : 'returned'} ${moved} coins for ${rec.user}`);
+  persist();
 }
 
 // A weapon or cosmetic in the shop: { price, owned(u), give(u) }, or null if it can't be bought.

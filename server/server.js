@@ -48,11 +48,13 @@ const cacheFor = (urlPath) => (urlPath.startsWith('/assets/') ? 'public, max-age
 
 // Privacy policy (v16, linked from the game and Google's sign-in screen). CONTACT_EMAIL sets the
 // contact line; without it, players are pointed at the game's itch.io page.
+// Terms of service and refunds (v22, /terms) use the same contact line.
 const PRIVACY = join(dirname(fileURLToPath(import.meta.url)), 'privacy.html');
+const TERMS = join(dirname(fileURLToPath(import.meta.url)), 'terms.html');
 const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function privacyPage() {
+function privacyPage(file = PRIVACY) {
   const email = process.env.CONTACT_EMAIL;
-  return readFileSync(PRIVACY, 'utf8')
+  return readFileSync(file, 'utf8')
     .replace('{{contact}}', email ? `Email <a href="mailto:${esc(email)}">${esc(email)}</a>.` : 'Leave a comment on the game’s itch.io page, or message the developer there.');
 }
 
@@ -81,6 +83,11 @@ const server = createServer((req, res) => {
   if (new URL(req.url, 'http://x').pathname === '/coins/done') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...SECURITY });
     res.end(donePage(new URL(req.url, 'http://x').searchParams.get('status')));
+    return;
+  }
+  if (new URL(req.url, 'http://x').pathname.replace(/\/$/, '') === '/terms') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...SECURITY });
+    res.end(privacyPage(TERMS));
     return;
   }
   if (new URL(req.url, 'http://x').pathname.replace(/\/$/, '') === '/privacy') {

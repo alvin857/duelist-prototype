@@ -2,7 +2,8 @@
 // Off until both keys are set:
 //   STRIPE_SECRET_KEY      Stripe → Developers → API keys (sk_test_… to try it, sk_live_… for real)
 //   STRIPE_WEBHOOK_SECRET  Stripe → Developers → Webhooks → endpoint https://<site>/api/stripe/webhook
-//                          listening to checkout.session.completed (whsec_…)
+//                          listening to checkout.session.completed, charge.refunded,
+//                          charge.dispute.created and charge.dispute.closed (whsec_…)
 //   PUBLIC_URL             where Stripe sends the player back (default: the request's own host)
 //   STRIPE_API_URL         only changed for tests
 // The player pays on Stripe's page; Stripe then calls the webhook, which is what adds the coins

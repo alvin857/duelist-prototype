@@ -9,6 +9,7 @@ export function apiUrl(path) {
 
 // The privacy policy page the game server serves.
 export const privacyUrl = () => `${BASE || location.origin}/privacy`;
+export const termsUrl = () => `${BASE || location.origin}/terms`;
 
 export function wsUrl() {
   if (BASE) return `${BASE.replace(/^http/, 'ws')}/ws`;

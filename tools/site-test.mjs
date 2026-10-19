@@ -58,6 +58,9 @@ async function run() {
   const privacy = await get('/privacy');
   const policy = await privacy.text();
   check(privacy.status === 200 && policy.includes('Stickmen Party privacy policy'), 'privacy policy');
+  const terms = await get('/terms');
+  const termsText = await terms.text();
+  check(terms.status === 200 && termsText.includes('Refunds') && !termsText.includes('{{contact}}'), 'terms of service and refunds');
 
   const config = await (await get('/api/config')).json();
   check(config.playtest === false && typeof config.boxCost === 'number', 'GET /api/config');

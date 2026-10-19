@@ -6,6 +6,8 @@ import { COLORS } from '../game/engine.js';
 import { BOX_COST, COIN_PACKS, boxPool, packBonus } from '../game/economy.js';
 import { WEAPONS } from '../game/weapons/index.js';
 import { WeaponDetail } from './Catalog.jsx';
+import { termsUrl } from '../account/api.js';
+import { SITE_URL, onItch } from '../site.js';
 import LookPreview from './LookPreview.jsx';
 import { WeaponPreview } from './Previews.jsx';
 import { CosmeticCard, CosmeticDetail, RarityTag } from './Skins.jsx';
@@ -366,8 +368,11 @@ function CoinsTab({ a }) {
     try { await buyCoins(pack); } catch (e) { setError(e.message); }
     setBusy(null);
   };
-  const can = a.status === 'signed-in' && !a.offline && a.payments;
-  const note = a.status === 'playtest' ? 'Playtest server: the admin has endless coins.'
+  // The itch.io build sells nothing itself: its buttons open the shop on the official website.
+  const itch = onItch();
+  const can = itch || (a.status === 'signed-in' && !a.offline && a.payments);
+  const note = itch ? 'Coins are bought on stickmen.party. Sign in there with this same account; the coins show up here too.'
+    : a.status === 'playtest' ? 'Playtest server: the admin has endless coins.'
     : a.status !== 'signed-in' ? 'Sign in to buy coins; they go to your account.'
       : a.offline ? 'Can’t reach the game server right now.'
         : !a.payments ? 'Buying coins opens soon.' : null;
@@ -375,8 +380,12 @@ function CoinsTab({ a }) {
     <section>
       <div className="shop-section-head">
         <h2>Coins</h2>
-        <span className="sl-note">Payment is handled securely by Stripe in a new tab. Coins arrive a few seconds after you pay.</span>
+        {!itch && <span className="sl-note">Payment is handled securely by Stripe in a new tab. Coins arrive a few seconds after you pay.</span>}
       </div>
+      <p className="sl-note coin-terms">
+        Under 18? Ask a parent or guardian first. By buying you agree to the{' '}
+        <a href={termsUrl()} target="_blank" rel="noopener noreferrer">terms and refund policy</a>.
+      </p>
       <div className="coin-packs">
         {COIN_PACKS.map((p, i) => {
           const bonus = Math.round(packBonus(p) * 100);
@@ -385,9 +394,15 @@ function CoinsTab({ a }) {
               {i === COIN_PACKS.length - 1 ? <span className="coin-pack-tag">Best value</span> : bonus > 0 && <span className="coin-pack-tag">+{bonus}% bonus</span>}
               <CoinPile tier={i} />
               <b className="coin-pack-amount"><CoinGlyph size={20} />{p.coins.toLocaleString('en-US')}</b>
-              <button className="sl-btn primary coin-pack-buy" disabled={!can || busy !== null} onClick={() => go(p.id)}>
-                {busy === p.id ? 'Opening…' : `$${(p.cents / 100).toFixed(2)}`}
-              </button>
+              {itch ? (
+                <a className="sl-btn primary coin-pack-buy" href={`${SITE_URL}/?shop=coins`} target="_blank" rel="noopener noreferrer">
+                  {`$${(p.cents / 100).toFixed(2)}`} on stickmen.party
+                </a>
+              ) : (
+                <button className="sl-btn primary coin-pack-buy" disabled={!can || busy !== null} onClick={() => go(p.id)}>
+                  {busy === p.id ? 'Opening…' : `$${(p.cents / 100).toFixed(2)}`}
+                </button>
+              )}
             </article>
           );
         })}
