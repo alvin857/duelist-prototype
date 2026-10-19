@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Stickmen Party icon: the two team colours split on the diagonal, a stickman flying across
+       in a jump kick, a gold impact star at his foot. -->
+  <defs>
+    <clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4cc2ff"/><stop offset="1" stop-color="#1a74d6"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff5c74"/><stop offset="1" stop-color="#c81e3c"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="url(#blue)"/>
+    <path d="M512 150 L512 512 L150 512 Z" fill="url(#red)"/>
+    <!-- speed lines behind him -->
+    <g stroke="#ffffff" stroke-opacity="0.35" stroke-width="16" stroke-linecap="round">
+      <path d="M40 236 L96 236"/><path d="M30 290 L100 290"/><path d="M62 344 L126 344"/>
+    </g>
+  </g>
+  <!-- the stickman, mid flying kick: dark edge first, then white -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M190 198 L262 258 M262 258 L388 346 M262 258 L246 344 L176 352 M206 212 L118 244 M206 212 L278 156" stroke="#06214f" stroke-width="52"/>
+    <circle cx="158" cy="160" r="48" fill="#06214f"/>
+    <path d="M190 198 L262 258 M262 258 L388 346 M262 258 L246 344 L176 352 M206 212 L118 244 M206 212 L278 156" stroke="#ffffff" stroke-width="32"/>
+    <circle cx="158" cy="160" r="34" fill="#ffffff"/>
+  </g>
+  <!-- impact star at the kicking foot -->
+  <path d="M404 340 L422 298 L434 340 L478 330 L444 360 L468 398 L428 384 L408 426 L400 382 L358 386 L390 358 L362 326 Z"
+        fill="#ffd23f" stroke="#06214f" stroke-width="12" stroke-linejoin="round"/>
+</svg>
