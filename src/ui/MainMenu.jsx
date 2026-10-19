@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useAccount } from '../account/account.js';
 import { privacyUrl, termsUrl } from '../account/api.js';
 import GameCanvas from '../GameCanvas.jsx';
@@ -8,10 +9,10 @@ import { CHANGES, WHATS_NEW } from '../news.js';
 import { CoinGlyph } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
 
-// Main menu (v14, an .io-game front page after mope.io): the live CPU-vs-CPU match runs behind a
-// blue wash; the logo and play buttons sit in the middle, "What's new" on the left, and the
-// account with the other screens as coloured tiles on the right. Settings → "Static menu
-// background" swaps the match for the plain backdrop.
+// Main menu (v14 .io-game look; v23 layout): the live CPU-vs-CPU match runs behind a blue wash.
+// The logo, play buttons and "What's new" stack down the left, the middle stays open so the
+// match shows through, and "Menus" (the account and every other screen) fills the right third.
+// Settings → "Static menu background" swaps the match for the plain backdrop.
 const BATTLE = {
   mode: 'cpu', botLevel: 3, controlMode: 'arcade', settings: DEFAULT_SETTINGS,
   weapons: [], randomWeapons: [true, true], randomArena: true, arena: 'dojo',
@@ -37,14 +38,34 @@ const ICONS = {
   news: 'M4 5h13v13a1 1 0 0 0 2 0V8h2v10a3 3 0 0 1-3 3H6a2 2 0 0 1-2-2zm2 2v4h9V7zm0 6v2h9v-2zm0 4v2h9v-2z',
 };
 
-// The menu's screens, all in the Play button's blue (v21).
-function Tile({ icon, label, onClick }) {
+// The menu's screens, all in the Play button's blue (v21). Hovering one plays its clip (v23,
+// public/clips: short recordings of the game made for each screen), restarted from the beginning
+// each time. Clips download only once the pointer first reaches the Menus panel.
+const CLIP_DIR = `${import.meta.env.BASE_URL}clips/`;
+const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+function Tile({ icon, label, clip, onClick }) {
+  const video = useRef(null);
+  const start = () => {
+    const v = video.current;
+    if (!v || calm()) return;
+    v.currentTime = 0;
+    v.play().catch(() => {}); // can't play (format, data saver): the tile stays as it is
+  };
+  const stop = () => video.current?.pause();
   return (
-    <button className="io-tile" onClick={onClick}>
-      <Icon d={ICONS[icon]} />
-      <span>{label}</span>
+    <button className="io-tile" onClick={onClick} onPointerEnter={start} onPointerLeave={stop} onFocus={start} onBlur={stop}>
+      {clip && <video ref={video} className="io-tile-clip" src={`${CLIP_DIR}${clip}.webm`} muted loop playsInline preload="none" aria-hidden="true" />}
+      <span className="io-tile-label"><Icon d={ICONS[icon]} /><span>{label}</span></span>
     </button>
   );
+}
+
+// Fetch every tile clip the first time the pointer enters the panel, so hovers start at once.
+function preloadClips(e) {
+  for (const v of e.currentTarget.querySelectorAll('video.io-tile-clip')) {
+    if (v.preload !== 'auto') { v.preload = 'auto'; v.load(); }
+  }
 }
 
 // itch.io's mark, simplified: the storefront awning over a controller face.
@@ -100,15 +121,7 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
       <div className="io-wash" aria-hidden="true" />
       <StageMount />
       <main className="io-layout">
-        <aside className="io-panel io-news">
-          <h2 className="io-head">What’s new</h2>
-          <ul>
-            {CHANGES.slice(0, WHATS_NEW).map(([v, text]) => <li key={v}><b>{v}</b><span>{text}</span></li>)}
-          </ul>
-          <button className="sl-textbtn io-more" onClick={() => onNews('changelog')}>Full changelog</button>
-        </aside>
-
-        <section className="io-center">
+        <section className="io-left">
           <h1 className="io-logo">Stickmen<span>Party</span></h1>
           <div className="io-panel io-play">
             <button className="io-play-btn" onClick={() => onMode('bot')}>
@@ -119,20 +132,27 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
               <button className="sl-btn" onClick={onOnline}>Online</button>
             </div>
           </div>
+          <aside className="io-panel io-news">
+            <h2 className="io-head">What’s new</h2>
+            <ul>
+              {CHANGES.slice(0, WHATS_NEW).map(([v, text]) => <li key={v}><b>{v}</b><span>{text}</span></li>)}
+            </ul>
+            <button className="sl-textbtn io-more" onClick={() => onNews('changelog')}>Full changelog</button>
+          </aside>
         </section>
 
         <aside className="io-side">
-          <div className="io-panel">
-            <h2 className="io-head">Account &amp; Shop</h2>
+          <div className="io-panel io-menus" onPointerEnter={preloadClips}>
+            <h2 className="io-head">Menus</h2>
             <div className="io-account"><AccountBox onAccount={onAccount} /></div>
             <div className="io-tiles">
-              <Tile icon="shop" label="Shop" onClick={onShop} />
-              <Tile icon="weapons" label="Weapons" onClick={onCatalog} />
-              <Tile icon="skins" label="Skins" onClick={onSkins} />
-              <Tile icon="quests" label="Quests" onClick={onQuests} />
-              <Tile icon="leaderboard" label="Leaderboard" onClick={onLeaderboard} />
-              <Tile icon="news" label="News" onClick={() => onNews('news')} />
-              <Tile icon="settings" label="Settings" onClick={onSettings} />
+              <Tile icon="shop" clip="shop" label="Shop" onClick={onShop} />
+              <Tile icon="weapons" clip="weapons" label="Weapons" onClick={onCatalog} />
+              <Tile icon="skins" clip="skins" label="Skins" onClick={onSkins} />
+              <Tile icon="quests" clip="quests" label="Quests" onClick={onQuests} />
+              <Tile icon="leaderboard" clip="leaderboard" label="Leaderboard" onClick={onLeaderboard} />
+              <Tile icon="news" clip="news" label="News" onClick={() => onNews('news')} />
+              <Tile icon="settings" clip="settings" label="Settings" onClick={onSettings} />
             </div>
             <SiteLinks />
           </div>

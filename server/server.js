@@ -41,7 +41,7 @@ const VOTE_TIME = 30000; // ms to vote for a rematch
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.webp': 'image/webp', '.json': 'application/json', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
-  '.webmanifest': 'application/manifest+json',
+  '.webmanifest': 'application/manifest+json', '.webm': 'video/webm',
 };
 const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
 const cacheFor = (urlPath) => (urlPath.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
@@ -108,7 +108,20 @@ const server = createServer((req, res) => {
   // beats handing a script tag an HTML page.
   if (!file && url.pathname.startsWith('/assets/')) { res.writeHead(404, SECURITY); res.end(); return; }
   if (!file) path = join(ROOT, 'index.html');
-  res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'cache-control': file ? cacheFor(url.pathname) : 'no-cache', ...SECURITY });
+  const head = { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'cache-control': file ? cacheFor(url.pathname) : 'no-cache', ...SECURITY };
+  // Byte ranges for video (the menu's tile clips): Safari won't play a video without them.
+  const size = statSync(path).size;
+  const range = file && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+  if (range) {
+    const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+    const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    if (!(start <= end && start < size)) { res.writeHead(416, { 'content-range': `bytes */${size}`, ...SECURITY }); res.end(); return; }
+    res.writeHead(206, { ...head, 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 });
+    if (req.method === 'HEAD') { res.end(); return; }
+    createReadStream(path, { start, end }).pipe(res);
+    return;
+  }
+  res.writeHead(200, { ...head, 'accept-ranges': 'bytes', 'content-length': size });
   if (req.method === 'HEAD') { res.end(); return; }
   createReadStream(path).pipe(res);
 });
