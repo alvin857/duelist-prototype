@@ -77,7 +77,8 @@ const ACT_POSES = {
 //   ball    Shuriken Fireball: drawn as a ball of fire instead of a stickman
 //   align   body lines up with a direction (Rocket Impulse head-first, Flying Kick feet-first)
 export const STATUS = ['stun', 'bind', 'freeze', 'slow', 'float', 'fly', 'invuln', 'trip', 'shrink', 'enlarge',
-  'giant', 'dash', 'parry', 'sticky', 'hidden', 'spin', 'car', 'pogo', 'slam', 'glide', 'wallride', 'hover', 'swing', 'bash', 'strike', 'launched', 'ball', 'align'];
+  'giant', 'dash', 'parry', 'sticky', 'hidden', 'spin', 'car', 'pogo', 'slam', 'glide', 'wallride', 'hover', 'swing', 'bash', 'strike', 'launched', 'ball', 'align',
+  'instinct']; // instinct (v23, Claws' Primal Instinct): glowing eyes, faster toward the weakened foe
 
 
 const INPUT_BUFFER = 0.15;
@@ -564,7 +565,9 @@ export class Stickman {
     const torso = this.parts.torsoLower.body;
     const chest = this.parts.head.body;
     const mass = this.totalMass();
-    const target = joy.x * A.runSpeed * (this.statusData.speedMul ?? 1) * (this.has('car') ? 1.6 : 1) * (this.has('slow') ? 0.4 : 1);
+    // instinctX: the side of a weakened foe while Primal Instinct is on (+50% running toward it)
+    const instinct = this.has('instinct') && this.statusData.instinctX && Math.sign(joy.x) === this.statusData.instinctX ? 1.5 : 1;
+    const target = joy.x * A.runSpeed * (this.statusData.speedMul ?? 1) * instinct * (this.has('car') ? 1.6 : 1) * (this.has('slow') ? 0.4 : 1);
     const vx = torso.getLinearVelocity().x;
     const k = (grounded ? (Math.abs(joy.x) > 0.1 ? A.groundAccel : A.groundBrake) : A.airAccel) * (grounded ? this.traction ?? 1 : 1); // ice: little traction
     if (!grounded && Math.abs(joy.x) < 0.1) return; // keep momentum in the air

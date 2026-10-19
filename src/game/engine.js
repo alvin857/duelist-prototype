@@ -396,6 +396,27 @@ export class Engine {
     }
   }
 
+  // Finish a fighter off outright (v23 executes: Rose's Vinely Execute, Cross's Judgement): no
+  // damage maths, straight to the K.O. ragdoll, with a callout instead of a number. Returns
+  // whether it happened (not on an invulnerable or already-K.O.'d fighter).
+  execute(target, attacker, text, fill = '#ff3b4f') {
+    if (!target?.alive || target.has('invuln')) return false;
+    const p = target.center;
+    target.hp = 0;
+    if (attacker && attacker !== target) target.lastHit = { by: attacker, t: this.time };
+    this.addEffect({ kind: 'text', x: p.x, y: p.y + 3.8, text, color: fill, life: 1.2, max: 1.2 }); // above the K.O. callout
+    this.spark(p, fill, 26, { speed: 9, shape: 'streak' });
+    this.sound('hit', p, { v: 0.4, kind: 'heavy' });
+    if (target.isClone) { this.removeClone(target); return true; }
+    target.kill();
+    target.addVelocity(new Vec2(0, 6)); // a little lift as they go limp
+    this.hitStop(6);
+    this.knockout(target, p);
+    this.eliminated(target, attacker);
+    this.onEvent({ type: 'hit', hp: this.players.map((q) => q.hp) });
+    return true;
+  }
+
   // Run fn after `seconds` of match time (between steps).
   timer(seconds, fn) {
     const w = { alive: true, age: 0, life: seconds, update(dt) { this.life -= dt; if (this.life <= 0) { this.alive = false; fn(); } }, destroy() {}, draw() {}, layer: 'none' };
@@ -522,6 +543,7 @@ export class Engine {
       });
       p.charge = abilityRatio(p);
       p.artTint = this.party ? p.weapon.kit?.tint?.(p) ?? null : null;
+      p.weapon.step?.(p, this, FIXED_DT, ins[i]); // weapon passives that act on the match (v23)
       this.motionFx(p, res.grounded);
     });
     if (this.readyTime <= 0) this.stepMinions();

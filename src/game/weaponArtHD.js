@@ -745,4 +745,66 @@ export const HD = {
     c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.arc(0, -1.56, 0.2, Math.PI * 0.75, Math.PI * 1.25); c.lineTo(0, -1.56); c.fill();
     if (rdy) { glow(c, rdy, 14); circle(c, 0, -1.42, 0.04, rdy); noGlow(c); }
   },
+
+  // ---- Bloodlust set (v23) ----
+  // Rose (design-reference/rose.jpeg): layered red petals on a thorny stem with two leaves, a
+  // ribbon in the team colour; the heart of the bloom lights up in the ready ability's colour.
+  rose(c, team, rdy) {
+    const stem = '#4f7a3a', leaf = '#8fae5e';
+    shape(c, () => { c.moveTo(-0.035, 0.08); c.quadraticCurveTo(0.05, -0.45, 0.02, -0.98); c.lineTo(0.075, -0.98); c.quadraticCurveTo(0.105, -0.45, 0.035, 0.08); }, stem, 0.035, [-0.04, 0.11]);
+    for (const [x, y, s] of [[0.06, -0.2, 1], [0.02, -0.52, -1], [0.07, -0.78, 1]]) poly(c, [[x + s * 0.02, y], [x + s * 0.12, y - 0.03], [x + s * 0.02, y - 0.07]], '#3d5e2c');
+    for (const [y, s] of [[-0.36, 1], [-0.64, -1]]) {
+      shape(c, () => { c.moveTo(0.04, y); c.quadraticCurveTo(0.04 + s * 0.16, y - 0.02, 0.04 + s * 0.3, y - 0.12); c.quadraticCurveTo(0.04 + s * 0.16, y - 0.18, 0.04, y); }, leaf, 0.03, [-0.3, 0.34]);
+      line(c, [[0.04, y], [0.04 + s * 0.24, y - 0.1]], darken(leaf, 0.25), 0.015);
+    }
+    rect(c, -0.075, -0.06, 0.15, -0.14, team);
+    poly(c, [[0.15, -0.08], [0.24, -0.02], [0.22, -0.15]], darken(team, 0.2));
+    // sepals, then the bloom: outer petals, inner cup, swirl
+    poly(c, [[-0.12, -0.98], [0.04, -0.9], [0.2, -0.98], [0.04, -1.04]], '#3d5e2c');
+    const red = '#d8323c', deep = '#a01e2a', hi = '#ff6a6a';
+    shape(c, () => { c.moveTo(-0.22, -1.02); c.quadraticCurveTo(-0.32, -1.24, -0.12, -1.34); c.quadraticCurveTo(0.04, -1.42, 0.2, -1.34); c.quadraticCurveTo(0.38, -1.22, 0.28, -1.02); c.quadraticCurveTo(0.04, -0.94, -0.22, -1.02); }, red, 0.04, [-0.32, 0.38]);
+    shape(c, () => { c.moveTo(-0.16, -1.08); c.quadraticCurveTo(-0.18, -1.3, 0.04, -1.32); c.quadraticCurveTo(0.24, -1.3, 0.22, -1.08); c.quadraticCurveTo(0.04, -1.02, -0.16, -1.08); }, deep, 0.03, [-0.18, 0.24]);
+    if (rdy) glow(c, rdy, 16);
+    ellipse(c, 0.03, -1.2, 0.11, 0.08, rdy ?? red);
+    noGlow(c);
+    c.strokeStyle = deep; c.lineWidth = 0.025;
+    c.beginPath(); c.arc(0.03, -1.2, 0.06, 0.3, 5.2); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.ellipse(-0.12, -1.18, 0.04, 0.09, 0.4, 0, TAU); c.fill();
+    line(c, [[-0.2, -1.05], [0.26, -1.05]], hi, 0.02);
+  },
+
+  // Claws (design-reference/claws.jpg): a knuckle grip with team-coloured inlays and rivets, three
+  // long curved blades with the notched backs; their edges light up when a special is ready.
+  claw(c, team, rdy) {
+    const blade = (x, w, len, bend) => {
+      shape(c, () => {
+        c.moveTo(x - w, -0.12);
+        c.quadraticCurveTo(x - w + bend * 0.5, -0.12 - len * 0.6, x + bend, -0.12 - len);
+        c.quadraticCurveTo(x + w + bend * 0.45, -0.12 - len * 0.55, x + w, -0.12);
+      }, STEEL, 0.035, [x - w, x + w + bend]);
+      c.fillStyle = 'rgba(20,24,38,0.55)';
+      for (const k of [0.3, 0.55]) { c.beginPath(); c.ellipse(x - w + 0.012 + bend * k * 0.5, -0.12 - len * k, 0.014, 0.05, 0, 0, TAU); c.fill(); }
+      if (rdy) { glow(c, rdy, 14); line(c, [[x + w * 0.4, -0.16], [x + w + bend * 0.45, -0.12 - len * 0.55], [x + bend, -0.12 - len]], rdy, 0.025); noGlow(c); }
+      else edge(c, [[x + w * 0.4, -0.18], [x + w * 0.5 + bend * 0.45, -0.12 - len * 0.55]], 0.02, 0.8);
+    };
+    blade(-0.12, 0.05, 0.62, 0.1);
+    blade(0.0, 0.055, 0.74, 0.12);
+    blade(0.12, 0.05, 0.64, 0.1);
+    shape(c, () => { c.moveTo(-0.2, 0.04); c.lineTo(-0.2, -0.1); c.quadraticCurveTo(0, -0.18, 0.2, -0.1); c.lineTo(0.2, 0.04); c.quadraticCurveTo(0, 0.1, -0.2, 0.04); }, '#9aa3ad', 0.04, [-0.2, 0.2]);
+    rect(c, -0.15, 0.0, 0.15, -0.09, '#2a2d36');
+    for (const x of [-0.1, 0, 0.1]) { ellipse(c, x, -0.045, 0.035, 0.03, team); }
+    for (const x of [-0.16, 0.16]) rivet(c, x, -0.04, 0.025);
+  },
+
+  // Cross: a heavy wooden cross, team-coloured grip wrap, iron caps, and a gem at the crossing
+  // that lights up in the ready ability's colour.
+  cross(c, team, rdy) {
+    shaft(c, 0, 0.06, -1.44, 0.07, WOOD2);
+    shape(c, () => c.rect(-0.37, -0.99, 0.74, -0.13), WOOD2, 0.045, [-0.37, 0.37]);
+    c.strokeStyle = 'rgba(60,30,10,0.35)'; c.lineWidth = 0.015;
+    c.beginPath(); c.moveTo(-0.34, -1.04); c.lineTo(0.34, -1.04); c.moveTo(-0.34, -1.08); c.lineTo(0.34, -1.06); c.stroke();
+    wrap(c, -0.075, 0.075, 0.04, -0.34, team, 0.09);
+    for (const [x0, y0, x1, y1] of [[-0.09, -1.38, 0.09, -1.46], [-0.4, -0.98, -0.34, -1.14], [0.34, -0.98, 0.4, -1.14], [-0.09, 0.08, 0.09, 0.02]]) rect(c, x0, y0, x1, y1, '#6c7380');
+    gem(c, 0, -1.06, 0.09, rdy ?? '#c8102e', !!rdy);
+  },
 };

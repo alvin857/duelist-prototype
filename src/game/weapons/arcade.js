@@ -3,6 +3,7 @@ import { DMG, barrier, bullet, dash, explode, rot, shoot, summon, teleport, teth
 import { PP } from './shapes.js';
 import { CHAR_SCALE, WEAPON_SCALE as WS } from '../constants.js';
 import { arrow } from './ranged.js';
+import { furiousSlashes, judgement, mark, plantRose, pounce, spikyBall } from './bloodlust.js';
 
 // Held-weapon local units → world units.
 const WEAPON_LEN = CHAR_SCALE * WS;
@@ -372,6 +373,27 @@ const KITS = {
       desc: 'Shoot the big yoyo (it passes through weapons). When it hits an enemy, wall or obstacle the string reels you in feet first for a flying kick that knocks back hard (10 damage).',
       fire: (ctx) => yoyoKick(ctx),
     }], cd: 3.2, botRange: 4,
+  },
+
+  // Bloodlust set (v23, weapons/bloodlust.js)
+  claws: {
+    primary: slash({ ...LIGHT, both: true, desc: 'Both claws rake through your aim; consecutive slashes alternate overhead and uppercut.' }),
+    specials: [{ id: 'furious', fire: furiousSlashes }, { id: 'pounce', fire: pounce }],
+    meleeMul: 1.3, botRange: 1.8,
+  },
+  cross: {
+    primary: poke({ name: 'Jab', cooldown: 0.36, reach: 1.1, damage: 0.065, push: 50, color: '#ffd23f', desc: 'Jab the cross forward, reaching past its tip.' }),
+    specials: [{ id: 'mark', fire: mark }, { id: 'judgement', fire: judgement }],
+    meleeMul: 1.2, botRange: 2.6,
+  },
+  rose: {
+    primary: {
+      name: 'Spiky Ball', cooldown: 2, anim: 'shoot', dmg: '5, then 3 per thorn',
+      desc: 'Throw a ball of spikes. After a medium distance (or when it hits something) it bursts into 8 thorns that fly a short way.',
+      fire: (ctx) => { spikyBall(ctx); },
+    },
+    specials: [{ id: 'rosetty', fire: plantRose }],
+    botRange: 6,
   },
 
   // Ranged

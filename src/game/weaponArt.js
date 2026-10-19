@@ -760,6 +760,7 @@ ART.boxingGloves = ART.glove;
 ART.dualSaber = ART.saber;
 ART.plasmaGuns = ART.plasmaGun;
 ART.lightWheels = ART.wheel;
+ART.claws = ART.claw;
 
 function rainbow(t) {
   return `hsl(${(t * 120) % 360} 90% 60%)`;

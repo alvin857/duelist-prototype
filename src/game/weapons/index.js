@@ -2,6 +2,7 @@ import { applyArcadeKits } from './arcade.js';
 import { MELEE } from './melee.js';
 import { RANGED } from './ranged.js';
 import { SPECIAL } from './special.js';
+import { BLOODLUST } from './bloodlust.js';
 
 // The weapons listed on the community wiki's Weapons page, in its Melee / Ranged / Special order
 // (v22: Battle Axe and Blades removed).
@@ -9,7 +10,8 @@ import { SPECIAL } from './special.js';
 // attack (special.js sets them; `wasSpecial` remembers which they were).
 // Each also gets an arcade kit (weapons/arcade.js): a primary attack plus its abilities on a
 // second button, used by the responsive control mode.
-export const WEAPONS = { ...MELEE, ...RANGED, ...SPECIAL };
+// v23: the Bloodlust set (new weapons, after the originals).
+export const WEAPONS = { ...MELEE, ...RANGED, ...SPECIAL, ...BLOODLUST };
 
 for (const [key, def] of Object.entries(WEAPONS)) {
   def.key = key;
@@ -32,5 +34,11 @@ export const CLASSIC_KEYS = new Set([
   'harp', 'hoverboard', 'lantern', 'lightWheels', 'magnet', 'paintBrush', 'portalGun', 'potion',
   'scepter', 'shovel', 'snowflake', 'soap', 'spring', 'trident', 'umbrella', 'wrench',
 ]);
-for (const key of WEAPON_KEYS) WEAPONS[key].classic = CLASSIC_KEYS.has(key);
+for (const key of WEAPON_KEYS) {
+  WEAPONS[key].classic = CLASSIC_KEYS.has(key);
+  WEAPONS[key].set ??= WEAPONS[key].classic ? 'classic' : 'new';
+}
+// Weapon sets for labels and filters: every non-classic weapon is also "new".
+export const SETS = { classic: { name: 'Classic', color: '#ffd23f' }, new: { name: 'New', color: '#38f2ff' }, bloodlust: { name: 'Bloodlust', color: '#a3132b' } };
+export const setsOf = (w) => (w.classic ? ['classic'] : w.set === 'new' ? ['new'] : ['new', w.set]);
 export const CATEGORY_COLORS = { melee: '#ff5a2a', ranged: '#2adf8f' };

@@ -1,5 +1,5 @@
 import { CHAR_SCALE as S, CONTROL } from '../../game/constants.js';
-import { fistShape, quakePath, showNumber } from '../../game/render.js';
+import { clawShape, fistShape, quakePath, showNumber } from '../../game/render.js';
 
 // Native world-space effects (world units, inside the camera container), drawn like render.js
 // drawEffects / drawShieldRing / drawNumbers:
@@ -75,6 +75,9 @@ export class EffectLayer {
         g.stroke({ color: 0xffffff, alpha: 0.8 * s.alpha, width: 0.05 * S * K, cap: 'round' });
         g.circle(s.x * K, s.y * K, s.r * K).fill({ color: fx.color, alpha: s.alpha }).stroke({ color: OUTLINE, alpha: s.alpha, width: 0.05 * S * K });
         g.circle((s.x - s.r * 0.3) * K, (s.y + s.r * 0.3) * K, s.r * 0.3 * K).fill({ color: 0xffffff, alpha: 0.45 * s.alpha });
+      } else if (fx.kind === 'claw') {
+        const c = clawShape(fx, k);
+        for (const pts of c.polys) g.poly(pts.flatMap((q) => [q.x * K, q.y * K])).fill({ color: fx.color, alpha: c.alpha }).stroke({ color: 0xffffff, alpha: c.alpha, width: 0.04 * K });
       } else if (fx.kind === 'quake') {
         const pts = quakePath(fx, k).flatMap((q) => [q.x * K, q.y * K]);
         const a = Math.min(1, k * 2);

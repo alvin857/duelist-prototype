@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CATEGORY_COLORS, WEAPONS, WEAPON_KEYS } from '../game/weapons/index.js';
+import { CATEGORY_COLORS, SETS as SET_INFO, WEAPONS, WEAPON_KEYS, setsOf } from '../game/weapons/index.js';
 import { TAG_COLORS } from './AbilityBanner.jsx';
 import { LockGlyph } from './sleek.jsx';
 import { RandomPreview, WeaponPreview } from './Previews.jsx';
@@ -13,15 +13,16 @@ import { RandomPreview, WeaponPreview } from './Previews.jsx';
 // (pressing one calls onLocked instead).
 
 const TYPES = ['melee', 'ranged'];
-const SETS = ['classic', 'new'];
+const SETS = Object.keys(SET_INFO); // classic, new, and named sets (v23: bloodlust); a named set's weapons are also new
 const ROLES = ['Damage', 'Mobility', 'Defense', 'Control', 'Burst', 'Knockback', 'Zoning'];
 
 const INDEX = WEAPON_KEYS.map((key) => {
   const w = WEAPONS[key];
   const specials = w.kit?.specials ?? [];
   const tags = [...new Set(specials.flatMap((s) => s.tags ?? []))];
-  const text = [w.name, w.category, w.classic ? 'classic' : 'new', w.summary, w.kit?.primary?.name, ...specials.map((s) => s.name), ...tags].join(' ').toLowerCase();
-  return { key, name: w.name, type: w.category, set: w.classic ? 'classic' : 'new', classic: !!w.classic, tags, text };
+  const sets = setsOf(w);
+  const text = [w.name, w.category, ...sets, w.summary, w.kit?.primary?.name, ...specials.map((s) => s.name), ...tags].join(' ').toLowerCase();
+  return { key, name: w.name, type: w.category, sets, named: w.set !== 'classic' && w.set !== 'new' ? w.set : null, classic: !!w.classic, tags, text };
 }).sort((a, b) => TYPES.indexOf(a.type) - TYPES.indexOf(b.type) || a.name.localeCompare(b.name));
 const tagCount = new Map();
 for (const e of INDEX) for (const t of e.tags) tagCount.set(t, (tagCount.get(t) ?? 0) + 1);
@@ -31,7 +32,7 @@ const OWN = ['owned', 'locked'];
 
 function matches(e, q, types, roles, sets, own = [], owned = null) {
   if (owned && own.length && !own.includes(owned.has(e.key) ? 'owned' : 'locked')) return false;
-  if (sets.length && !sets.includes(e.set)) return false;
+  if (sets.length && !sets.some((st) => e.sets.includes(st))) return false;
   if (types.length && !types.includes(e.type)) return false;
   for (const r of roles) if (!e.tags.includes(r)) return false;
   if (q && !q.split(/\s+/).every((word) => e.text.includes(word))) return false;
@@ -92,7 +93,7 @@ export default function WeaponBrowser({ color, current, randomOn = false, onSele
         <div className="sl-filter-body">
           {owned && group('Unlocked', OWN.map((o) => chip(o, own.includes(o), () => toggle(own, setOwn, o), ownCount(o), o === 'owned' ? '#7dff6a' : '#a99fd6')))}
           {group('Type', TYPES.map((t) => chip(t, types.includes(t), () => toggle(types, setTypes, t), typeCount(t), CATEGORY_COLORS[t])))}
-          {group('Set', SETS.map((st) => chip(st, sets.includes(st), () => toggle(sets, setSets, st), setCount(st), st === 'classic' ? '#ffd23f' : '#38f2ff')))}
+          {group('Set', SETS.map((st) => chip(SET_INFO[st].name.toLowerCase(), sets.includes(st), () => toggle(sets, setSets, st), setCount(st), SET_INFO[st].color)))}
           {group('Role', (
             <>
               {ROLES.map((r) => chip(r, roles.includes(r), () => toggle(roles, setRoles, r), roleCount(r), TAG_COLORS[r]))}
@@ -113,7 +114,7 @@ export default function WeaponBrowser({ color, current, randomOn = false, onSele
             <div className="sl-wcard-text"><b>Random</b><small>every round</small></div>
           </button>
         )}
-        {list.map(({ key, type, classic }) => {
+        {list.map(({ key, type, classic, named }) => {
           const locked = owned && !owned.has(key);
           return (
             <button key={key} className={`sl-wcard ${key === current && !randomOn ? 'current' : ''} ${locked ? 'locked' : ''}`}
@@ -122,7 +123,8 @@ export default function WeaponBrowser({ color, current, randomOn = false, onSele
               <div className="sl-wcard-art"><WeaponPreview weaponKey={key} color={color} /></div>
               <div className="sl-wcard-text">
                 <b>{WEAPONS[key].name}</b>
-                <small>{type}{classic ? ' · classic' : ''}</small>
+                <small>{type}{classic ? ' · classic' : ' · new'}</small>
+                {named && <span className="sl-wset" style={{ '--set': SET_INFO[named].color }}>{SET_INFO[named].name}</span>}
               </div>
               <div className="sl-wcard-dots">{WEAPONS[key].kit.specials.map((a) => <i key={a.id} style={{ background: a.color }} />)}</div>
             </button>

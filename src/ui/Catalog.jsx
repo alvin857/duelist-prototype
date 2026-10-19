@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { COLORS } from '../game/engine.js';
-import { CATEGORY_COLORS, WEAPONS } from '../game/weapons/index.js';
+import { CATEGORY_COLORS, SETS, WEAPONS } from '../game/weapons/index.js';
 import { moveDamage } from '../game/weapons/damage.js';
 import { TypeChips } from './AbilityBanner.jsx';
 import { Modal, ScreenHeader } from './sleek.jsx';
@@ -52,7 +52,8 @@ export function WeaponDetail({ weaponKey, onClose, onPick, action = null }) {
       <div className="sl-detail-head" style={{ '--team': CATEGORY_COLORS[w.category] }}>
         <div className="sl-detail-art"><WeaponPreview weaponKey={weaponKey} color={COLORS[0]} /></div>
         <div className="sl-detail-title">
-          <span className="sl-kicker">{w.category}{w.classic ? ' · classic' : ''}{owned.has(weaponKey) ? '' : ' · locked'}</span>
+          <span className="sl-kicker">{w.category}{w.classic ? ' · classic' : ' · new'}{owned.has(weaponKey) ? '' : ' · locked'}</span>
+          {SETS[w.set] && w.set !== 'classic' && w.set !== 'new' && <span className="sl-wset inline" style={{ '--set': SETS[w.set].color }}>{SETS[w.set].name}</span>}
           <h2>{w.name}</h2>
           <p>{w.summary}</p>
         </div>

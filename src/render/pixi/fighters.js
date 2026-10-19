@@ -1,5 +1,5 @@
 import { CHAR_SCALE as S, RIG, WEAPON_SCALE } from '../../game/constants.js';
-import { fireTongues, flailChain } from '../../game/render.js';
+import { fireTongues, flailChain, instinctEyes } from '../../game/render.js';
 import { ROTATION_DEPENDENT, WeaponCanvas, WeaponTextures, tierFor } from './weaponTextures.js';
 import { drawCape, drawGloves, drawHat, drawLooksTrail, wearsAnything } from '../../game/cosmetics/draw.js';
 import { VectorLayer } from './vector.js';
@@ -303,6 +303,13 @@ class FighterView {
     const g = this.status.clear();
     if (!p.alive) return;
     const h = p.headPos;
+    if (p.has('instinct')) {
+      for (const e of instinctEyes(p, time)) {
+        g.circle(e.x * K, e.y * K, e.glow * K).fill({ color: 0xff7814, alpha: 0.35 });
+        g.circle(e.x * K, e.y * K, e.core * K).fill(0xffb347);
+        g.circle(e.x * K, e.y * K, e.core * 0.45 * K).fill(0xfff3d0);
+      }
+    }
     if (p.has('stun')) {
       for (let i = 0; i < 3; i++) {
         const a = time * 6 + (i * Math.PI * 2) / 3;

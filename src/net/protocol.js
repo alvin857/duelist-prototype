@@ -75,6 +75,7 @@ function encodeEntity(e) {
   if (e instanceof Summon) {
     const d = {};
     if (e.data.flash) d.flash = r2(e.data.flash);
+    if (e.data.primed) d.primed = 1; // Rose's planted rose (v23)
     if (e.data.aim) d.aim = { x: r2(e.data.aim.x), y: r2(e.data.aim.y) };
     if (e.data.size) d.size = e.data.size;
     if (e.data.arm) d.arm = r2(e.data.arm);

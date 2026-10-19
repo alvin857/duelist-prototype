@@ -103,6 +103,24 @@ const PROJ = {
   bomb(c, e) { disc(c, 0, 0, e.r, e.color ?? '#30343e'); disc(c, -e.r * 0.3, e.r * 0.3, e.r * 0.2, 'rgba(255,255,255,0.4)', null); glowOn(c, '#ffb02e'); disc(c, 0, e.r + 0.08, 0.06, Math.random() > 0.5 ? '#ffe23c' : '#ff6a2a', null); glowOff(c); },
   megabomb(c, e) { glowOn(c, e.color, 22); disc(c, 0, 0, e.r, '#2a6bd8'); disc(c, 0, 0, e.r * 0.6, alpha('#9ff3ff', 0.7), null); glowOff(c); },
   banana(c) { c.beginPath(); c.arc(0, -0.15, 0.3, 0.3, Math.PI - 0.3); c.strokeStyle = O; c.lineWidth = 0.18; c.stroke(); c.strokeStyle = '#ffe23c'; c.lineWidth = 0.12; c.stroke(); },
+  // Bloodlust (v23): Rose's spiky ball, its thorns and the leaping rose.
+  spikeball(c, e) {
+    c.fillStyle = '#3d5e2c'; c.strokeStyle = O; c.lineWidth = 0.03;
+    c.beginPath();
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; const r = i % 2 ? e.r * 0.8 : e.r * 1.45; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    c.closePath(); c.fill(); c.stroke();
+    disc(c, 0, 0, e.r * 0.85, e.color, O, 0.03);
+    disc(c, -e.r * 0.3, e.r * 0.3, e.r * 0.25, 'rgba(255,255,255,0.35)', null);
+  },
+  thorn(c) { c.fillStyle = '#5d7a2e'; c.strokeStyle = O; c.lineWidth = 0.03; c.beginPath(); c.moveTo(0.3, 0); c.lineTo(-0.2, 0.08); c.lineTo(-0.12, 0); c.lineTo(-0.2, -0.08); c.closePath(); c.fill(); c.stroke(); },
+  rose(c, e) {
+    c.strokeStyle = '#4f7a3a'; c.lineWidth = 0.06; c.beginPath(); c.moveTo(-0.45, 0); c.lineTo(-0.1, 0); c.stroke();
+    glowOn(c, '#ff4f7a', 12);
+    disc(c, 0, 0, e.r, '#d8323c', O, 0.035);
+    glowOff(c);
+    disc(c, 0.02, 0, e.r * 0.6, '#a01e2a', null);
+    c.strokeStyle = '#ff6a6a'; c.lineWidth = 0.025; c.beginPath(); c.arc(0.02, 0, e.r * 0.35, 0.4, 5.4); c.stroke();
+  },
   chakram(c, e) { disc(c, 0, 0, e.r, '#b9c4cf'); disc(c, 0, 0, e.r * 0.55, e.owner.color); disc(c, 0, 0, e.r * 0.2, O, null); },
   card(c, e) { c.fillStyle = '#ffffff'; c.strokeStyle = O; c.lineWidth = 0.03; c.fillRect(-0.15, -0.1, 0.3, 0.2); c.strokeRect(-0.15, -0.1, 0.3, 0.2); c.fillStyle = e.color; c.fillRect(-0.1, -0.06, 0.2, 0.12); },
   arrow(c, e) { c.strokeStyle = '#8a5a34'; c.lineWidth = 0.05; c.beginPath(); c.moveTo(-0.35, 0); c.lineTo(0.3, 0); c.stroke(); c.fillStyle = '#d0d6dc'; c.beginPath(); c.moveTo(0.42, 0); c.lineTo(0.28, 0.07); c.lineTo(0.28, -0.07); c.fill(); c.fillStyle = e.owner.color; c.fillRect(-0.38, -0.06, 0.12, 0.12); },
@@ -181,6 +199,40 @@ const PROJ = {
 
 const ZONE = {
   none() {},
+  // Cross's Mark: a slowly turning blood-red sigil over the cursed fighter's head.
+  // (dark outline under a bright crimson, so it reads on any team colour)
+  curse(c, z, r) {
+    const col = '#ff2d55';
+    c.save(); c.rotate(z.age * 1.6);
+    const sigil = (stroke, w) => {
+      c.strokeStyle = stroke; c.lineWidth = w;
+      c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.moveTo(0, r * 0.8); c.lineTo(0, -r * 0.8); c.moveTo(-r * 0.5, r * 0.25); c.lineTo(r * 0.5, r * 0.25); c.stroke();
+    };
+    sigil(O, 0.16);
+    glowOn(c, col, 10);
+    sigil(col, 0.07);
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; disc(c, Math.cos(a) * r * 1.2, Math.sin(a) * r * 1.2, 0.07, col, O, 0.03); }
+    glowOff(c);
+    c.restore();
+  },
+  // Rose's Vinely Execute: thorny vines spiralling in around the fighter.
+  vines(c, z, r) {
+    const grow = Math.min(1, z.age / 0.35);
+    c.strokeStyle = '#3d5e2c'; c.lineWidth = 0.09; c.lineCap = 'round';
+    for (let k = 0; k < 3; k++) {
+      c.beginPath();
+      for (let i = 0; i <= 24 * grow; i++) {
+        const t = i / 24, a = t * Math.PI * 4 + k * 2.1;
+        const x = Math.cos(a) * r * (1.1 - t * 0.4), y = -r * 1.4 + t * r * 2.8;
+        if (i) c.lineTo(x, y); else c.moveTo(x, y);
+      }
+      c.stroke();
+    }
+    c.fillStyle = '#5d7a2e';
+    for (let i = 0; i < 10 * grow; i++) { const a = i * 1.9; const x = Math.cos(a) * r * 0.9, y = -r * 1.2 + (i / 10) * r * 2.4; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 0.12, y + 0.05); c.lineTo(x + 0.02, y + 0.14); c.fill(); }
+    disc(c, 0, r * 1.25, 0.16 * grow, '#d8323c', O, 0.03);
+  },
   ring(c, z, r) { c.strokeStyle = alpha(z.color, 0.8); c.lineWidth = 0.08; c.setLineDash([0.3, 0.2]); disc(c, 0, 0, r, alpha(z.color, 0.12), alpha(z.color, 0.8), 0.08); c.setLineDash([]); },
   orbfill(c, z, r) { glowOn(c, z.color, 16); disc(c, 0, 0, r, alpha(z.color, 0.3), z.color, 0.06); glowOff(c); },
   bubblefill(c, z, r) { disc(c, 0, 0, r, alpha(z.color, 0.25), alpha('#ffffff', 0.8), 0.05); disc(c, -r * 0.4, r * 0.4, r * 0.15, 'rgba(255,255,255,0.6)', null); },
@@ -612,6 +664,22 @@ export function summonBody(c, s) {
     case 'springtrap': {
       c.rotate(Math.sin(s.age * 2) * 0.2);
       drawWeaponArt(c, 'spring', s.owner.color, '#b06bff', s.age);
+      break;
+    }
+    case 'rosebud': {
+      // Rose's planted rose: a closed bud while it arms, then open and pulsing, ready to leap.
+      const open = s.data.primed ? 1 : 0;
+      const sway = Math.sin(s.age * 3) * 0.08;
+      c.rotate(sway);
+      c.strokeStyle = '#4f7a3a'; c.lineWidth = 0.07; c.beginPath(); c.moveTo(0, -0.35); c.quadraticCurveTo(0.06, -0.05, 0, 0.25); c.stroke();
+      c.fillStyle = '#8fae5e';
+      c.beginPath(); c.ellipse(0.12, -0.12, 0.12, 0.05, -0.5, 0, Math.PI * 2); c.fill();
+      if (open) { glowOn(c, '#ff4f7a', 10 + Math.sin(s.age * 8) * 6); disc(c, 0, 0.38, 0.24, '#d8323c', O, 0.035); glowOff(c); disc(c, 0, 0.38, 0.13, '#a01e2a', null); }
+      else {
+        c.fillStyle = '#d8323c'; c.strokeStyle = O; c.lineWidth = 0.03;
+        c.beginPath(); c.moveTo(-0.1, 0.24); c.quadraticCurveTo(-0.12, 0.45, 0, 0.55); c.quadraticCurveTo(0.12, 0.45, 0.1, 0.24); c.closePath(); c.fill(); c.stroke();
+        c.fillStyle = '#3d5e2c'; c.beginPath(); c.moveTo(-0.11, 0.22); c.lineTo(0, 0.34); c.lineTo(0.11, 0.22); c.fill();
+      }
       break;
     }
     case 'turret': {

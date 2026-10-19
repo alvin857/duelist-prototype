@@ -737,9 +737,23 @@ function drawChain(ctx, pts) {
 }
 
 // Small overlays for crowd-control states.
+// Primal Instinct (v23, Claws): two eyes blazing orange on the side the fighter faces.
+export function instinctEyes(p, time) {
+  const h = p.headPos, r = p.parts.head.def.radius, f = p.facing < 0 ? -1 : 1;
+  const flick = 0.8 + 0.2 * Math.sin(time * 18);
+  return [[0.32, 0.18], [0.72, 0.14]].map(([dx, dy]) => ({ x: h.x + f * r * dx, y: h.y + r * dy, glow: r * 0.42 * flick, core: r * 0.15 }));
+}
+
 function drawStatus(ctx, p, time) {
   if (!p.alive) return;
   const h = p.headPos;
+  if (p.has('instinct')) {
+    for (const e of instinctEyes(p, time)) {
+      ctx.fillStyle = 'rgba(255,120,20,0.35)'; ctx.beginPath(); ctx.arc(e.x, e.y, e.glow, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffb347'; ctx.beginPath(); ctx.arc(e.x, e.y, e.core, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff3d0'; ctx.beginPath(); ctx.arc(e.x, e.y, e.core * 0.45, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   if (p.has('stun')) {
     for (let i = 0; i < 3; i++) {
       const a = time * 6 + (i * Math.PI * 2) / 3;
@@ -843,6 +857,11 @@ function drawEffects(ctx, engine) {
       ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = 'rgba(255,255,255,0.45)';
       ctx.beginPath(); ctx.arc(s.x - s.r * 0.3, s.y + s.r * 0.3, s.r * 0.3, 0, Math.PI * 2); ctx.fill();
+    } else if (fx.kind === 'claw') {
+      const s = clawShape(fx, k);
+      ctx.globalAlpha = s.alpha;
+      ctx.fillStyle = fx.color; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.04;
+      for (const pts of s.polys) { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.closePath(); ctx.fill(); ctx.stroke(); }
     } else if (fx.kind === 'quake') {
       // Dribble Quake: a wave of earth bursting up from the floor and rolling outward.
       ctx.globalAlpha = Math.min(1, k * 2);
@@ -852,6 +871,29 @@ function drawEffects(ctx, engine) {
     }
     ctx.globalAlpha = 1;
   }
+}
+
+// Claw imprint (v23, Claws' Furious Slashes / Pounce), shared with the PixiJS renderer: three curved
+// rakes slashed in fast, tapering at both ends, then fading. Returns { polys: [[{x, y}…]…], alpha }.
+export function clawShape(fx, k) {
+  const t = 1 - k;
+  const reveal = Math.min(1, t * 5);
+  const cos = Math.cos(fx.tilt ?? 0), sin = Math.sin(fx.tilt ?? 0);
+  const to = (x, y) => ({ x: fx.x + (x * cos - y * sin) * fx.face * 1.6, y: fx.y + (x * sin + y * cos) * 1.6 });
+  const polys = [-1, 0, 1].map((j) => {
+    const left = [], right = [];
+    const n = 10;
+    for (let i = 0; i <= n * reveal; i++) {
+      const u = i / n;
+      const x = j * 0.32 - 0.45 + u * 0.9 + Math.sin(u * Math.PI) * 0.18;
+      const y = 0.85 - u * 1.7;
+      const w = 0.11 * Math.sin(Math.max(0.05, u) * Math.PI) * (j ? 0.85 : 1);
+      left.push(to(x - w, y - w * 0.4));
+      right.push(to(x + w, y + w * 0.4));
+    }
+    return [...left, ...right.reverse()];
+  });
+  return { polys: polys.filter((p) => p.length > 2), alpha: Math.min(1, k * 2.5) };
 }
 
 // Barrage fist, shared with the PixiJS renderer: centre, radius, speed lines, opacity.

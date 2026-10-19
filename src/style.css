@@ -1406,3 +1406,12 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .coin-terms { margin: -6px 0 14px; }
 .coin-terms a { color: #bfe6ff; }
 .coin-pack-buy { text-decoration: none; text-align: center; }
+
+/* ---- v23: weapon set labels (Bloodlust) -------------------------------------------------------- */
+.sl-wset {
+  position: absolute; left: 10px; top: 10px; padding: 2px 8px; border-radius: 6px;
+  background: var(--set); color: #fff; font: 800 11px var(--sl-display); letter-spacing: 0.02em; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+}
+.sl-wcard.locked .sl-wset { left: 42px; }
+.sl-wset.inline { position: static; align-self: flex-start; }
