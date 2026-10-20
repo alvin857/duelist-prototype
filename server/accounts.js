@@ -25,6 +25,8 @@
 //   Buying coins (v22, payments.js): /api/coins/checkout opens a Stripe Checkout for a coin pack;
 //   /api/stripe/webhook (signed by Stripe) adds the coins, once per session (db.payments), and
 //   takes them back when the payment is refunded or disputed (given back if a dispute is won).
+//   Admin players (adminplayers.json, a list of account names): may turn on "All weapons" in an
+//   online room they host, which lets everyone in it pick any weapon. Re-read on every join.
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -44,6 +46,7 @@ export const PLAYTEST = /^(1|true|yes)$/i.test(process.env.PLAYTEST ?? '');
 const FILE = process.env.ACCOUNTS_FILE || join(dirname(fileURLToPath(import.meta.url)), 'data', 'accounts.json');
 const MAX_SESSIONS = 10;
 const MATCH_TTL = 3 * 3600e3;
+const ADMIN_PLAYERS = join(dirname(fileURLToPath(import.meta.url)), 'adminplayers.json');
 const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 
 const ADMIN = { name: 'admin', admin: true, coins: null, owned: WEAPON_KEYS, cosmetics: COSMETIC_KEYS, equipped: {} };
@@ -194,6 +197,16 @@ export function ownedFor(token) {
   if (PLAYTEST) return new Set(WEAPON_KEYS);
   const u = accountFor(token);
   return new Set(u ? u.owned : STARTER_WEAPONS);
+}
+
+// Whether a websocket player's account is listed in adminplayers.json.
+export function isAdminPlayer(token) {
+  const u = accountFor(token);
+  if (!u) return false;
+  try {
+    const names = JSON.parse(readFileSync(ADMIN_PLAYERS, 'utf8'));
+    return Array.isArray(names) && names.some((n) => typeof n === 'string' && n.toLowerCase() === u.name.toLowerCase());
+  } catch { return false; }
 }
 
 // What a websocket player may wear online: the outfit they ask for, minus anything they don't own.

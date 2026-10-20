@@ -203,11 +203,12 @@ export function PingTag({ ms }) {
 
 function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
   const [picking, setPicking] = useState(null); // 'me' | slot index of a bot
-  const { owned } = useAccount();
+  const { owned: mine } = useAccount();
   const [info, setInfo] = useState(null);
   const startsIn = useDeadline(room.countdown, room);
   const isHost = room.players[room.you]?.host;
   const { config } = room;
+  const owned = config.allWeapons ? null : mine; // All weapons (set by an admin host): nothing locked
   const send = (m) => net.send(m);
   const setConfig = (patch) => send({ t: 'config', ...patch });
   const me = room.players[room.you];
@@ -308,6 +309,11 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
             <div className="sl-rule"><span>Instant KO</span>
               <Seg label="Instant KO" disabled={!isHost} value={!!s0.InstantKO} onChange={(v) => setConfig({ settings: { InstantKO: v } })} options={[[true, 'On'], [false, 'Off']]} />
             </div>
+            {(room.admin || config.allWeapons) && (
+              <div className="sl-rule"><span>All weapons<i>admin: everyone can pick any weapon</i></span>
+                <Seg label="All weapons" disabled={!isHost || (!room.admin && !config.allWeapons)} value={!!config.allWeapons} onChange={(v) => setConfig({ allWeapons: v })} options={[[true, 'On'], [false, 'Off']]} />
+              </div>
+            )}
           </div>
           {error && <p className="sl-note warn">{error}</p>}
         </section>

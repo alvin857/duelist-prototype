@@ -13,6 +13,8 @@
 //   Ping: clients ping every few seconds and report their round-trip time, shown to everyone.
 //   Accounts (v11): /api/* is the account server (accounts.js). Online, a player can only pick the
 //   weapons their account owns (create / quick / join carry its token).
+//   All weapons: a host listed in adminplayers.json can turn it on for their room, and then
+//   everyone in it may pick (and be dealt) any weapon.
 //   Prediction: inputs carry the client's step number (sq); snapshots echo, per player, the last
 //   sq applied and how many ticks ago, so the client can reconcile its predicted fighter.
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
@@ -21,7 +23,7 @@ import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { donePage } from './payments.js';
-import { PLAYTEST, accountFor, creditKill, creditWin, handleApi, looksFor, ownedFor } from './accounts.js';
+import { PLAYTEST, accountFor, creditKill, creditWin, handleApi, isAdminPlayer, looksFor, ownedFor } from './accounts.js';
 import { ARENAS } from '../src/game/arenas.js';
 import { DEFAULT_SETTINGS } from '../src/game/constants.js';
 import { COLORS, Engine, MAX_PLAYERS } from '../src/game/engine.js';
@@ -140,8 +142,10 @@ function newCode() {
 
 const clampNum = (v, lo, hi, fallback) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback);
 const validWeapon = (k) => (typeof k === 'string' && WEAPONS[k] ? k : null);
-// A weapon this player owns (any weapon for bots and when not checking).
-const ownWeapon = (c, k) => (validWeapon(k) && (!c.owned || c.owned.has(k)) ? k : null);
+// The weapons this player may use in this room (null: any, e.g. when the room has All weapons on).
+const poolOf = (room, c) => (room?.config.allWeapons ? null : c?.owned ?? null);
+// A weapon this player may use (any weapon for bots and when not checking).
+const ownWeapon = (c, k, room = c.room) => { const pool = poolOf(room, c); return validWeapon(k) && (!pool || pool.has(k)) ? k : null; };
 const randomOf = (list) => list[Math.floor(Math.random() * list.length)];
 
 // quick: a quick-match room (starts by itself). public: listed in the lobby browser (v21); quick
@@ -154,7 +158,7 @@ function createRoom(host, quick = false) {
     hostId: host.id,
     clients: new Map(),
     slots: [], // { name, weapon, random, clientId | null, bot, level }
-    config: { arena: 'dojo', randomArena: quick, controlMode: 'arcade', gameMode: 'classic', settings: { ...DEFAULT_SETTINGS } },
+    config: { arena: 'dojo', randomArena: quick, controlMode: 'arcade', gameMode: 'classic', allWeapons: false, settings: { ...DEFAULT_SETTINGS } },
     state: 'lobby',
     engine: null,
     events: [],
@@ -167,9 +171,9 @@ function createRoom(host, quick = false) {
 const humansOf = (room) => room.slots.filter((s) => s.clientId !== null);
 const pingOf = (room, s) => (s.clientId !== null ? room.clients.get(s.clientId)?.rtt ?? null : null);
 
-function roomInfo(room, you) {
+function roomInfo(room, c) {
   return {
-    t: 'room', code: room.code, you, host: room.hostId, state: room.state, config: room.config, quick: room.quick, public: room.public,
+    t: 'room', code: room.code, you: c.slot, admin: !!c.admin, host: room.hostId, state: room.state, config: room.config, quick: room.quick, public: room.public,
     countdown: room.autoAt ? Math.max(0, room.autoAt - Date.now()) : null,
     vote: room.vote ? { yes: room.slots.map((s, i) => (room.vote.yes.has(s.clientId) ? i : -1)).filter((i) => i >= 0), need: humansOf(room).length, left: Math.max(0, room.vote.deadline - Date.now()) } : null,
     players: room.slots.map((s, i) => ({ slot: i, name: s.name, weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, human: s.clientId !== null, color: COLORS[i], host: s.clientId === room.hostId, ping: pingOf(room, s) })),
@@ -205,7 +209,7 @@ function checkVote(room) {
 }
 
 function broadcastRoom(room) {
-  for (const c of room.clients.values()) send(c, roomInfo(room, c.slot));
+  for (const c of room.clients.values()) send(c, roomInfo(room, c));
 }
 
 function send(c, msg) {
@@ -227,7 +231,7 @@ function joinRoom(room, c, name, weapon) {
       Object.assign(room.slots[bot], { name, clientId: c.id, bot: false, wasHuman: false });
       room.engine.setBot(bot, false);
       room.engine.roster[bot].name = name;
-      room.engine.roster[bot].pool = c.owned ? [...c.owned] : undefined;
+      room.engine.roster[bot].pool = poolOf(room, c) ? [...poolOf(room, c)] : undefined;
       room.engine.roster[bot].looks = c.looks; // from their next spawn
       c.room = room; c.slot = bot;
       room.clients.set(c.id, c);
@@ -237,7 +241,7 @@ function joinRoom(room, c, name, weapon) {
     }
     return send(c, { t: 'error', msg: 'A match is in progress. Ask the host to return to the lobby.' });
   }
-  room.slots.push({ name, weapon: weapon ?? randomOf(c.owned ? [...c.owned] : WEAPON_KEYS), random: false, clientId: c.id, bot: false, level: 2 });
+  room.slots.push({ name, weapon: weapon ?? randomOf(poolOf(room, c) ? [...poolOf(room, c)] : WEAPON_KEYS), random: false, clientId: c.id, bot: false, level: 2 });
   c.room = room;
   room.clients.set(c.id, c);
   reindex(room);
@@ -283,7 +287,8 @@ function startMatch(room) {
   room.engine = new Engine({
     roster: room.slots.map((s) => {
       const c = s.clientId !== null ? room.clients.get(s.clientId) : null;
-      return { name: s.name, weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, pool: c?.owned ? [...c.owned] : undefined, looks: c?.looks };
+      const pool = c ? poolOf(room, c) : null;
+      return { name: s.name, weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, pool: pool ? [...pool] : undefined, looks: c?.looks };
     }),
     arena: room.config.arena, randomArena: room.config.randomArena, controlMode: room.config.controlMode,
     gameMode: room.config.gameMode, endHold: true,
@@ -368,6 +373,7 @@ function identify(c, m) {
   c.owned = ownedFor(token);
   c.account = accountFor(token);
   c.looks = looksFor(token, m.looks);
+  c.admin = isAdminPlayer(token);
 }
 
 function onMessage(c, m) {
@@ -379,7 +385,7 @@ function onMessage(c, m) {
       if (rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'Server is full.' });
       const r = createRoom(c);
       identify(c, m);
-      joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon));
+      joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon, r));
       return;
     }
     case 'quick': {
@@ -388,7 +394,7 @@ function onMessage(c, m) {
       if (!open && rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'Server is full.' });
       const r = open ?? createRoom(c, true);
       identify(c, m);
-      joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon));
+      joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon, r));
       scheduleAutoStart(r);
       broadcastRoom(r);
       return;
@@ -405,7 +411,7 @@ function onMessage(c, m) {
       const r = rooms.get(String(m.code ?? '').toUpperCase().trim());
       if (!r) return send(c, { t: 'error', msg: 'No room with that code.' });
       identify(c, m);
-      joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon));
+      joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon, r));
       return;
     }
     case 'leave': leave(c); return;
@@ -426,6 +432,16 @@ function onMessage(c, m) {
       if (m.controlMode === 'arcade' || m.controlMode === 'classic') room.config.controlMode = m.controlMode;
       if (m.gameMode === 'classic' || m.gameMode === 'gunGame') room.config.gameMode = m.gameMode;
       if (typeof m.public === 'boolean' && !room.quick) room.public = m.public;
+      // All weapons: only an admin player can turn it on; any host can turn it off, which puts
+      // players back on a weapon they own.
+      if (m.allWeapons === true && c.admin) room.config.allWeapons = true;
+      if (m.allWeapons === false && room.config.allWeapons) {
+        room.config.allWeapons = false;
+        for (const s of room.slots) {
+          const sc = s.clientId !== null ? room.clients.get(s.clientId) : null;
+          if (sc?.owned && !sc.owned.has(s.weapon)) s.weapon = randomOf([...sc.owned]);
+        }
+      }
       if (m.settings && typeof m.settings === 'object') {
         const s = room.config.settings;
         s.winScore = clampNum(m.settings.winScore, 1, 10, s.winScore);
