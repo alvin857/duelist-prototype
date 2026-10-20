@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useAccount } from '../account/account.js';
 import { privacyUrl, termsUrl } from '../account/api.js';
 import GameCanvas from '../GameCanvas.jsx';
@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from '../game/constants.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
 import { ITCH_URL, SITE_URL, onItch } from '../site.js';
 import { CHANGES, WHATS_NEW } from '../news.js';
+import { randomSplash } from '../splashes.js';
 import { CoinGlyph } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
 
@@ -115,6 +116,7 @@ function AccountBox({ onAccount }) {
 }
 
 export default function MainMenu({ legacy = false, onMode, onOnline, onSettings, onCatalog, onSkins, onQuests, onNews, onAccount, onShop, onLeaderboard }) {
+  const [splash] = useState(randomSplash);
   return (
     <div className="screen sl-screen io-menu">
       {legacy ? <div className="sl-bg" aria-hidden="true" /> : <MenuBattle />}
@@ -122,7 +124,10 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
       <StageMount />
       <main className="io-layout">
         <section className="io-left">
-          <h1 className="io-logo">Stickmen<span>Party</span></h1>
+          <div className="io-brand">
+            <h1 className="io-logo">Stickmen<span>Party</span></h1>
+            <p className="io-splash">{splash}</p>
+          </div>
           <div className="io-panel io-play">
             <button className="io-play-btn" onClick={() => onMode('bot')}>
               <b>Play</b><small>1 player · duel the CPU</small>

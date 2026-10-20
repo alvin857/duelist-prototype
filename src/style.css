@@ -1068,6 +1068,13 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
   font: 900 clamp(46px, 5.4vw, 74px) var(--sl-display); transform: rotate(-4deg); transform-origin: left center; color: #fff; letter-spacing: 0.01em;
   text-shadow: 0 4px 0 #0b3f8f, 0 8px 0 rgba(0, 20, 60, 0.4), 0 0 30px rgba(120, 200, 255, 0.5);
 }
+.io-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+/* Minecraft-style splash under the logo (src/splashes.js), tilted the same way and pulsing */
+.io-splash {
+  margin: 0 0 4px 1.4em; max-width: 340px; transform: rotate(-4deg); transform-origin: left center;
+  font: 800 clamp(14px, 1.3vw, 18px)/1.15 var(--sl-display); color: #ffef5a;
+  text-shadow: 0 2px 0 #7a5a00, 0 4px 0 rgba(0, 20, 60, 0.35);
+}
 .io-logo span { margin-left: 0.9em; font-size: 0.62em; color: #ffd23f; text-shadow: 0 3px 0 #9a6d00, 0 6px 0 rgba(0, 20, 60, 0.4); }
 .io-play { width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 14px; }
 .io-play-btn {
@@ -1128,12 +1135,16 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
   .io-logo { animation: io-bob 3.2s ease-in-out infinite; }
   @keyframes io-bob { 0%, 100% { transform: rotate(-4deg) translateY(0); } 50% { transform: rotate(-4deg) translateY(-6px); } }
   .io-panel { animation: sl-rise 0.45s cubic-bezier(.2, .9, .3, 1) both; }
+  .io-splash { animation: io-splash 0.9s ease-in-out infinite; }
+  @keyframes io-splash { 0%, 100% { transform: rotate(-4deg) scale(1); } 50% { transform: rotate(-4deg) scale(1.07); } }
 }
 @media (max-width: 900px) {
   .io-layout { grid-template-columns: 1fr; padding: 14px; gap: 14px; }
   .io-sites { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .io-left { display: contents; }
-  .io-logo { order: -2; align-self: center; margin: 2vh 0 0; }
+  .io-brand { order: -2; align-self: center; align-items: center; }
+  .io-logo { margin: 2vh 0 0; }
+  .io-splash { margin: 0; text-align: center; transform-origin: center; }
   .io-play { order: -1; }
   .io-side { grid-column: auto; order: 0; height: auto; min-height: 0; }
   .io-tiles { grid-auto-rows: 64px; }
