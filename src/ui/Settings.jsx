@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ACTIONS, DEFAULT_KEYS, keyLabel, rebind, resolveKeys } from '../game/keys.js';
 import { EFFECT_LEVELS } from '../render/prefs.js';
 import { AccountBody } from './AccountPanel.jsx';
+import { randomSplash } from '../splashes.js';
 import { Chevron } from './sleek.jsx';
 
 // Settings (v15): a drawer that slides in from the right over two thirds of the screen (all of it
@@ -116,6 +117,7 @@ export default function SettingsMenu({ settings, setSettings, touch, setTouch, o
   const [tab, setTab] = useState('video');
   const [hover, setHover] = useState(null);
   const [leaving, setLeaving] = useState(false);
+  const [splash] = useState(randomSplash);
   const closeRef = useRef(null);
   const close = () => { setLeaving(true); setTimeout(onClose, 220); };
   closeRef.current = close;
@@ -190,6 +192,7 @@ export default function SettingsMenu({ settings, setSettings, touch, setTouch, o
             </aside>
           </div>
         )}
+        <span className="settings-splash" aria-hidden="true">{splash}</span>
       </div>
     </div>
   );

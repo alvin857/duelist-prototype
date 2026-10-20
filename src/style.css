@@ -868,7 +868,7 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .settings-drop.leaving { animation: drop-fade 0.18s ease-in reverse both; }
 .settings-drop.leaving .settings-panel { animation: drop-down 0.18s ease-in reverse both; }
 .settings-panel {
-  width: min(1040px, 100vw); max-height: min(640px, 92vh); display: flex; flex-direction: column; overflow: hidden;
+  position: relative; width: min(1040px, 100vw); max-height: min(640px, 92vh); display: flex; flex-direction: column; overflow: hidden;
   background: rgba(8, 34, 88, 0.97); border: 1px solid var(--sl-line); border-top: 0; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
   animation: drop-down 0.26s cubic-bezier(.2, 1, .4, 1) both;
 }
@@ -1102,10 +1102,10 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .io-tile:hover { background: #4cbcff; }
 .io-tile:last-child:nth-child(2n + 1) { grid-column: 1 / -1; }
 .io-tile-label { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; }
-/* Minecraft-style splash in the Settings tile's bottom-right corner (src/splashes.js), pulsing */
-.io-splash {
-  position: absolute; right: 10px; bottom: 8px; z-index: 1; max-width: 60%; text-align: right; pointer-events: none; transform: rotate(-4deg);
-  font: 800 clamp(10px, 0.87vw, 12px)/1.15 var(--sl-display); color: rgba(255, 255, 255, 0.55);
+/* Minecraft-style splash in the Settings menu's bottom-right corner (src/splashes.js), pulsing */
+.settings-splash {
+  position: absolute; right: 16px; bottom: 12px; z-index: 1; max-width: 40%; text-align: right; pointer-events: none; transform: rotate(-4deg);
+  font: 800 14px/1.15 var(--sl-display); color: rgba(255, 255, 255, 0.55);
   text-shadow: 0 1px 0 rgba(0, 20, 60, 0.35);
 }
 /* the hover clip fills the tile behind its label, with a dark band to keep the label readable */
@@ -1134,7 +1134,7 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
   .io-logo { animation: io-bob 3.2s ease-in-out infinite; }
   @keyframes io-bob { 0%, 100% { transform: rotate(-4deg) translateY(0); } 50% { transform: rotate(-4deg) translateY(-6px); } }
   .io-panel { animation: sl-rise 0.45s cubic-bezier(.2, .9, .3, 1) both; }
-  .io-splash { animation: io-splash 1.6s ease-in-out infinite; }
+  .settings-splash { animation: io-splash 1.6s ease-in-out infinite; }
   @keyframes io-splash { 0%, 100% { transform: rotate(-4deg) scale(1); } 50% { transform: rotate(-4deg) scale(1.07); } }
 }
 @media (max-width: 900px) {

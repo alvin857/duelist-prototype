@@ -1,5 +1,5 @@
-// Minecraft-style splash text: one of these is picked at random each time the main menu opens and
-// shown under the "Stickmen Party" logo. Add a line to add a splash.
+// Minecraft-style splash text: one of these is picked at random each time Settings opens and
+// shown in the Settings menu's bottom-right corner. Add a line to add a splash.
 export const SPLASHES = [
   'Connect your account to get a time-limited cape!',
   'Our bots are super smart!',

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { useAccount } from '../account/account.js';
 import { privacyUrl, termsUrl } from '../account/api.js';
 import GameCanvas from '../GameCanvas.jsx';
@@ -6,7 +6,6 @@ import { DEFAULT_SETTINGS } from '../game/constants.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
 import { ITCH_URL, SITE_URL, onItch } from '../site.js';
 import { CHANGES, WHATS_NEW } from '../news.js';
-import { randomSplash } from '../splashes.js';
 import { CoinGlyph } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
 
@@ -45,7 +44,7 @@ const ICONS = {
 const CLIP_DIR = `${import.meta.env.BASE_URL}clips/`;
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-function Tile({ icon, label, clip, onClick, children }) {
+function Tile({ icon, label, clip, onClick }) {
   const video = useRef(null);
   const start = () => {
     const v = video.current;
@@ -58,7 +57,6 @@ function Tile({ icon, label, clip, onClick, children }) {
     <button className="io-tile" onClick={onClick} onPointerEnter={start} onPointerLeave={stop} onFocus={start} onBlur={stop}>
       {clip && <video ref={video} className="io-tile-clip" src={`${CLIP_DIR}${clip}.webm`} muted loop playsInline preload="none" aria-hidden="true" />}
       <span className="io-tile-label"><Icon d={ICONS[icon]} /><span>{label}</span></span>
-      {children}
     </button>
   );
 }
@@ -117,7 +115,6 @@ function AccountBox({ onAccount }) {
 }
 
 export default function MainMenu({ legacy = false, onMode, onOnline, onSettings, onCatalog, onSkins, onQuests, onNews, onAccount, onShop, onLeaderboard }) {
-  const [splash] = useState(randomSplash);
   return (
     <div className="screen sl-screen io-menu">
       {legacy ? <div className="sl-bg" aria-hidden="true" /> : <MenuBattle />}
@@ -155,9 +152,7 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
               <Tile icon="quests" clip="quests" label="Quests" onClick={onQuests} />
               <Tile icon="leaderboard" clip="leaderboard" label="Leaderboard" onClick={onLeaderboard} />
               <Tile icon="news" clip="news" label="News" onClick={() => onNews('news')} />
-              <Tile icon="settings" clip="settings" label="Settings" onClick={onSettings}>
-                <span className="io-splash" aria-hidden="true">{splash}</span>
-              </Tile>
+              <Tile icon="settings" clip="settings" label="Settings" onClick={onSettings} />
             </div>
             <SiteLinks />
           </div>
