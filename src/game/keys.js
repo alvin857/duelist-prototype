@@ -1,6 +1,6 @@
 // Keyboard bindings (Settings → Controls → Keys), per local player. Each action lists the key
 // codes (KeyboardEvent.code) that trigger it; the first jump key also tilts aim up / charges the
-// classic jump. The mouse (P1: aim, left click primary, right click special) is not rebindable.
+// classic jump. The mouse (P1: aim, left click primary, hold right click shield) is not rebindable.
 export const ACTIONS = [
   ['left', 'Move left'], ['right', 'Move right'], ['jump', 'Jump'], ['down', 'Shield (hold)'],
   ['primary', 'Primary attack'], ['special', 'Special'],

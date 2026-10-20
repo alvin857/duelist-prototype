@@ -73,7 +73,7 @@ function valueText(row, v) {
   return v;
 }
 
-const KEYS_ROW = { key: 'keys', label: 'Keys', desc: 'Press a key slot, then the key you want. Esc cancels. P1 also aims with the mouse (left click: primary, right click: special).' };
+const KEYS_ROW = { key: 'keys', label: 'Keys', desc: 'Press a key slot, then the key you want. Esc cancels. P1 also aims with the mouse (left click: primary, hold right click: shield).' };
 
 // Key rebinding: one row per action, a slot per local player.
 function KeyEditor({ saved, onChange, onHover }) {

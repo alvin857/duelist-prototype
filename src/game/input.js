@@ -1,8 +1,8 @@
 import { keyBindings } from './keys.js';
 
 // Local input (key bindings: game/keys.js, Settings → Controls). Default arcade keys:
-//   P1  A / D move, W or Space jump, hold S for the energy shield; mouse aims; left click or F = primary,
-//       right click, E or G = special. Without a mouse, aim locks onto the nearest foe.
+//   P1  A / D move, W or Space jump, hold right click (or S) for the energy shield; mouse aims; left click
+//       or F = primary, E or G = special. Without a mouse, aim locks onto the nearest foe.
 //   P2  ← / → move, ↑ jump, hold ↓ for the shield, / = primary, . = special; aim locks onto the nearest foe
 //       and ↑ / ↓ tilt it.
 // Classic mode uses the same keys: the stick drags the weapon hand and either attack button fires
@@ -19,7 +19,7 @@ const BLOCKED = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRig
 export function createInput({ touch, screenPos, target = window } = {}) {
   const down = new Set();
   const tapped = new Set(); // quick taps latched until the next read
-  const mouse = { x: 0, y: 0, seen: false, left: false, right: false, tapL: false, tapR: false };
+  const mouse = { x: 0, y: 0, seen: false, left: false, right: false, tapL: false };
 
   const onDown = (e) => {
     if (BLOCKED.has(e.code) || keyBindings().some((b) => Object.values(b).some((codes) => codes.includes(e.code)))) {
@@ -33,7 +33,7 @@ export function createInput({ touch, screenPos, target = window } = {}) {
   const onMouseDown = (e) => {
     onMove(e);
     if (e.button === 0) { mouse.left = true; mouse.tapL = true; }
-    if (e.button === 2) { mouse.right = true; mouse.tapR = true; }
+    if (e.button === 2) mouse.right = true;
   };
   const onMouseUp = (e) => {
     if (e.button === 0) mouse.left = false;
@@ -70,8 +70,9 @@ export function createInput({ touch, screenPos, target = window } = {}) {
         if (m > 4) { out.ax = dx / m; out.ay = dy / m; out.autoAim = false; if (p.scale) out.ad = m / p.scale; }
       }
       out.primary ||= mouse.left || mouse.tapL;
-      out.special ||= mouse.right || mouse.tapR;
-      mouse.tapL = mouse.tapR = false;
+      // right click holds the shield (v23; it was the special, now on E / G)
+      if (mouse.right) { out.down = true; out.y = Math.min(out.y, -1); }
+      mouse.tapL = false;
     }
     out.ability = out.primary || out.special; // classic trigger
     for (const c of [...k.jump, ...k.primary, ...k.special]) tapped.delete(c);

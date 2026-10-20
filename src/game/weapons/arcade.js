@@ -11,7 +11,7 @@ const WEAPON_LEN = CHAR_SCALE * WS;
 // Arcade kits [TUNED]: the 67 original weapons reworked for responsive online play. Nothing here
 // adds weapons; each kit gives an existing weapon two buttons:
 //   primary   a quick attack on a short cooldown (left click / J / joystick release); hold to repeat
-//   specials  the weapon's own wiki abilities on the special button (right click / E / K / ★).
+//   specials  the weapon's own wiki abilities on the special button (E / K / ★).
 //             The next one is rolled at random each time (and shown on the HUD), except for
 //             weapons the original fires in order (Portal Gun, Shovel, Dagger: select 'cycle')
 //             or chooses by situation (Basketball: choose(ctx)); kit `order` overrides.

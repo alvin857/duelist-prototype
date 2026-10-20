@@ -117,7 +117,7 @@ export function RewardLine({ reward }) {
 }
 
 // you: the local player's slot (Victory / Defeat on the results), or null with two local players.
-export default function Hud({ hud, paused, onPause, onHome, onRestart, online = null, reward = null, you = null }) {
+export default function Hud({ hud, paused, onPause, onControls, onHome, onRestart, online = null, reward = null, you = null }) {
   const { score, players, banner, gg, arena } = hud;
   const voted = !!online?.vote?.yes.includes(online.you);
   const voteLeft = useVoteLeft(online?.vote, online?.voteStamp);
@@ -185,6 +185,7 @@ export default function Hud({ hud, paused, onPause, onHome, onRestart, online = 
             <h2 className="sl-title">Take a breather</h2>
             <button className="sl-btn primary" onClick={onPause}>Resume</button>
             <button className="sl-btn" onClick={onRestart}>Restart</button>
+            {onControls && <button className="sl-btn" onClick={onControls}>Controls</button>}
             <button className="sl-btn" onClick={onHome}>Menu</button>
           </div>
         </div>

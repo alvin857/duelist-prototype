@@ -1431,3 +1431,30 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 }
 .sl-wcard.locked .sl-wset { left: 42px; }
 .sl-wset.inline { position: static; align-self: flex-start; }
+
+/* ---- v23: controls card (first match, and Controls in the pause menu) -------------------------- */
+.ci-card { --team: #2fb0ff; width: min(440px, 100%); text-align: left; }
+.ci-card.ci-two { width: min(720px, 100%); }
+.ci-card .sl-kicker, .ci-card .sl-title { text-align: center; }
+.ci-rows { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 0; }
+.ci-rows > div {
+  display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 10px; padding: 7px 10px;
+  border-radius: 10px; background: rgba(0, 20, 60, 0.35); border: 2px solid rgba(140, 200, 255, 0.18);
+}
+.ci-rows dt { font: 800 15px var(--sl-display); color: #ffd23f; }
+.ci-rows dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font: 600 14px var(--sl-body); color: #dceafc; }
+.ci-how { display: inline-flex; align-items: center; gap: 4px; }
+.ci-rows i { font-style: normal; color: var(--sl-dim); font-size: 13px; }
+.ci-rows kbd {
+  display: inline-block; min-width: 28px; padding: 3px 8px; border-radius: 7px; text-align: center;
+  font: 800 14px var(--sl-display); color: #fff; background: rgba(255, 255, 255, 0.14);
+  border: 2px solid rgba(0, 25, 70, 0.55); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25);
+}
+.ci-touch > div { grid-template-columns: 112px 1fr; }
+.ci-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ci-cols h3 { margin: 0 0 6px; font: 800 16px var(--sl-display); text-align: center; }
+.ci-p1 { color: #2fb4ff; }
+.ci-p2 { color: #ff3d5a; }
+.ci-note { text-align: center; margin: 4px 0 0; }
+.ci-go { width: 100%; min-height: 50px; font-size: 18px; }
+@media (max-width: 640px) { .ci-cols { grid-template-columns: 1fr; } .ci-rows:not(.ci-touch) > div { grid-template-columns: 74px 1fr; } }

@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from './game/constants.js';
 import { COLORS } from './game/engine.js';
 import { setDisplayPrefs } from './render/prefs.js';
 import { setKeyBindings } from './game/keys.js';
+import ControlsIntro, { controlsSeen } from './ui/ControlsIntro.jsx';
 import PerfMeter from './ui/PerfMeter.jsx';
 import KillFeed from './ui/KillFeed.jsx';
 import { MoveBanner } from './ui/AbilityBanner.jsx';
@@ -66,6 +67,7 @@ export default function App() {
   const [shopTab, setShopTab] = useState(() => (new URLSearchParams(location.search).get('shop') === 'coins' ? 'coins' : 'offers'));
   const [newsTab, setNewsTab] = useState('news');
   const [paused, setPaused] = useState(false);
+  const [controls, setControls] = useState(false); // the controls card (first match, or from the pause menu)
   const touchRef = useRef([]);
   const match = useMatchEvents({
     onMatchEnd: (e) => {
@@ -153,6 +155,7 @@ export default function App() {
       match.reset();
       touchRef.current = [];
       setPaused(false);
+      setControls(!controlsSeen());
     });
   };
 
@@ -173,7 +176,7 @@ export default function App() {
     const { hud, moves } = match;
     return (
       <div className="game">
-        <GameCanvas config={config} onEvent={match.onEvent} paused={paused} touchRef={touchRef} local={local} touch={touch} engineRef={engineRef} />
+        <GameCanvas config={config} onEvent={match.onEvent} paused={paused || controls} touchRef={touchRef} local={local} touch={touch} engineRef={engineRef} />
         <StageMount />
         {settings.Banners !== 'off' && moves.banners.map((b) => b && <MoveBanner key={b.key} event={b} small={settings.Banners === 'small'} />)}
         {settings.ShowStats && <PerfMeter />}
@@ -182,12 +185,14 @@ export default function App() {
           hud={hud}
           paused={paused}
           onPause={() => setPaused((p) => !p)}
+          onControls={() => { setPaused(false); setControls(true); }}
           onHome={() => { leaveMatch(); setScreen('menu', () => setConfig(null)); }}
           onRestart={startMatch}
           reward={reward}
           you={local.length === 1 ? local[0] : null}
         />
-        {touch && !paused && (
+        {controls && <ControlsIntro touch={touch} classic={config.controlMode === 'classic'} twoPlayer={config.mode === 'pvp'} onClose={() => setControls(false)} />}
+        {touch && !paused && !controls && (
           config.mode === 'pvp' ? (
             <>
               <TouchControls player={0} color={COLORS[0]} mode="classic" side="left" touchRef={touchRef} />
