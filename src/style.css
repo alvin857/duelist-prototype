@@ -1071,7 +1071,7 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .io-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: -8px; }
 /* Minecraft-style splash under the logo (src/splashes.js), tilted the same way and pulsing */
 .io-splash {
-  margin: 0 0 0 2.1em; max-width: 340px; transform: rotate(-4deg); transform-origin: left center;
+  align-self: center; margin: 0; max-width: 340px; text-align: center; transform: rotate(-4deg); transform-origin: center;
   font: 800 clamp(10px, 0.87vw, 12px)/1.15 var(--sl-display); color: rgba(255, 255, 255, 0.75);
   text-shadow: 0 1px 0 rgba(0, 20, 60, 0.35);
 }
@@ -1144,7 +1144,6 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
   .io-left { display: contents; }
   .io-brand { order: -2; align-self: center; align-items: center; }
   .io-logo { margin: 2vh 0 0; }
-  .io-splash { margin: 0; text-align: center; transform-origin: center; }
   .io-play { order: -1; }
   .io-side { grid-column: auto; order: 0; height: auto; min-height: 0; }
   .io-tiles { grid-auto-rows: 64px; }
