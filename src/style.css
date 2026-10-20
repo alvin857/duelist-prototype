@@ -1065,18 +1065,10 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .io-news b { font: 800 14px var(--sl-display); color: #ffd23f; }
 .io-logo {
   margin: 4px 0 2px 6px; display: flex; flex-direction: column; align-items: flex-start; line-height: 0.85;
-  font: 900 clamp(46px, 5.4vw, 74px) var(--sl-display); color: #fff; letter-spacing: 0.01em;
+  font: 900 clamp(46px, 5.4vw, 74px) var(--sl-display); transform: rotate(-4deg); transform-origin: left center; color: #fff; letter-spacing: 0.01em;
   text-shadow: 0 4px 0 #0b3f8f, 0 8px 0 rgba(0, 20, 60, 0.4), 0 0 30px rgba(120, 200, 255, 0.5);
 }
-/* The logo and splash tilt together, so the splash sits on the logo's slant */
-.io-brand { display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 6px; transform: rotate(-4deg); transform-origin: left center; }
-.io-logo span { display: flex; align-items: center; margin-left: 0.9em; font-size: 0.62em; color: #ffd23f; text-shadow: 0 3px 0 #9a6d00, 0 6px 0 rgba(0, 20, 60, 0.4); }
-/* Minecraft-style splash in the space after "Party" (src/splashes.js), pulsing */
-.io-logo .io-splash {
-  margin-left: 12px; max-width: 150px; letter-spacing: 0;
-  font: 800 clamp(10px, 0.87vw, 12px)/1.15 var(--sl-display); color: rgba(255, 255, 255, 0.55);
-  text-shadow: 0 1px 0 rgba(0, 20, 60, 0.35);
-}
+.io-logo span { margin-left: 0.9em; font-size: 0.62em; color: #ffd23f; text-shadow: 0 3px 0 #9a6d00, 0 6px 0 rgba(0, 20, 60, 0.4); }
 .io-play { width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 14px; }
 .io-play-btn {
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 10px 14px; border-radius: 14px;
@@ -1110,6 +1102,12 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .io-tile:hover { background: #4cbcff; }
 .io-tile:last-child:nth-child(2n + 1) { grid-column: 1 / -1; }
 .io-tile-label { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; }
+/* Minecraft-style splash in the Settings tile's bottom-right corner (src/splashes.js), pulsing */
+.io-splash {
+  position: absolute; right: 10px; bottom: 8px; z-index: 1; max-width: 60%; text-align: right; pointer-events: none; transform: rotate(-4deg);
+  font: 800 clamp(10px, 0.87vw, 12px)/1.15 var(--sl-display); color: rgba(255, 255, 255, 0.55);
+  text-shadow: 0 1px 0 rgba(0, 20, 60, 0.35);
+}
 /* the hover clip fills the tile behind its label, with a dark band to keep the label readable */
 .io-tile-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 .io-tile::after {
@@ -1134,17 +1132,16 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .io-site small { font: 600 11px var(--sl-body); color: var(--sl-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (prefers-reduced-motion: no-preference) {
   .io-logo { animation: io-bob 3.2s ease-in-out infinite; }
-  @keyframes io-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  @keyframes io-bob { 0%, 100% { transform: rotate(-4deg) translateY(0); } 50% { transform: rotate(-4deg) translateY(-6px); } }
   .io-panel { animation: sl-rise 0.45s cubic-bezier(.2, .9, .3, 1) both; }
   .io-splash { animation: io-splash 1.6s ease-in-out infinite; }
-  @keyframes io-splash { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+  @keyframes io-splash { 0%, 100% { transform: rotate(-4deg) scale(1); } 50% { transform: rotate(-4deg) scale(1.07); } }
 }
 @media (max-width: 900px) {
   .io-layout { grid-template-columns: 1fr; padding: 14px; gap: 14px; }
   .io-sites { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .io-left { display: contents; }
-  .io-brand { order: -2; align-self: center; align-items: center; }
-  .io-logo { margin: 2vh 0 0; }
+  .io-logo { order: -2; align-self: center; margin: 2vh 0 0; }
   .io-play { order: -1; }
   .io-side { grid-column: auto; order: 0; height: auto; min-height: 0; }
   .io-tiles { grid-auto-rows: 64px; }

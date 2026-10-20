@@ -45,7 +45,7 @@ const ICONS = {
 const CLIP_DIR = `${import.meta.env.BASE_URL}clips/`;
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-function Tile({ icon, label, clip, onClick }) {
+function Tile({ icon, label, clip, onClick, children }) {
   const video = useRef(null);
   const start = () => {
     const v = video.current;
@@ -58,6 +58,7 @@ function Tile({ icon, label, clip, onClick }) {
     <button className="io-tile" onClick={onClick} onPointerEnter={start} onPointerLeave={stop} onFocus={start} onBlur={stop}>
       {clip && <video ref={video} className="io-tile-clip" src={`${CLIP_DIR}${clip}.webm`} muted loop playsInline preload="none" aria-hidden="true" />}
       <span className="io-tile-label"><Icon d={ICONS[icon]} /><span>{label}</span></span>
+      {children}
     </button>
   );
 }
@@ -124,9 +125,7 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
       <StageMount />
       <main className="io-layout">
         <section className="io-left">
-          <div className="io-brand">
-            <h1 className="io-logo">Stickmen<span>Party<small className="io-splash">{splash}</small></span></h1>
-          </div>
+          <h1 className="io-logo">Stickmen<span>Party</span></h1>
           <div className="io-panel io-play">
             <button className="io-play-btn" onClick={() => onMode('bot')}>
               <b>Play</b><small>1 player · duel the CPU</small>
@@ -156,7 +155,9 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
               <Tile icon="quests" clip="quests" label="Quests" onClick={onQuests} />
               <Tile icon="leaderboard" clip="leaderboard" label="Leaderboard" onClick={onLeaderboard} />
               <Tile icon="news" clip="news" label="News" onClick={() => onNews('news')} />
-              <Tile icon="settings" clip="settings" label="Settings" onClick={onSettings} />
+              <Tile icon="settings" clip="settings" label="Settings" onClick={onSettings}>
+                <span className="io-splash" aria-hidden="true">{splash}</span>
+              </Tile>
             </div>
             <SiteLinks />
           </div>
