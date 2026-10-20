@@ -125,8 +125,7 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
       <main className="io-layout">
         <section className="io-left">
           <div className="io-brand">
-            <h1 className="io-logo">Stickmen<span>Party</span></h1>
-            <p className="io-splash">{splash}</p>
+            <h1 className="io-logo">Stickmen<span>Party<small className="io-splash">{splash}</small></span></h1>
           </div>
           <div className="io-panel io-play">
             <button className="io-play-btn" onClick={() => onMode('bot')}>
