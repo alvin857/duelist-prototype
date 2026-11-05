@@ -2,11 +2,20 @@
 // the newest WHATS_NEW versions.
 //
 // NEWS: newest first. Each post: { date: 'YYYY-MM-DD', title, body } (body: a string, or an array of
-// paragraphs). Leave it empty and the News tab says there's nothing yet.
-export const NEWS = [];
+// paragraphs), plus until: 'YYYY-MM-DD' for an event, which shows as a date range and leaves the
+// scrolling news bar after that day. Leave it empty and the News tab says there's nothing yet.
+export const NEWS = [
+  {
+    date: '2026-11-05',
+    until: '2026-12-31',
+    title: 'Killing Spree Contest On Now!',
+    body: 'Get your chance to have a cosmetic of your choice added to the game! For the next two months, climb up the leaderboards and get as many kills as you possibly can to make your mark on the game! The player that places 1st on the kills leaderboard will get to imagine their very own skin or weapon, which we will add to Stickmen Party!',
+  },
+];
 
 // CHANGES: newest first, [version, what changed].
 export const CHANGES = [
+  ['v24', 'The Killing Spree Contest: top the K.O.s leaderboard by the end of the year to get a skin or weapon of your own added to the game! Plus a scrolling news bar on the main menu, and the News button glows when there’s something new to read.'],
   ['v23', 'The Bloodlust set: three new weapons. The Rose plants roses that leap at enemies, the Claws pounce on the wounded, and the Cross marks and judges.'],
   ['v22', 'Coin packs in the shop, a new Classic crate, and coin rewards rebalanced. Battle Axe and Blades have been retired.'],
   ['v21', 'Quests: daily and weekly coins, plus special event rewards. A News screen with the full changelog, a lobby browser for online rooms, and coin rules for Instant KO and high damage.'],
@@ -24,3 +33,28 @@ export const CHANGES = [
 ];
 
 export const WHATS_NEW = 5;
+
+// The scrolling news bar: the newest TICKER_POSTS titles (ended events left out), then the extras.
+// Takes the account: the cape comes from linking Google, and guests have no name to show.
+const TICKER_POSTS = 3;
+export function tickerLines({ status, name, google }) {
+  const today = new Date().toISOString().slice(0, 10);
+  return [
+    ...NEWS.filter((n) => !n.until || today <= n.until).slice(0, TICKER_POSTS).map((n) => n.title),
+    'Thanks for Playing!',
+    ...(google ? [] : ['Link Google For a Free Cape!']),
+    'Remember To Take a Break...',
+    ...(status === 'guest' ? [] : [`I heard ${name} is the best player...`]),
+  ];
+}
+
+// Unread news: the newest post this device hasn't opened the News tab since. Works without storage
+// (it just never flashes).
+const READ_KEY = 'newsRead';
+const newestPost = () => (NEWS[0] ? `${NEWS[0].date} ${NEWS[0].title}` : null);
+export function newsUnread() {
+  try { return !!NEWS[0] && localStorage.getItem(READ_KEY) !== newestPost(); } catch { return false; }
+}
+export function markNewsRead() {
+  try { if (NEWS[0]) localStorage.setItem(READ_KEY, newestPost()); } catch { /* storage blocked */ }
+}

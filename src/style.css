@@ -1050,7 +1050,7 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
   flex: 1 0 auto; display: grid; grid-template-columns: minmax(280px, 350px) 1fr calc((100% + 44px) / 3 - 22px); gap: 22px; align-items: start;
   width: 100%; padding: 22px; min-height: 100%;
 }
-.io-left { display: flex; flex-direction: column; gap: 14px; height: calc(100vh / var(--ui-scale, 1) - 80px); min-height: 520px; }
+.io-left { display: flex; flex-direction: column; gap: 14px; height: calc(100vh / var(--ui-scale, 1) - 80px - var(--ticker-h, 0px)); min-height: 520px; }
 .io-left .io-news { flex: 1 1 0; min-height: 140px; display: flex; flex-direction: column; overflow: hidden; }
 .io-left .io-news ul { flex: 1 1 0; overflow-y: auto; padding-right: 6px; scrollbar-width: thin; }
 .io-panel {
@@ -1081,7 +1081,7 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .io-play-btn:active { transform: translateY(3px); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.22); }
 .io-play-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .io-play-row .sl-btn { min-height: 46px; font-size: 17px; }
-.io-side { grid-column: 3; display: flex; flex-direction: column; gap: 14px; height: calc(100vh / var(--ui-scale, 1) - 80px); min-height: 520px; }
+.io-side { grid-column: 3; display: flex; flex-direction: column; gap: 14px; height: calc(100vh / var(--ui-scale, 1) - 80px - var(--ticker-h, 0px)); min-height: 520px; }
 .io-menus { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .io-account { margin-bottom: 10px; }
 .io-me {
@@ -1154,7 +1154,7 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 /* Interface size (Settings → Interface): CSS zoom on the menu screens and overlays. Nested
    overlays stay at one zoom; the shared Pixi stage canvas and the menu battle are counter-zoomed so
    they keep drawing at the real pixel size. */
-.screen, .hud, .sl-overlay, .settings-drop, .toast, .move-banner, .io-perf, .hud-ping, .hud-lobby { zoom: var(--ui-scale, 1); }
+.screen, .hud, .sl-overlay, .settings-drop, .toast, .move-banner, .io-perf, .hud-ping, .hud-lobby, .news-ticker { zoom: var(--ui-scale, 1); }
 .screen .sl-overlay, .screen .settings-drop, .screen .toast, .hud .sl-overlay, .hud .toast { zoom: 1; }
 .screen .stage-mount, .screen .menu-battle { zoom: calc(1 / var(--ui-scale, 1)); }
 
@@ -1466,3 +1466,29 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .ci-note { text-align: center; margin: 4px 0 0; }
 .ci-go { width: 100%; min-height: 50px; font-size: 18px; }
 @media (max-width: 640px) { .ci-cols { grid-template-columns: 1fr; } .ci-rows:not(.ci-touch) > div { grid-template-columns: 74px 1fr; } }
+
+/* ---- Scrolling news bar (src/ui/NewsTicker.jsx): text runs left to right along the top ---------- */
+/* Under the main menu's panels (z-index 20); the menu screen starts below it. */
+.news-ticker, .news-ticker ~ .screen { --ticker-h: 30px; }
+.news-ticker ~ .screen { top: var(--ticker-h); }
+.news-ticker {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 10; height: var(--ticker-h); overflow: hidden; display: flex; align-items: center;
+  background: rgba(6, 34, 92, 0.6); border-bottom: 2px solid rgba(140, 200, 255, 0.35); color: #fff; font: 700 14px var(--sl-display);
+  scrollbar-width: none;
+}
+.ticker-track { flex: none; display: flex; width: max-content; }
+.ticker-group { flex: none; display: flex; }
+.ticker-group span { white-space: nowrap; }
+.ticker-group span::after { content: '\25C6'; margin: 0 22px; font-size: 10px; color: #ffd23f; }
+@media (prefers-reduced-motion: no-preference) {
+  .ticker-track { animation: ticker-scroll var(--ticker-time, 20s) linear infinite; }
+  @keyframes ticker-scroll { from { transform: translateX(calc(-100% / var(--ticker-copies, 2))); } to { transform: translateX(0); } }
+}
+@media (prefers-reduced-motion: reduce) { .news-ticker { overflow-x: auto; } }
+
+/* Unread news: the News tile and tab glow very slightly, or stay slightly lit without the motion */
+.news-unread { filter: brightness(1.04); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.calm) .news-unread { animation: news-unread 3s ease-in-out infinite; }
+  @keyframes news-unread { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.07); } }
+}

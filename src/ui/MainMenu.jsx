@@ -5,7 +5,7 @@ import GameCanvas from '../GameCanvas.jsx';
 import { DEFAULT_SETTINGS } from '../game/constants.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
 import { ITCH_URL, SITE_URL, onItch } from '../site.js';
-import { CHANGES, WHATS_NEW } from '../news.js';
+import { CHANGES, WHATS_NEW, newsUnread } from '../news.js';
 import { CoinGlyph } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
 
@@ -44,7 +44,7 @@ const ICONS = {
 const CLIP_DIR = `${import.meta.env.BASE_URL}clips/`;
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-function Tile({ icon, label, clip, onClick }) {
+function Tile({ icon, label, clip, unread, onClick }) {
   const video = useRef(null);
   const start = () => {
     const v = video.current;
@@ -54,7 +54,7 @@ function Tile({ icon, label, clip, onClick }) {
   };
   const stop = () => video.current?.pause();
   return (
-    <button className="io-tile" onClick={onClick} onPointerEnter={start} onPointerLeave={stop} onFocus={start} onBlur={stop}>
+    <button className={`io-tile ${unread ? 'news-unread' : ''}`} onClick={onClick} onPointerEnter={start} onPointerLeave={stop} onFocus={start} onBlur={stop}>
       {clip && <video ref={video} className="io-tile-clip" src={`${CLIP_DIR}${clip}.webm`} muted loop playsInline preload="none" aria-hidden="true" />}
       <span className="io-tile-label"><Icon d={ICONS[icon]} /><span>{label}</span></span>
     </button>
@@ -151,7 +151,7 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
               <Tile icon="skins" clip="skins" label="Skins" onClick={onSkins} />
               <Tile icon="quests" clip="quests" label="Quests" onClick={onQuests} />
               <Tile icon="leaderboard" clip="leaderboard" label="Leaderboard" onClick={onLeaderboard} />
-              <Tile icon="news" clip="news" label="News" onClick={() => onNews('news')} />
+              <Tile icon="news" clip="news" label="News" unread={newsUnread()} onClick={() => onNews('news')} />
               <Tile icon="settings" clip="settings" label="Settings" onClick={onSettings} />
             </div>
             <SiteLinks />

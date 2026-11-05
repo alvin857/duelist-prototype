@@ -20,6 +20,7 @@ import Shop from './ui/Shop.jsx';
 import Skins from './ui/Skins.jsx';
 import Quests from './ui/Quests.jsx';
 import News from './ui/News.jsx';
+import NewsTicker from './ui/NewsTicker.jsx';
 import SettingsMenu, { MATCH_RULES } from './ui/Settings.jsx';
 import Leaderboard from './ui/Leaderboard.jsx';
 import Setup from './ui/Setup.jsx';
@@ -96,7 +97,8 @@ export default function App() {
     root.setProperty('--touch-scale', String(settings.TouchSize ?? 1));
     root.setProperty('--touch-opacity', String(settings.TouchOpacity ?? 1));
     document.documentElement.classList.toggle('lefty', !!settings.LeftHanded);
-  }, [settings.UiScale, settings.TouchSize, settings.TouchOpacity, settings.LeftHanded]);
+    document.documentElement.classList.toggle('calm', !!settings.ReduceFlashing);
+  }, [settings.UiScale, settings.TouchSize, settings.TouchOpacity, settings.LeftHanded, settings.ReduceFlashing]);
   // Scene music (in a match, the arena track starts with each round's event).
   useEffect(() => {
     if (screen === 'menu' || screen === 'catalog' || screen === 'shop' || screen === 'skins' || screen === 'quests' || screen === 'news') playMusic('menu');
@@ -206,6 +208,7 @@ export default function App() {
 
   return (
     <>
+      <NewsTicker />
       <MainMenu
         legacy={!!settings.LegacyMenu}
         onMode={(mode) => setScreen('setup', () => setSetup((s) => ({ ...s, mode })))}
