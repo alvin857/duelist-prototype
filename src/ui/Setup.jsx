@@ -5,14 +5,15 @@ import { COLORS, MAX_PLAYERS } from '../game/engine.js';
 import { GAME_MODES, GAME_MODE_KEYS, GUN_LADDER } from '../game/modes.js';
 import { WEAPONS, WEAPON_KEYS } from '../game/weapons/index.js';
 import { WeaponDetail } from './Catalog.jsx';
-import { ArenaPreview, RandomPreview, WeaponPreview } from './Previews.jsx';
+import { ArenaBackdrop, RandomPreview, WeaponPreview } from './Previews.jsx';
 import { MATCH_RULES, stepValue } from './Settings.jsx';
 import { coinRule } from '../game/economy.js';
 import WeaponPicker from './WeaponPicker.jsx';
 import StageMount from './stage/StageMount.jsx';
-import { Chevron, DiceGlyph, ScreenHeader, Seg, Stepper } from './sleek.jsx';
+import { Chevron, DiceGlyph, Modal, ModalHead, ScreenHeader, Seg, Stepper } from './sleek.jsx';
 
-// Pre-fight screen: team-coloured player panels either side of the arena and a big Ready button
+// Pre-fight screen: the selected arena fills the background, with a team-coloured player card either
+// side of it and a bar along the bottom for the mode, the rules (in a popup) and a big Ready button
 // (the shared .sl-* menu style, rounded .io look since v14).
 // Same choices as before, after MenuManager's recovered fields: each side's weapon (or random
 // every round), the arena (or random), mode, CPU difficulty / count, and the match rules.
@@ -35,11 +36,24 @@ const pick = (list, not) => {
 };
 const LEVELS = ['Easy', 'Normal', 'Hard'];
 
+// One line for the bottom bar: the rounds, plus whichever rules change how the match plays.
+function rulesSummary(rules, gun) {
+  const value = (key) => rules[key] ?? MATCH_RULES.find((r) => r.key === key).def;
+  return [
+    !gun && `First to ${value('winScore')}`,
+    value('DamageMultiplier') !== 1 && `×${value('DamageMultiplier')} damage`,
+    value('InstantKO') && 'Instant KO',
+    !value('EnergyShield') && 'No shields',
+    !value('Gravity') && 'No gravity',
+  ].filter(Boolean).join(' · ') || 'Default';
+}
+
 export default function Setup({ setup, setSetup, rules, setRules, classicControls = false, onBack, onGo }) {
   const { mode, weapons, lockWeapon, arena, lockArena, botLevel, cpus, gameMode = 'classic' } = setup;
   const gun = gameMode === 'gunGame';
   const [info, setInfo] = useState(null);
   const [picking, setPicking] = useState(null);
+  const [editingRules, setEditingRules] = useState(false);
   const [toast, setToast] = useState('');
   const { owned } = useAccount();
   const human = (i) => i === 0 || mode === 'pvp';
@@ -53,13 +67,13 @@ export default function Setup({ setup, setSetup, rules, setRules, classicControl
     if (fix.some((w, i) => w !== weapons[i])) update({ weapons: fix });
   }, [owned, mode]);
   useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(''), 2200); return () => clearTimeout(id); }, [toast]);
-  // Enter locks in (when no picker or detail card is open).
+  // Enter locks in (when no picker, detail card or rules popup is open).
   useEffect(() => {
-    if (picking !== null || info !== null) return undefined;
+    if (picking !== null || info !== null || editingRules) return undefined;
     const key = (e) => { if (e.key === 'Enter' && !e.repeat && e.target === document.body) onGo(); };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [picking, info, onGo]);
+  }, [picking, info, editingRules, onGo]);
 
   const tagOf = (i) => (i === 0 ? 'P1' : mode === 'bot' ? 'CPU' : 'P2');
   const nameOf = (i) => (i === 0 ? 'Player 1' : mode === 'bot' ? 'Computer' : 'Player 2');
@@ -85,26 +99,10 @@ export default function Setup({ setup, setSetup, rules, setRules, classicControl
             {gun ? 'the ladder picks the weapons' : random ? 'a new weapon every round' : `${w.category}${w.classic ? ' · classic' : ''}`}
           </span>
         </div>
-        {!random && !gun && (
-          <ul className="sl-moves">
-            <li><i className="sl-dot primary" />{w.kit.primary?.name ?? 'No primary'}</li>
-            {w.kit.specials.map((a) => <li key={a.id}><i className="sl-dot" style={{ background: a.color }} />{a.name}</li>)}
-          </ul>
-        )}
         <div className="sl-actions">
           <button className="sl-btn" onClick={() => setPicking(i)} disabled={gun}>Change</button>
           <button className="sl-btn icon" onClick={() => { setWeapon(i, pick(pool(i), key) ?? key); setLock(i, true); }} disabled={gun} aria-label="Random weapon now" title="Random weapon now"><DiceGlyph /></button>
-          <button className={`sl-btn toggle ${random ? 'on' : ''}`} onClick={() => setLock(i, random)} disabled={gun} aria-pressed={random} title="A new random weapon every round">Random</button>
         </div>
-        {i === 1 && mode === 'bot' && (
-          <div className="sl-bot">
-            <span className="sl-label">Difficulty</span>
-            <Seg label="Difficulty" value={botLevel} onChange={(l) => update({ botLevel: l })} options={LEVELS.map((t, k) => [k + 1, t])} />
-            <span className="sl-label">Opponents</span>
-            <Seg label="Opponents" value={cpus} onChange={(n) => update({ cpus: n })}
-              options={Array.from({ length: MAX_PLAYERS - 1 }, (_, k) => [k + 1, `${k + 1} CPU`])} />
-          </div>
-        )}
       </section>
     );
   };
@@ -112,37 +110,66 @@ export default function Setup({ setup, setSetup, rules, setRules, classicControl
   return (
     <div className="screen sl-setup" style={{ '--p1': COLORS[0], '--p2': COLORS[1] }}>
       <StageMount />
-      <div className="sl-bg" aria-hidden="true" />
-      <ScreenHeader onBack={onBack} kicker={mode === 'bot' ? '1 player · versus CPU' : '2 player · same screen'} title="Match setup" />
+      <div className="sl-map" aria-hidden="true"><ArenaBackdrop arenaKey={arena} weapons={weapons} /></div>
+      <ScreenHeader onBack={onBack} kicker={mode === 'bot' ? '1 player · versus CPU' : '2 player · same screen'} title="Match setup">
+        <div className="sl-panel sl-mappick">
+          <button className="sl-btn icon" onClick={() => update({ arena: cycle(ARENA_KEYS, arena, -1), lockArena: true })} aria-label="Previous arena"><Chevron dir={-1} /></button>
+          <div className="sl-mappick-name">
+            <h3>{lockArena ? ARENAS[arena].name : 'Random arena'}</h3>
+            <span>{lockArena ? `${ARENA_KEYS.indexOf(arena) + 1} / ${ARENA_KEYS.length}` : 'a new arena every round'}</span>
+          </div>
+          <button className="sl-btn icon" onClick={() => update({ arena: cycle(ARENA_KEYS, arena, 1), lockArena: true })} aria-label="Next arena"><Chevron dir={1} /></button>
+          <button className="sl-btn icon" onClick={() => update({ arena: pick(ARENA_KEYS, arena), lockArena: true })} aria-label="Random arena now" title="Random arena now"><DiceGlyph /></button>
+          <button className={`sl-btn toggle small ${lockArena ? '' : 'on'}`} onClick={() => update({ lockArena: !lockArena })} aria-pressed={!lockArena}>Random each round</button>
+        </div>
+      </ScreenHeader>
 
       <main className="sl-grid">
         {playerPanel(0)}
-        <section className="sl-panel sl-center">
-          <div className="sl-label-row">
-            <span className="sl-label">Arena</span>
-            <button className={`sl-btn toggle small ${lockArena ? '' : 'on'}`} onClick={() => update({ lockArena: !lockArena })} aria-pressed={!lockArena}>Random each round</button>
+        <section className="sl-center">
+          <div className="sl-center-notes">
+            {gun && (
+              <div className="sl-panel sl-ladder" title="Gun Game ladder">
+                {GUN_LADDER.map((k, n) => <span key={k} className="sl-rung"><WeaponPreview weaponKey={k} color="#ffffff" /><i>{n + 1}</i></span>)}
+              </div>
+            )}
+            {mode === 'bot' && <CoinNote rules={rules} />}
           </div>
-          <div className="sl-arena">
-            <ArenaPreview arenaKey={arena} weapons={weapons} />
-            <button className="sl-nav prev" onClick={() => update({ arena: cycle(ARENA_KEYS, arena, -1), lockArena: true })} aria-label="Previous arena"><Chevron dir={-1} /></button>
-            <button className="sl-nav next" onClick={() => update({ arena: cycle(ARENA_KEYS, arena, 1), lockArena: true })} aria-label="Next arena"><Chevron dir={1} /></button>
-            <div className="sl-arena-name">
-              <h3>{lockArena ? ARENAS[arena].name : 'Random arena'}</h3>
-              <span>{lockArena ? `${ARENA_KEYS.indexOf(arena) + 1} / ${ARENA_KEYS.length}` : 'a new arena every round'}</span>
-            </div>
-            <button className="sl-btn icon sl-arena-dice" onClick={() => update({ arena: pick(ARENA_KEYS, arena), lockArena: true })} aria-label="Random arena now" title="Random arena now"><DiceGlyph /></button>
-          </div>
+        </section>
+        <div className="sl-col">
+          {playerPanel(1)}
+          {mode === 'bot' && (
+            <section className="sl-panel sl-bot" style={{ '--team': COLORS[1] }}>
+              <span className="sl-label">Difficulty</span>
+              <Seg label="Difficulty" value={botLevel} onChange={(l) => update({ botLevel: l })} options={LEVELS.map((t, k) => [k + 1, t])} />
+              <span className="sl-label">Opponents</span>
+              <Seg label="Opponents" value={cpus} onChange={(n) => update({ cpus: n })}
+                options={Array.from({ length: MAX_PLAYERS - 1 }, (_, k) => [k + 1, `${k + 1}`])} />
+            </section>
+          )}
+        </div>
+      </main>
 
+      <footer className="sl-foot sl-bar">
+        <div className="sl-bar-cell">
           <span className="sl-label">Mode</span>
           <Seg label="Game mode" value={gameMode} onChange={(k) => update({ gameMode: k })} options={GAME_MODE_KEYS.map((k) => [k, GAME_MODES[k].name])} />
-          {gun && (
-            <div className="sl-ladder" title="Gun Game ladder">
-              {GUN_LADDER.map((k, n) => <span key={k} className="sl-rung"><WeaponPreview weaponKey={k} color="#ffffff" /><i>{n + 1}</i></span>)}
-            </div>
-          )}
-
+        </div>
+        <button className="sl-ready" onClick={onGo} aria-label="Start the match">
+          <span>Ready</span>
+          <kbd>Enter</kbd>
+        </button>
+        <button className="sl-bar-cell sl-bar-rules" onClick={() => setEditingRules(true)} aria-label={`Change rules: ${rulesSummary(rules, gun)}`} title={rulesSummary(rules, gun)}>
           <span className="sl-label">Rules</span>
-          <div className="sl-rules">
+          <b>{rulesSummary(rules, gun)}</b>
+          <Chevron dir={1} size={18} />
+        </button>
+      </footer>
+
+      {editingRules && (
+        <Modal onClose={() => setEditingRules(false)} className="sl-rules-panel" label="Match rules">
+          <ModalHead kicker="Match setup" title="Rules" onClose={() => setEditingRules(false)} />
+          <div className="sl-rules one">
             {MATCH_RULES.filter((r) => !(gun && r.key === 'winScore')).map((r) => {
               const v = rules[r.key] ?? r.def;
               return (
@@ -159,23 +186,8 @@ export default function Setup({ setup, setSetup, rules, setRules, classicControl
             })}
           </div>
           {mode === 'bot' && <CoinNote rules={rules} />}
-        </section>
-        {playerPanel(1)}
-      </main>
-
-      <footer className="sl-foot">
-        <div className="sl-matchup">
-          <b style={{ color: COLORS[0] }}>{tagOf(0)}</b>
-          <span>vs</span>
-          <b style={{ color: COLORS[1] }}>{tagOf(1)}</b>
-          {mode === 'bot' && cpus > 1 && <em>+{cpus - 1} CPU</em>}
-        </div>
-        <button className="sl-ready" onClick={onGo} aria-label="Start the match">
-          <span>Ready</span>
-          <kbd>Enter</kbd>
-        </button>
-      </footer>
-
+        </Modal>
+      )}
       {toast && <div className="toast">{toast}</div>}
       {picking !== null && (
         <WeaponPicker

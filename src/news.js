@@ -15,6 +15,7 @@ export const NEWS = [
 
 // CHANGES: newest first, [version, what changed].
 export const CHANGES = [
+  ['v25', 'A cleaner match setup: the arena you pick is now the background, with simpler weapon cards and the rules tucked into their own popup.'],
   ['v24', 'The Killing Spree Contest: top the K.O.s leaderboard by the end of the year to get a skin or weapon of your own added to the game! Plus a scrolling news bar on the main menu, and the News button glows when there’s something new to read.'],
   ['v23', 'The Bloodlust set: three new weapons. The Rose plants roses that leap at enemies, the Claws pounce on the wounded, and the Cross marks and judges.'],
   ['v22', 'Coin packs in the shop, a new Classic crate, and coin rewards rebalanced. Battle Axe and Blades have been retired.'],

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ARENAS } from '../game/arenas.js';
 import { Engine } from '../game/engine.js';
 import { render } from '../game/render.js';
@@ -288,12 +288,27 @@ export function WeaponPreview({ weaponKey, color, ready = null }) {
 }
 
 // Live arena thumbnail: builds a paused engine and renders one frame.
+function paintArena(ctx, w, h, dpr, arenaKey, weapons) {
+  const arena = ARENAS[arenaKey];
+  const engine = new Engine({ settings: {}, mode: 'pvp', weapons, arena: arenaKey });
+  engine.camera = { x: 0, y: Math.max(arena.deathY + 6, arena.spawnY + 3), span: arena.fullSpan };
+  render(ctx, engine, w, h, dpr, { tags: false });
+}
+
 export function ArenaPreview({ arenaKey, weapons }) {
-  const ref = useCanvas((ctx, w, h, dpr) => {
-    const arena = ARENAS[arenaKey];
-    const engine = new Engine({ settings: {}, mode: 'pvp', weapons, arena: arenaKey });
-    engine.camera = { x: 0, y: Math.max(arena.deathY + 6, arena.spawnY + 3), span: arena.fullSpan };
-    render(ctx, engine, w, h, dpr, { tags: false });
-  }, [arenaKey, weapons.join()]);
+  const ref = useCanvas((ctx, w, h, dpr) => paintArena(ctx, w, h, dpr, arenaKey, weapons), [arenaKey, weapons.join()]);
+  return <canvas ref={ref} className="preview-canvas" />;
+}
+
+// The same frame filling a full-screen background, repainted when the window settles on a new size.
+export function ArenaBackdrop({ arenaKey, weapons }) {
+  const [size, setSize] = useState(0);
+  useEffect(() => {
+    let wait = 0;
+    const resized = () => { clearTimeout(wait); wait = setTimeout(() => setSize((n) => n + 1), 120); };
+    addEventListener('resize', resized);
+    return () => { clearTimeout(wait); removeEventListener('resize', resized); };
+  }, []);
+  const ref = useCanvas((ctx, w, h, dpr) => paintArena(ctx, w, h, dpr, arenaKey, weapons), [arenaKey, weapons.join(), size]);
   return <canvas ref={ref} className="preview-canvas" />;
 }
