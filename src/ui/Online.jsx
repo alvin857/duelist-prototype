@@ -44,12 +44,12 @@ export default function Online({ onBack, touch, settings = {} }) {
   const [busy, setBusy] = useState(false);
   const [ping, setPing] = useState(null);
   const clientRef = useRef(null);
-  const match = useMatchEvents();
+  const match = useMatchEvents({ you: start?.you });
   const touchRef = useRef([]);
 
   useEffect(() => () => clientRef.current?.close(), []);
   const inGame = !!(room && start && room.state === 'game');
-  useEffect(() => { if (!inGame) playMusic('select'); }, [inGame]);
+  useEffect(() => { if (!inGame) playMusic('menu'); }, [inGame]);
 
   const connect = () => {
     clientRef.current?.close();

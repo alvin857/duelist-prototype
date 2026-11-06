@@ -100,10 +100,9 @@ export default function App() {
     document.documentElement.classList.toggle('calm', !!settings.ReduceFlashing);
   }, [settings.UiScale, settings.TouchSize, settings.TouchOpacity, settings.LeftHanded, settings.ReduceFlashing]);
   useEffect(() => { if (screen === 'menu') leaveMatchDisplay(); }, [screen]);
-  // Scene music (in a match, the arena track starts with each round's event).
+  // Scene music (in a match, the battle track starts with the first round's event).
   useEffect(() => {
-    if (screen === 'menu' || screen === 'catalog' || screen === 'shop' || screen === 'skins' || screen === 'quests' || screen === 'news') playMusic('menu');
-    else if (screen === 'setup') playMusic('select');
+    if (screen !== 'game') playMusic('menu');
   }, [screen]);
 
   // Drifting UI motes on the menu screens (the Pixi overlay in uiParticles.js).

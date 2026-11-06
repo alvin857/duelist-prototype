@@ -1,6 +1,6 @@
-// Procedural audio: every sound effect is synthesized with the Web Audio API (no audio files).
-// The context starts on the first user gesture (browser autoplay rules). Volumes are 0..1.
-import { Music } from './music.js';
+// Sound effects, mostly synthesized with the Web Audio API; the menu press, Play and win sounds are
+// files (SAMPLES), as is the music (music.js). The context starts on the first user gesture (browser autoplay rules). Volumes are 0..1.
+import { Music, TRACKS, fetchAudio, loadAudio } from './music.js';
 
 let ctx = null;
 let sfxBus = null;
@@ -10,6 +10,10 @@ let music = null;
 const vol = { music: 0.55, sfx: 0.8 };
 let pendingTrack = null;
 const lastPlayed = new Map();
+
+// file, volume (evens them out: win.mp3 is mastered far louder than play.mp3).
+const SAMPLES = { press: ['ui_press.mp3', 0.4], play: ['play.mp3', 1], win: ['win.mp3', 0.5] };
+const sampleBuffers = {};
 
 export function initAudio() {
   if (typeof window === 'undefined') return null;
@@ -33,13 +37,19 @@ export function initAudio() {
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  music = new Music(ctx, musicBus, noiseBuf);
+  for (const [name, [file]] of Object.entries(SAMPLES)) {
+    loadAudio(ctx, file).then((buffer) => { sampleBuffers[name] = buffer; }, () => {});
+  }
+  music = new Music(ctx, musicBus);
   if (pendingTrack) music.play(pendingTrack);
+  for (const { file } of Object.values(TRACKS)) loadAudio(ctx, file).catch(() => {}); // so a track starts on cue
   return ctx;
 }
 
 // Unlock on the first interaction anywhere; UI buttons also get a click sound.
 if (typeof window !== 'undefined') {
+  for (const [file] of Object.values(SAMPLES)) fetchAudio(file).catch(() => {});
+  for (const { file } of Object.values(TRACKS)) fetchAudio(file).catch(() => {});
   const unlock = () => initAudio();
   window.addEventListener('pointerdown', unlock);
   window.addEventListener('touchend', unlock); // what iOS Safari counts as a tap for starting audio
@@ -52,7 +62,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keydown', unlock);
   window.addEventListener('click', (e) => {
     const b = e.target.closest?.('button');
-    if (b && !b.closest('.game-canvas')) ui(b.classList.contains('go-btn') ? 'confirm' : 'click');
+    if (b && !b.closest('.game-canvas')) ui(b.closest('.io-play') ? 'play' : 'click');
   }, true);
   window.addEventListener('pointerover', (e) => {
     const b = e.target.closest?.('button.tile, button.catalog-card, button.go-btn');
@@ -87,6 +97,17 @@ function env(g, t, a, peak, dur) {
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(peak, t + a);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+}
+
+function sample(dest, name) {
+  const buffer = sampleBuffers[name];
+  if (!buffer) return; // still loading, or failed to
+  const s = ctx.createBufferSource();
+  const g = ctx.createGain();
+  s.buffer = buffer;
+  g.gain.value = SAMPLES[name][1];
+  s.connect(g).connect(dest);
+  s.start();
 }
 
 function tone(dest, { type = 'square', f0, f1 = f0, dur = 0.15, v = 0.2, a = 0.004, t = ctx.currentTime }) {
@@ -501,13 +522,9 @@ export function ui(name) {
   const now = ctx.currentTime;
   switch (name) {
     case 'hover': tone(o, { type: 'square', f0: 1320, dur: 0.03, v: 0.025 }); break;
-    case 'click':
-      tone(o, { type: 'square', f0: 660, f1: 990, dur: 0.06, v: 0.07 });
-      tone(o, { type: 'triangle', f0: 1320, dur: 0.05, v: 0.05, t: now + 0.03 });
-      break;
-    case 'confirm':
-      [0, 4, 7, 12].forEach((s, i) => tone(o, { type: 'square', f0: semis(523, s), dur: 0.12, v: 0.08, t: now + i * 0.06 }));
-      break;
+    case 'click': sample(o, 'press'); break;
+    case 'play': sample(o, 'play'); break;
+    case 'win': sample(o, 'win'); break;
     case 'ready':
       tone(o, { type: 'square', f0: 440, dur: 0.14, v: 0.12 });
       tone(o, { type: 'square', f0: 440, dur: 0.14, v: 0.12, t: now + 0.35 });

@@ -176,17 +176,17 @@ Because trained bots kite well with ranged weapons, a per-weapon damage multipli
 - **Crowd control is capped:** stuns last at most 1.2 s and binds 1.5 s.
 
 ## Sound, music and effects
-- **Sounds:** every sound is synthesized live with the Web Audio API, so there are no audio files
-  (`src/audio/sound.js`). Sounds are panned by where they happen on screen.
+- **Sounds:** most sounds are synthesized live with the Web Audio API (`src/audio/sound.js`), and
+  panned by where they happen on screen. Menu presses, the Play button and winning a match use the
+  files in `public/audio`.
   - Fights: whooshes from fast weapon swings, weapon clashes, a sound for each type of shot,
     explosions, jumps and double jumps, landings, special-move chimes pitched to the ability's
     colour, K.O.s, ring-out splashes and a crowd cheer on every ring-out.
   - Hits scale with damage and sound different by what landed them: blades ring, blunt weapons
     thud, energy weapons buzz, bullets crack, arrows / kunai / cards thwack, magic zaps.
-  - Menus: hover and click blips, plus READY / GO / round stings.
-- **Music:** a chiptune sequencer (`src/audio/music.js`) with twelve tracks: menu,
-  selection/lobby, one for each of the nine arenas and a victory jingle. Settings has Music and
-  Sound effects switches plus a volume for each.
+  - Menus: a hover blip, plus READY / GO / round stings.
+- **Music:** two looping tracks in `public/audio` (`src/audio/music.js`): one for every menu, one
+  for battles. Settings has Music and Sound effects switches plus a volume for each.
 - **Effects:**
   - Weapon swing trails, and sparkles on a weapon whose special is ready.
   - Streak, star and smoke particles, plus shockwave rings on big hits, specials and explosions.
@@ -262,7 +262,7 @@ Every constant in `src/game/constants.js` and the weapon files is tagged:
 - `src/game/hazards.js`: arena mechanics (moving / crumbling platforms, belts, ice, wind, the low
   bridge, lava rocks, sudden death), shared by the engine, online clients and prediction
 - `src/game/mapArt.js`: art for the eight hazard arenas
-- `src/audio/`: synthesized sound effects and the music sequencer
+- `src/audio/`: sound effects and the music player
 - `src/net/`: snapshot protocol, browser client and client-side prediction for online play
 - `server/server.js`: static file server, rooms and the authoritative match loop
 - `src/ui/`: MainMenu, Setup, Settings, Online (lobby), Hud, Joystick, Catalog, icons, previews

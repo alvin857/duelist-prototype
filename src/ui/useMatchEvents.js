@@ -8,7 +8,9 @@ const EMPTY_HUD = { score: [], players: [], banner: '', gg: null, arena: '' };
 // (v17: one line per K.O., newest on top, fading after FEED_TIME).
 const FEED_TIME = 5000;
 const FEED_MAX = 5;
-export default function useMatchEvents({ onMatchEnd } = {}) {
+export default function useMatchEvents({ onMatchEnd, you } = {}) {
+  const youRef = useRef(you); // online: the slot isn't known until after a client takes onEvent
+  youRef.current = you;
   const [hud, setHud] = useState(EMPTY_HUD);
   const [moves, setMoves] = useState({ banners: [] });
   const [feed, setFeed] = useState([]); // { key, by: player info | null, victim, ringOut }
@@ -51,7 +53,7 @@ export default function useMatchEvents({ onMatchEnd } = {}) {
     }
     if (e.type === 'round') {
       players.current = e.players;
-      playMusic(e.arena); // each arena has its own battle track
+      playMusic('battle');
       ui('ready');
       setHud((h) => ({ ...h, score: e.score, players: e.players, gunGame: e.gameMode === 'gunGame', goal: e.goal, arena: e.gameMode === 'gunGame' ? `Gun Game · ${e.arenaName}` : e.arenaName, banner: 'READY', gg: null }));
     }
@@ -71,7 +73,10 @@ export default function useMatchEvents({ onMatchEnd } = {}) {
         setHud((h) => ({ ...h, score: e.score, banner: text, bannerColor: e.winner === null ? '#6c7585' : players.current[e.winner]?.color }));
         return;
       }
-      playMusic('victory');
+      // The fanfare is for winners: no one to cheer for when the CPU or another player beats you.
+      const me = youRef.current ?? players.current.findIndex((p) => p.name === 'You');
+      playMusic('menu');
+      if (!(me >= 0 && e.matchWinner !== me)) ui('win');
       setHud((h) => ({ ...h, score: e.score, gg: { winner: e.matchWinner, color: players.current[e.matchWinner]?.color, text: name(e.matchWinner) === 'You' ? 'You win the match' : `${name(e.matchWinner)} wins the match` } }));
       endRef.current?.(e);
     }
