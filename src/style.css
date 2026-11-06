@@ -1591,6 +1591,10 @@ html.lefty .touch-controls.arcade.right { left: calc(24px + var(--sal)); right: 
   .sl-chip, .sl-filter-chip { min-height: 36px; }
 }
 
+/* Narrow phones: the largest joystick size can't push the two sticks into each other */
+@media (max-width: 389px) { .touch-controls { transform: scale(min(var(--touch-scale, 1), 1.25)); } }
+@media (max-width: 340px) { .touch-controls { transform: scale(min(var(--touch-scale, 1), 1.1)); } }
+
 /* Online: the ping readout and Lobby button stay off the fighter plates */
 .hud-ping { right: calc(14px + var(--sar)); }
 @media (orientation: portrait) and (max-width: 640px) {
@@ -1621,7 +1625,9 @@ html.lefty .touch-controls.arcade.right { left: calc(24px + var(--sal)); right: 
 @media (orientation: portrait) and (max-width: 640px) {
   .sl-setup > .sl-top { padding-top: calc(8px + var(--sat)); }
   .sl-mappick { padding: 6px; gap: 4px 6px; }
-  .sl-mappick-name { flex: 1; width: auto; min-width: 0; }
+  .sl-mappick-name { flex: 1 1 0; width: auto; min-width: 0; }
+  .sl-mappick-name h3 { font-size: 18px; }
+  .sl-mappick .sl-btn.toggle { flex: 1 0 100%; }
   .sl-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 8px 10px; align-content: start; }
   .sl-col { display: contents; }
   .sl-player { padding: 10px; gap: 6px; }
