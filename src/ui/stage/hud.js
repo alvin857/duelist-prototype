@@ -1,3 +1,4 @@
+import { safeInsets } from '../mobile.js';
 import { nextSpecial } from '../../game/abilities.js';
 import { MAX_HP } from '../../game/constants.js';
 import { displayPrefs } from '../../render/prefs.js';
@@ -70,10 +71,13 @@ export class Hud {
     const top = !!src.top;
     const u = displayPrefs().uiScale; // Settings → Interface size
     // One column per fighter across the screen; the plates scale down to fit their columns.
-    const colW = (w - 2 * EDGE) / n;
-    const s = Math.min(Math.min(1, h / 520) * u, (colW - GAP) / PW, u);
-    const plateY = top ? 66 : h - (PH + 14) * s;
-    const plateX = (i) => EDGE + colW * (i + 0.5) - (PW * s) / 2;
+    const safe = safeInsets();
+    const colW = (w - 2 * EDGE - safe.left - safe.right) / n;
+    // A phone on its side has little height to spare: smaller plates, level with the buttons.
+    const shortScreen = top && h < 500 && w > h;
+    const s = Math.min(Math.min(1, shortScreen ? h / 800 : h / 520) * u, (colW - GAP) / PW, u);
+    const plateY = safe.top + (top ? (shortScreen && n <= 2 ? 8 : shortScreen ? 54 : 66) : h - (PH + 14) * s);
+    const plateX = (i) => safe.left + EDGE + colW * (i + 0.5) - (PW * s) / 2;
 
     const goal = src.goal?.() ?? 0;
     const score = world.score ?? [];

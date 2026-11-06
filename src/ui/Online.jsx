@@ -472,6 +472,7 @@ function NetGame({ client, start, room, match, touch, touchRef, ping, settings, 
         <span className="ping-row">you<PingTag ms={ping} /></span>
         {others.map(([i, ms]) => <span key={i} className="ping-row" style={{ color: start.players[i]?.color }}>{start.players[i]?.name}<PingTag ms={ms} /></span>)}
       </div>
+      {touch && <div className="rotate-hint" aria-hidden="true">Turn your phone sideways for a wider view</div>}
       {touch && <TouchControls player={0} color={color} mode={start.controlMode} touchRef={touchRef} />}
     </div>
   );

@@ -1,14 +1,15 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 // Translucent team-coloured joystick with arrow ticks (wiki in-game screenshot).
 // onMove({ x, y }) while dragged (y up), onRelease({ x, y }) with the last direction.
 function Stick({ color, label, onMove, onRelease }) {
   const baseRef = useRef(null);
   const last = useRef({ x: 0, y: 0 });
+  const finger = useRef(null); // the one pointer driving this stick
   const [knob, setKnob] = useState({ x: 0, y: 0 });
-  const [held, setHeld] = useState(false);
 
   const move = (e) => {
+    if (e.pointerId !== finger.current) return;
     const r = baseRef.current.getBoundingClientRect();
     const radius = r.width / 2;
     let dx = (e.clientX - (r.left + radius)) / radius;
@@ -19,9 +20,9 @@ function Stick({ color, label, onMove, onRelease }) {
     onMove(last.current);
     setKnob({ x: dx, y: dy });
   };
-  const release = () => {
-    if (!held) return;
-    setHeld(false);
+  const release = (e) => {
+    if (e.pointerId !== finger.current) return;
+    finger.current = null;
     onRelease(last.current);
     setKnob({ x: 0, y: 0 });
   };
@@ -31,14 +32,20 @@ function Stick({ color, label, onMove, onRelease }) {
       ref={baseRef}
       className="joystick"
       style={{ '--team': color }}
-      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setHeld(true); move(e); }}
-      onPointerMove={(e) => held && move(e)}
+      onPointerDown={(e) => {
+        if (finger.current !== null) return;
+        finger.current = e.pointerId;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        move(e);
+      }}
+      onPointerMove={move}
       onPointerUp={release}
       onPointerCancel={release}
+      onLostPointerCapture={release}
     >
       {['up', 'right', 'down', 'left'].map((d) => <span key={d} className={`tick ${d}`} />)}
       {label && <span className="stick-label">{label}</span>}
-      <div className="knob" style={{ transform: `translate(${knob.x * 38}px, ${knob.y * 38}px)` }} />
+      <div className="knob" style={{ transform: `translate(${knob.x * 65}%, ${knob.y * 65}%)` }} />
     </div>
   );
 }
@@ -50,6 +57,7 @@ function HoldButton({ className, label, onChange, aria }) {
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); onChange(true); }}
       onPointerUp={() => onChange(false)}
       onPointerCancel={() => onChange(false)}
+      onLostPointerCapture={() => onChange(false)}
       aria-label={aria}
     >
       {label}
@@ -64,6 +72,8 @@ function HoldButton({ className, label, onChange, aria }) {
 // (html.lefty swaps the arcade sticks).
 export default function TouchControls({ player = 0, color, mode = 'arcade', side = 'left', touchRef }) {
   const slot = () => (touchRef.current[player] ??= {});
+  // Taken away mid-press (pausing with a thumb on a stick): nothing stays held down.
+  useEffect(() => () => { touchRef.current[player] = {}; }, [touchRef, player]);
 
   if (mode === 'classic') {
     return (

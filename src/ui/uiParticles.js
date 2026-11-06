@@ -4,7 +4,8 @@ import { SpriteLayer, loadPixi, makeAtlas, mixRGB, rgbOf } from '../game/pixiPar
 // own small particle simulation in CSS pixels.
 //   uiBurst(x, y, opts)    spray of sparks / stars at a screen point (button presses, score pops,
 //                          banners, the classic menu's sword clash)
-//   uiAmbient(on)          slow glowing motes drifting up over the menu screens
+//   uiAmbient(on)          a few faint motes drifting up over the menu screens
+//   setMenuParticles(on)   the Menu particles setting: the motes and the button sparks
 //   uiConfetti(colors)     winner confetti (cannon bursts, then a fluttering rain); returns stop()
 // Pressing any enabled <button> sprays sparks in the button's colour. The ticker only runs while
 // something is alive. Off when the viewer prefers reduced motion.
@@ -17,6 +18,8 @@ let failed = false;
 let started = false;
 const parts = [];
 let ambient = false;
+let ambientWanted = false; // on a menu screen
+let menuParticles = true;
 let ambientAcc = 0;
 const confetti = new Set(); // active sessions: { colors, t }
 const MAX = 1400;
@@ -94,9 +97,21 @@ export function uiBurst(x, y, { colors = ['#ffe23c', '#ffffff'], n = 16, speed =
   wake();
 }
 
+function syncAmbient() {
+  ambient = ambientWanted && menuParticles;
+  if (ambient) wake();
+  else for (const p of parts) if (p.kind === 'mote') p.life = 0;
+}
+
 export function uiAmbient(on) {
-  ambient = !!on;
-  if (ambient) { initUiParticles(); wake(); }
+  ambientWanted = !!on;
+  if (ambientWanted) initUiParticles(); // screen wipes need the overlay even with the motes off
+  syncAmbient();
+}
+
+export function setMenuParticles(on) {
+  menuParticles = !!on;
+  syncAmbient();
 }
 
 export function uiConfetti(colors) {
@@ -120,7 +135,7 @@ function confettiPiece(x, y, vx, vy, colors) {
 function spawn(dt) {
   const w = window.innerWidth, h = window.innerHeight;
   if (ambient) {
-    ambientAcc += dt * Math.min(9, (w * h) / 110000);
+    ambientAcc += dt * Math.min(2, (w * h) / 450000);
     while (ambientAcc > 1) {
       ambientAcc -= 1;
       const life = rand(5, 9);
@@ -205,8 +220,8 @@ function draw(p) {
       const fade = Math.min(1, (1 - k) * 5, k * 3);
       const x = p.x + Math.sin(p.sway) * 14;
       const tw = 0.7 + 0.3 * Math.sin(p.life * 3 + p.seed * 9);
-      glow.put('GLOW', x, p.y, 30 * p.size, 30 * p.size, 0, p.rgb, 0.5 * fade * tw);
-      soft.put('DOT', x, p.y, 3.4 * p.size, 3.4 * p.size, 0, p.rgb, 0.75 * fade);
+      glow.put('GLOW', x, p.y, 14 * p.size, 14 * p.size, 0, p.rgb, 0.1 * fade * tw);
+      soft.put('DOT', x, p.y, 2.4 * p.size, 2.4 * p.size, 0, p.rgb, 0.25 * fade);
       break;
     }
     case 'confetti': {
@@ -224,7 +239,7 @@ function draw(p) {
 
 function onPress(e) {
   const btn = e.target.closest?.('button');
-  if (!btn || btn.disabled) return;
+  if (!menuParticles || !btn || btn.disabled) return;
   const cs = getComputedStyle(btn);
   const bg = cs.backgroundColor;
   const clear = !bg || bg === 'transparent' || /rgba\(.*,\s*0\)$/.test(bg);

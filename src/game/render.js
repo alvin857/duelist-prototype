@@ -58,7 +58,9 @@ export function beginFrame(engine, w, h) {
   // frames the fighters; use the arena's width until then.
   const cv = cam.view ?? cam;
   const span = cv.span ?? engine.arena.minSpan ?? 20;
-  const scale = Math.max(w, h * 0.75) / span;
+  // Tall screens zoom in past the width, but not so far that the sides of the stage (and whoever's on
+  // them) drop out of view on a phone held upright.
+  const scale = Math.max(w, Math.min(h * 0.75, w * 1.1)) / span;
   // Screen shake is a display preference (Settings, off by default).
   const prefs = displayPrefs();
   const shake = prefs.shake ? engine.shake * scale * 0.4 : 0;

@@ -24,7 +24,8 @@ import NewsTicker from './ui/NewsTicker.jsx';
 import SettingsMenu, { MATCH_RULES } from './ui/Settings.jsx';
 import Leaderboard from './ui/Leaderboard.jsx';
 import Setup from './ui/Setup.jsx';
-import { uiAmbient } from './ui/uiParticles.js';
+import { coarsePointer, enterMatchDisplay, leaveMatchDisplay } from './ui/mobile.js';
+import { setMenuParticles, uiAmbient } from './ui/uiParticles.js';
 import StageMount from './ui/stage/StageMount.jsx';
 import { wipe } from './ui/stage/wipe.js';
 import useMatchEvents from './ui/useMatchEvents.js';
@@ -38,7 +39,6 @@ const save = (k, v) => {
 };
 
 
-const coarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
 const LOCAL = { bot: [0], pvp: [0, 1], cpu: [] };
 
 export default function App() {
@@ -47,7 +47,7 @@ export default function App() {
     const q = new URLSearchParams(location.search);
     return q.get('room') ? 'online' : q.get('shop') === 'coins' ? 'shop' : 'menu';
   });
-  const [settings, setSettingsRaw] = useState(() => ({ ...DEFAULT_SETTINGS, Arcade: true, ...load('settings', {}) }));
+  const [settings, setSettingsRaw] = useState(() => ({ ...DEFAULT_SETTINGS, Arcade: true, ...(coarsePointer ? { Effects: 'medium' } : {}), ...load('settings', {}) }));
   // Match rules from game setup (v11; earlier versions kept them in settings, so missing ones start
   // from there).
   const [rules, setRulesRaw] = useState(() => ({
@@ -99,6 +99,7 @@ export default function App() {
     document.documentElement.classList.toggle('lefty', !!settings.LeftHanded);
     document.documentElement.classList.toggle('calm', !!settings.ReduceFlashing);
   }, [settings.UiScale, settings.TouchSize, settings.TouchOpacity, settings.LeftHanded, settings.ReduceFlashing]);
+  useEffect(() => { if (screen === 'menu') leaveMatchDisplay(); }, [screen]);
   // Scene music (in a match, the arena track starts with each round's event).
   useEffect(() => {
     if (screen === 'menu' || screen === 'catalog' || screen === 'shop' || screen === 'skins' || screen === 'quests' || screen === 'news') playMusic('menu');
@@ -106,6 +107,7 @@ export default function App() {
   }, [screen]);
 
   // Drifting UI motes on the menu screens (the Pixi overlay in uiParticles.js).
+  useEffect(() => setMenuParticles(settings.MenuParticles !== false), [settings.MenuParticles]);
   useEffect(() => {
     uiAmbient(screen === 'menu' || screen === 'setup' || screen === 'catalog' || screen === 'shop' || screen === 'skins' || screen === 'quests' || screen === 'news');
   }, [screen]);
@@ -132,6 +134,7 @@ export default function App() {
   const controlMode = settings.Arcade === false ? 'classic' : 'arcade';
 
   const startMatch = () => {
+    if (settings.FullscreenMatches !== false) enterMatchDisplay();
     leaveMatch();
     const next = {
       settings: { ...settings, ...rules },
@@ -193,6 +196,7 @@ export default function App() {
           reward={reward}
           you={local.length === 1 ? local[0] : null}
         />
+        {touch && <div className="rotate-hint" aria-hidden="true">Turn your phone sideways for a wider view</div>}
         {controls && <ControlsIntro touch={touch} classic={config.controlMode === 'classic'} twoPlayer={config.mode === 'pvp'} onClose={() => setControls(false)} />}
         {touch && !paused && !controls && (
           config.mode === 'pvp' ? (
@@ -212,7 +216,7 @@ export default function App() {
       <MainMenu
         legacy={!!settings.LegacyMenu}
         onMode={(mode) => setScreen('setup', () => setSetup((s) => ({ ...s, mode })))}
-        onOnline={() => setScreen('online')}
+        onOnline={() => { if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); }}
         onSettings={() => setPanel('settings')}
         onAccount={() => setPanel('account')}
         onShop={() => setScreen('shop', () => setShopTab('offers'))}

@@ -42,7 +42,7 @@ const ICONS = {
 // public/clips: short recordings of the game made for each screen), restarted from the beginning
 // each time. Clips download only once the pointer first reaches the Menus panel.
 const CLIP_DIR = `${import.meta.env.BASE_URL}clips/`;
-const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce), (hover: none)').matches;
 
 function Tile({ icon, label, clip, unread, onClick }) {
   const video = useRef(null);
@@ -63,6 +63,7 @@ function Tile({ icon, label, clip, unread, onClick }) {
 
 // Fetch every tile clip the first time the pointer enters the panel, so hovers start at once.
 function preloadClips(e) {
+  if (calm()) return;
   for (const v of e.currentTarget.querySelectorAll('video.io-tile-clip')) {
     if (v.preload !== 'auto') { v.preload = 'auto'; v.load(); }
   }

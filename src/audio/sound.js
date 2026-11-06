@@ -14,7 +14,7 @@ const lastPlayed = new Map();
 export function initAudio() {
   if (typeof window === 'undefined') return null;
   if (ctx) {
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state !== 'running') ctx.resume(); // also iOS's 'interrupted', after a call
     return ctx;
   }
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -42,6 +42,13 @@ export function initAudio() {
 if (typeof window !== 'undefined') {
   const unlock = () => initAudio();
   window.addEventListener('pointerdown', unlock);
+  window.addEventListener('touchend', unlock); // what iOS Safari counts as a tap for starting audio
+  // Leaving for another app: the music stops with the game, and picks up again on return.
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.visibilityState === 'hidden') ctx.suspend();
+    else ctx.resume();
+  });
   window.addEventListener('keydown', unlock);
   window.addEventListener('click', (e) => {
     const b = e.target.closest?.('button');

@@ -22,6 +22,7 @@ const TABS = [
       { key: 'ReduceFlashing', label: 'Reduce flashing', kind: 'toggle', def: false, desc: 'Removes white screen flashes, impact flashes and the GO! / GAME! flash, and dims lightning. Recommended if flashing lights bother you.' },
       { key: 'PixiRenderer', label: 'PixiJS renderer', kind: 'toggle', def: true, desc: 'Draw the game with WebGL (PixiJS). Off uses the slower Canvas 2D renderer.' },
       { key: 'LegacyMenu', label: 'Static menu background', kind: 'toggle', def: false, desc: 'Hide the live CPU battle behind the main menu (lighter on slow devices).' },
+      { key: 'MenuParticles', label: 'Menu particles', kind: 'toggle', def: true, desc: 'Faint particles drifting over the menus, and sparks when you press a button.' },
     ],
   },
   {
@@ -37,6 +38,7 @@ const TABS = [
     key: 'controls', label: 'Controls', keys: true, rows: [
       { key: 'Arcade', label: 'Arcade controls', kind: 'toggle', def: true, desc: 'Aim with the mouse and attack with buttons. Off: the classic drag-the-weapon controls.' },
       { key: 'touch', label: 'On-screen joysticks', kind: 'toggle', def: false, desc: 'Touch controls drawn over the game (on by default on phones and tablets).' },
+      { key: 'FullscreenMatches', label: 'Fullscreen on phones', kind: 'toggle', def: true, desc: 'On phones and tablets, go fullscreen and sideways for matches where the browser allows it (not on iPhones).' },
       { key: 'TouchSize', label: 'Joystick size', kind: 'step', min: 0.75, max: 1.5, step: 0.25, fmt: pct, def: 1, desc: 'Size of the on-screen sticks and buttons.' },
       { key: 'TouchOpacity', label: 'Joystick opacity', kind: 'step', min: 0.3, max: 1, step: 0.1, fmt: pct, def: 1, desc: 'Lower it to see more of the arena behind the sticks.' },
       { key: 'LeftHanded', label: 'Left-handed sticks', kind: 'toggle', def: false, desc: 'Swap the sticks: aim and attack on the left, move on the right.' },
