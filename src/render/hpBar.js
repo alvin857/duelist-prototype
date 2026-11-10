@@ -86,7 +86,7 @@ export function hpBarParts(p, w, h, time = now()) {
   const add = (x, y, ww, hh, color, alpha = 1) => { if (ww > 0.2 && hh > 0 && alpha > 0.01) parts.push({ x, y, w: ww, h: hh, color, alpha }); };
   const low = s.fill <= 0.25 && s.fill > 0;
   const pulse = low ? 0.5 + 0.5 * Math.sin(time * 12) : 0;
-  add(0, 0, w, h, low ? `rgb(${110 + pulse * 50},16,22)` : '#5a1018');
+  add(0, 0, w, h, low ? `rgb(${30 + pulse * 45},6,10)` : '#120609'); // empty part: near-black so the fill stands out
   add(w * s.fill, 0, w * (s.drag - s.fill), h, '#fff1c2', 0.95); // drag chunk
   add(w * s.fill, 0, w * (s.heal - s.fill), h, '#b9ffb0', 0.75); // heal ghost
   add(0, 0, w * s.fill, h, hpColor(s.fill));
