@@ -15,6 +15,7 @@ export const NEWS = [
 
 // CHANGES: newest first, [version, what changed].
 export const CHANGES = [
+  ['v27', 'Livelier HP bars: hits flash and shake them, knock chips off, and the lost health drains away behind a trailing bar. The bar shifts from green to red as it drops. Falling into the water no longer sets off the K.O. blast.'],
   ['v26', 'New music for the menus and for battles, plus new sounds for menu buttons, the Play button and winning a match.'],
   ['v25', 'A cleaner match setup: the arena you pick is now the background, with simpler weapon cards and the rules tucked into their own popup.'],
   ['v24', 'The Killing Spree Contest: top the K.O.s leaderboard by the end of the year to get a skin or weapon of your own added to the game! Plus a scrolling news bar on the main menu, and the News button glows when there’s something new to read.'],

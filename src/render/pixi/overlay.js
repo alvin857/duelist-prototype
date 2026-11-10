@@ -1,4 +1,5 @@
 import { hatTop } from '../../game/cosmetics/draw.js';
+import { hpBarParts } from '../hpBar.js';
 import { drawAbilityPanels, drawStickman, screenFlashes, tagLabel, worldToScreen } from '../../game/render.js';
 
 // Native screen-space overlay (CSS pixels), drawn like render.js drawScreenOverlay:
@@ -74,9 +75,11 @@ export class OverlayLayer {
       if (!s) return;
       const w = 58, h = 7;
       const x = Math.round(s.x - w / 2), y = Math.round(s.y - 18);
-      g.rect(x - 2, y - 2, w + 4, h + 4).fill(OUTLINE);
-      g.rect(x, y, w, h).fill('#8a1414');
-      g.rect(x, y, w * Math.max(0, p.hp), h).fill('#35d84a');
+      const bar = hpBarParts(p, w, h); // v27: drag, flash, shake, chips (src/render/hpBar.js)
+      const bx = x + bar.dx, by = y + bar.dy;
+      g.rect(bx - 2, by - 2, w + 4, h + 4).fill(bar.low ? { color: 0xff3a3a, alpha: 0.35 + 0.5 * bar.pulse } : OUTLINE);
+      if (bar.low) g.rect(bx - 1, by - 1, w + 2, h + 2).fill(OUTLINE);
+      for (const r of bar.parts) g.rect(bx + r.x, by + r.y, r.w, r.h).fill({ color: r.color, alpha: r.alpha });
       // special recharge, in the ready ability's colour once ready
       const charge = p.readyColor ? 1 : p.charge ?? 0;
       g.rect(x - 2, y + h + 1, w + 4, 5).fill(OUTLINE);

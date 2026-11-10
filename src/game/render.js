@@ -7,6 +7,7 @@ import { MAP_ART } from './mapArt.js';
 import { drawWeapon } from './weaponArt.js';
 import { drawCape, drawGloves, drawHat, drawLooksTrail, hatTop } from './cosmetics/draw.js';
 import { displayPrefs, visibleParticles } from '../render/prefs.js';
+import { hpBarParts } from '../render/hpBar.js';
 
 // Visual style follows community-wiki screenshots: flat-colour stickmen with a dark outline
 // (S_PlayerController.OutlineSprites), round heads, chunky limbs, and themed arenas.
@@ -1017,7 +1018,7 @@ function drawShieldRing(ctx, p) {
 }
 
 // Overhead tag in screen pixels (stays readable at any zoom): name in the fighter's colour, the
-// HP bar (green over dark red, after the wiki screenshots), the special recharge bar, and jump /
+// HP bar (src/render/hpBar.js: drains with a drag, flashes and shakes on hits), the special recharge bar, and jump /
 // shield charge. Fighters played on this screen get a bobbing pointer ("YOU", or P1 / P2).
 const TAG_FONT = "'Lilita One', 'Arial Rounded MT Bold', sans-serif";
 function drawTag(ctx, engine, p, label, names) {
@@ -1028,10 +1029,12 @@ function drawTag(ctx, engine, p, label, names) {
   const w = 58, h = 7;
   const x = Math.round(s.x - w / 2), y = Math.round(s.y - 18);
   ctx.save();
-  ctx.fillStyle = OUTLINE;
-  ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
-  ctx.fillStyle = '#8a1414'; ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = '#35d84a'; ctx.fillRect(x, y, w * Math.max(0, p.hp), h);
+  const bar = hpBarParts(p, w, h); // v27: drag, flash, shake, chips (src/render/hpBar.js)
+  const bx = x + bar.dx, by = y + bar.dy;
+  if (bar.low) { ctx.globalAlpha = 0.35 + 0.5 * bar.pulse; ctx.fillStyle = '#ff3a3a'; ctx.fillRect(bx - 2, by - 2, w + 4, h + 4); ctx.globalAlpha = 1; ctx.fillStyle = OUTLINE; ctx.fillRect(bx - 1, by - 1, w + 2, h + 2); }
+  else { ctx.fillStyle = OUTLINE; ctx.fillRect(bx - 2, by - 2, w + 4, h + 4); }
+  for (const r of bar.parts) { ctx.globalAlpha = r.alpha; ctx.fillStyle = r.color; ctx.fillRect(bx + r.x, by + r.y, r.w, r.h); }
+  ctx.globalAlpha = 1;
   // special recharge, in the ready ability's colour once ready
   const charge = p.readyColor ? 1 : p.charge ?? 0;
   ctx.fillStyle = OUTLINE; ctx.fillRect(x - 2, y + h + 1, w + 4, 5);

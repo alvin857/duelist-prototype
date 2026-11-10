@@ -570,10 +570,13 @@ export class Engine {
         this.addEffect({ kind: 'text', x: c.x, y: Math.max(this.hazardY, c.y) + 3, text: 'RING OUT!', color: p.color, life: 1.2, max: 1.2 });
         this.sound('splash', c);
         this.sound('cheer', c);
-        // K.O. blast from the screen edge nearest the fall, and a camera punch.
-        this.addEffect({ kind: 'koblast', x: c.x, y: c.y, color: p.color, life: 0.8, max: 0.8 });
-        this.addEffect({ kind: 'cam', x: c.x, y: Math.max(c.y, this.hazardY + 2), k: 0.8, life: 0.45, max: 0.45 });
-        this.shake = 0.5;
+        // Lava: K.O. blast from the screen edge nearest the fall, and a camera punch. A fall into
+        // water (v27) is just the splash, no K.O. effect.
+        if (lava) {
+          this.addEffect({ kind: 'koblast', x: c.x, y: c.y, color: p.color, life: 0.8, max: 0.8 });
+          this.addEffect({ kind: 'cam', x: c.x, y: Math.max(c.y, this.hazardY + 2), k: 0.8, life: 0.45, max: 0.45 });
+          this.shake = 0.5;
+        }
         this.eliminated(p, null, true);
         this.onEvent({ type: 'hit', hp: this.players.map((q) => q.hp) });
       }

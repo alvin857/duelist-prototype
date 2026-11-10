@@ -191,6 +191,9 @@ Because trained bots kite well with ranged weapons, a per-weapon damage multipli
   - Weapon swing trails, and sparkles on a weapon whose special is ready.
   - Streak, star and smoke particles, plus shockwave rings on big hits, specials and explosions.
   - Pop-up K.O.! and RING OUT! callouts, and a red pulse on low-health fighters.
+  - Overhead HP bars (`src/render/hpBar.js`): the fill shifts from green through yellow to red,
+    a hit flashes and shakes the bar and knocks chips off it, the lost chunk lingers pale and then
+    drags down to the new HP, heals grow in smoothly, and the bar's frame pulses red below 25%.
   - Ambient particles in each arena: petals, stardust, blowing sand, train smoke, embers, clouds,
     snow, welding sparks and graveyard wisps.
   - Online, the server sends the same sound and particle events, so everyone sees and hears them.
@@ -198,7 +201,8 @@ Because trained bots kite well with ranged weapons, a per-weapon damage multipli
   - Frames every fighter plus where they're heading, zooming out fast when they spread apart and
     easing back in slowly; it stays inside the stage and snaps to the new spawns each round.
   - Big hits and K.O.s punch the zoom in toward the impact for a moment.
-  - A ring-out fires a burst of the fighter's colour in from the nearest screen edge.
+  - A ring-out into lava fires a burst of the fighter's colour in from the nearest screen edge;
+    a fall into water is just the splash.
   - Fighters knocked out of view appear in a bubble at the screen edge, pointing toward them.
   - When one fighter is left, the camera eases in on the winner.
   - Fighters launched by a hard hit trail smoke.
