@@ -25,6 +25,7 @@ import PerfMeter from './PerfMeter.jsx';
 import KillFeed from './KillFeed.jsx';
 import { accountNow, authToken, useAccount } from '../account/account.js';
 import { apiUrl } from '../account/api.js';
+import { Avatar, LevelBadge } from './Profile.jsx';
 
 const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
@@ -232,9 +233,10 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
           <ul className="lobby-slots">
             {room.players.map((p) => (
               <li key={p.slot} className={`lobby-slot ${p.slot === room.you ? 'me' : ''}`} style={{ '--team': p.color }}>
+                <Avatar avatar={p.avatar} size={44} className="lobby-avatar" ring={p.color} />
                 <div className="lobby-slot-art">{p.random ? <RandomPreview /> : <WeaponPreview weaponKey={p.weapon} color={p.color} />}</div>
                 <div className="lobby-slot-text">
-                  <b>{p.name}{p.slot === room.you && <i>you</i>}{p.host && <i>host</i>}{p.bot && <i>CPU</i>}<PingTag ms={p.ping} /></b>
+                  <b>{p.name}{p.lv && <LevelBadge level={p.lv} size={22} />}{p.slot === room.you && <i>you</i>}{p.host && <i>host</i>}{p.bot && <i>CPU</i>}<PingTag ms={p.ping} /></b>
                   <small>{p.random ? 'Random each round' : WEAPONS[p.weapon]?.name}</small>
                 </div>
                 {p.bot && isHost && (

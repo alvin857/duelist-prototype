@@ -15,6 +15,7 @@ export const NEWS = [
 
 // CHANGES: newest first, [version, what changed].
 export const CHANGES = [
+  ['v28', 'Levels! Earn XP from K.O.s, wins and matches to level up, each level a little harder than the last. A new full-screen account page with a Profile tab: your level, upcoming level rewards, lifetime stats, favourite weapon and event K.O.s. Pick a profile picture: it shows in online lobbies and on your plate in matches, with your weapon’s name under your name. Tap anyone on the leaderboard to see their profile, and there’s a new Level board. Names are now up to 15 characters.'],
   ['v27', 'Livelier HP bars: hits flash and shake them, knock chips off, and the lost health drains away behind a trailing bar. The bar shifts from green to red as it drops. Falling into the water no longer sets off the K.O. blast.'],
   ['v26', 'New music for the menus and for battles, plus new sounds for menu buttons, the Play button and winning a match.'],
   ['v25', 'A cleaner match setup: the arena you pick is now the background, with simpler weapon cards and the rules tucked into their own popup.'],

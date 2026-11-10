@@ -7,7 +7,8 @@ import { api } from './api.js';
 // The player's account (v11), shared by every screen:
 //   { status: 'loading' | 'playtest' | 'signed-in' | 'guest', name, coins, owned: Set, offline,
 //     google (signs in with Google), hasPassword, googleClientId (null: no Google sign-in here),
-//     cosmetics: Set, looks: { hat, cape, gloves, trail } (worn; v19) }
+//     cosmetics: Set, looks: { hat, cape, gloves, trail, avatar } (worn; v19),
+//     profile: { level, stats, events, favorite, … } (v27, server accounts.js profileOf), xp }
 // Playtest servers sign everyone in as admin (every weapon). Guests (not signed in, or the server
 // can't be reached) play with the starter weapons and earn nothing: coins live on the server.
 const TOKEN = 'authToken';
@@ -38,7 +39,7 @@ function fromServer(a, offline = false) {
   const cosmetics = new Set(a.cosmetics ?? []);
   const looks = cleanLooks(a.equipped, cosmetics);
   write(CACHE, JSON.stringify({ name: a.name, owned: a.owned, cosmetics: [...cosmetics], looks }));
-  return { status: 'signed-in', name: a.name, coins: a.coins, owned: new Set(a.owned), cosmetics, looks, offline, google: !!a.google, hasPassword: a.hasPassword !== false, halloweenKos: a.halloweenKos ?? 0 };
+  return { status: 'signed-in', name: a.name, coins: a.coins, owned: new Set(a.owned), cosmetics, looks, offline, google: !!a.google, hasPassword: a.hasPassword !== false, halloweenKos: a.halloweenKos ?? 0, profile: a.profile ?? null };
 }
 
 // Whether this server offers Google sign-in (its OAuth client ID).
@@ -146,6 +147,7 @@ export async function openBox() {
 // ---- Shop and cosmetics (v19) -------------------------------------------------------------------
 
 // Wear a cosmetic in its slot (key null: take it off). Shown at once; the server keeps it.
+// slot 'avatar' (v27): the profile picture.
 export async function equip(slot, key) {
   const looks = { ...state.looks };
   if (key) looks[slot] = key; else delete looks[slot];
@@ -160,6 +162,9 @@ export async function buy(kind, key) {
   const res = await api('buy', { token, body: { kind, key } });
   set(fromServer(res.account));
 }
+
+// Anyone's public profile (v27): { name, avatar, level, stats, events, favorite, ranks, … }.
+export const loadProfile = (name) => api(`profile?name=${encodeURIComponent(name)}`).then((r) => r.profile);
 
 // Today's daily offers: { resetsAt, cards: [{ flipped, kind, key, off, base, price, bought, owned }] }.
 export const loadOffers = () => api('offers', { token });

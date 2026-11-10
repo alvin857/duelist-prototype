@@ -210,6 +210,22 @@ Because trained bots kite well with ranged weapons, a per-weapon damage multipli
   and card entrances, a pulsing GO / START button, score pops and GG confetti. Motion is turned
   off when the system asks for reduced motion.
 
+## Levels and profiles
+- **Levels** (`src/game/levels.js`): K.O.s (20 XP), wins (60 XP) and matches of 20 s or more
+  (10 XP) earn XP, in 1-player games (scaled by CPU difficulty) and online. Instant KO games give
+  none. Each level needs 12% more XP than the one before (100 XP for level 2), up to level 100.
+  Accounts from before levels start with 20 XP per K.O. they already had. No level rewards yet:
+  the Profile tab's rewards track shows the milestones (every 5 levels) where they'll be claimed.
+- **Profile pictures** (`src/game/avatars.js`): twelve drawn faces every account owns, worn as
+  `looks.avatar`. Shown on the in-game fighter plate (the weapon's name sits under the player's
+  name), in online lobbies, on the main menu's account button and on profiles. CPUs get the robot.
+- **Account page** (the account button on the main menu): nearly full screen, with a Profile tab
+  (level and XP, rewards track, profile picture, lifetime stats, favourite weapon, event K.O.s such
+  as Halloween 2026) and an Account tab (coins, sign-in methods, password and account management).
+- **Leaderboard:** a Level board joins K.O.s, weapons and coins; tap any player for their profile
+  (`GET /api/profile?name=`).
+- Player names are 3–15 characters (online names too).
+
 ## UI
 Screens are redrawn after reference images on the Supreme Duelist community wiki
 (supreme-duelist-community-wiki.fandom.com): the main menu, the weapon and map selection cards,

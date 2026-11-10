@@ -8,6 +8,8 @@ import { ITCH_URL, SITE_URL, onItch } from '../site.js';
 import { CHANGES, WHATS_NEW, newsUnread } from '../news.js';
 import { CoinGlyph } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
+import { Avatar, LevelBadge } from './Profile.jsx';
+import { levelColor } from '../game/levels.js';
 
 // Main menu (v14 .io-game look; v23 layout): the live CPU-vs-CPU match runs behind a blue wash.
 // The logo, play buttons and "What's new" stack down the left, the middle stays open so the
@@ -106,7 +108,12 @@ function AccountBox({ onAccount }) {
   }
   return (
     <button className="io-me" onClick={onAccount}>
-      <span className="io-me-name">{a.name}</span>
+      <span className="io-me-name">
+        <Avatar avatar={a.looks.avatar} size={30} />
+        {a.name}
+        {a.profile && <LevelBadge level={a.profile.level.level} size={26} />}
+      </span>
+      {a.profile && <span className="xp-bar io-me-xp" style={{ '--lv': levelColor(a.profile.level.level) }}><i style={{ width: `${Math.round(a.profile.level.progress * 100)}%` }} /></span>}
       <span className="io-me-stats">
         <span><CoinGlyph size={16} />{a.status === 'playtest' ? '∞' : a.coins ?? '–'}</span>
         <span>{a.owned.size}/{WEAPON_KEYS.length} weapons</span>

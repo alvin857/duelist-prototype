@@ -8,7 +8,11 @@
 //             halloweenKos  special: given for HALLOWEEN_KOS K.O.s scored during one October
 //   look      what the drawing code (draw.js) needs
 
+import { AVATAR } from '../avatars.js';
+
 export const SLOTS = ['hat', 'cape', 'gloves', 'trail'];
+// The profile picture (v27, src/game/avatars.js) rides along in the outfit as looks.avatar.
+export const AVATAR_SLOT = 'avatar';
 export const SLOT_NAMES = { hat: 'Hats', cape: 'Capes', gloves: 'Gloves', trail: 'Trails' };
 
 // price: coins in the shop (special: not sold).
@@ -83,7 +87,7 @@ export function howToGet(c) {
   return `${coins[0].toUpperCase()}${coins.slice(1)}.`;
 }
 
-// An outfit ({ hat, cape, gloves, trail } of keys) with anything unknown, mis-slotted or not owned
+// An outfit ({ hat, cape, gloves, trail, avatar } of keys) with anything unknown, mis-slotted or not owned
 // removed. owned: Set of keys, or null for "owns everything".
 export function cleanLooks(looks, owned = null) {
   const out = {};
@@ -93,6 +97,7 @@ export function cleanLooks(looks, owned = null) {
     const c = typeof key === 'string' ? COSMETIC[key] : null;
     if (c && c.slot === slot && (!owned || owned.has(key))) out[slot] = key;
   }
+  if (typeof looks.avatar === 'string' && AVATAR[looks.avatar]) out.avatar = looks.avatar; // every account owns them all
   return out;
 }
 

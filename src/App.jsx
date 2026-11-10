@@ -126,10 +126,13 @@ export default function App() {
     const engine = engineRef.current;
     if (!r || r.paid || !engine) return Promise.resolve(null);
     r.paid = true;
-    const stats = { survived: engine.stats.survived[0], kills: engine.stats.kills[0], won };
+    const stats = { survived: engine.stats.survived[0], kills: engine.stats.kills[0], won, weapon: engine.players[0]?.weaponKey };
     return r.id.then((id) => endMatch(id, stats));
   };
-  const leaveMatch = () => payout(false).then((res) => { if (res?.coins) setToast(`+${res.coins} coins`); });
+  const leaveMatch = () => payout(false).then((res) => {
+    const bits = [res?.coins && `+${res.coins} coins`, res?.xp && `+${res.xp} XP`, res?.levelUp && `Level ${res.levelUp}!`].filter(Boolean);
+    if (bits.length) setToast(bits.join(' · '));
+  });
   const controlMode = settings.Arcade === false ? 'classic' : 'arcade';
 
   const startMatch = () => {

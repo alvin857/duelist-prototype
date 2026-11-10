@@ -12,7 +12,7 @@ import { WEAPONS } from '../game/weapons/index.js';
 export const TICK = 0.02; // server step (s)
 export const SNAPSHOT_EVERY = 2; // steps per snapshot
 export const PART_NAMES = Object.keys(RIG.parts);
-export const MAX_NAME = 16;
+export const MAX_NAME = 15; // v27 (was 16)
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -135,6 +135,7 @@ export class PlayerView {
     this.name = info.name;
     this.color = info.color;
     this.looks = info.looks ?? {};
+    this.isBot = !!info.bot;
     this.arcade = arcade;
     this.parts = Object.fromEntries(PART_NAMES.map((n) => [n, { body: new BodyView(), def: RIG.parts[n] }]));
     this.bout = new BodyView();

@@ -4,6 +4,8 @@ import { uiBurst, uiConfetti, uiParticlesActive } from './uiParticles.js';
 import { setResults, stageAnnounce } from './stage/stage.js';
 import { useStageReady } from './stage/StageMount.jsx';
 import { WeaponPreview } from './Previews.jsx';
+import { LevelBadge } from './Profile.jsx';
+import { levelColor, levelInfo } from '../game/levels.js';
 
 const HomeGlyph = () => (
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 11 L12 4 L20 11 M6.5 9.5 V20 H17.5 V9.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" /></svg>
@@ -109,9 +111,38 @@ export function RewardLine({ reward }) {
   if (reward.note) return <div className="sl-reward muted"><span>{reward.note}</span></div>;
   const detail = reward.parts.filter(([, c]) => c > 0).map(([l, c]) => `${l} ${+c.toFixed(1)}`).join(' · ');
   return (
-    <div className="sl-reward">
-      <CoinGlyph size={26} /><b>+{reward.coins}</b>
-      <span>{detail || 'nothing this time'}{rewardNote(reward)}</span>
+    <>
+      <div className="sl-reward">
+        <CoinGlyph size={26} /><b>+{reward.coins}</b>
+        <span>{detail || 'nothing this time'}{rewardNote(reward)}</span>
+      </div>
+      <XpLine reward={reward} />
+    </>
+  );
+}
+
+// The match's XP (v27): the level bar fills from where it was to where it is now, and flashes on a
+// level up.
+function XpLine({ reward }) {
+  const lv = reward.account?.profile?.level;
+  const [shown, setShown] = useState(null);
+  const before = lv ? levelInfo(lv.xp - (reward.xp ?? 0)) : null;
+  useEffect(() => {
+    if (!lv) return undefined;
+    const id = setTimeout(() => setShown(lv), 350);
+    return () => clearTimeout(id);
+  }, [lv]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!lv || reward.xp == null) return null;
+  const now = shown ?? before;
+  const up = shown && reward.levelUp;
+  const detail = (reward.xpParts ?? []).filter(([, v]) => v > 0).map(([l, v]) => `${l} ${v}`).join(' · ');
+  return (
+    <div className={`sl-reward xp-line ${up ? 'level-up' : ''}`} style={{ '--lv': levelColor(now.level) }}>
+      <LevelBadge level={now.level} size={34} />
+      <div className="xp-line-main">
+        <div className="xp-line-top"><b>+{reward.xp} XP</b><span>{up ? `Level up! Level ${reward.levelUp}` : detail || 'no XP this time'}</span></div>
+        <div className="xp-bar"><i style={{ width: `${Math.round(now.progress * 100)}%` }} /></div>
+      </div>
     </div>
   );
 }

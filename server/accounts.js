@@ -27,6 +27,12 @@
 //   takes them back when the payment is refunded or disputed (given back if a dispute is won).
 //   Admin players (adminplayers.json, a list of account names): may turn on "All weapons" in an
 //   online room they host, which lets everyone in it pick any weapon. Re-read on every join.
+//   Levels and profiles (v27, src/game/levels.js): K.O.s, wins and finished matches pay XP
+//   (u.xp); u.stats keeps lifetime numbers (matches, wins, online / 1-player K.O.s, time played,
+//   coins earned, quests), u.events K.O.s per event (halloween2026, …) and u.weaponKos K.O.s per
+//   weapon. GET /api/profile?name= is anyone's public profile (leaderboard clicks); the
+//   leaderboard ranks levels too. The profile picture is looks.avatar (/api/equip, slot avatar).
+//   Names: 3–15 characters since v27 (older 16-character names keep working).
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -40,6 +46,8 @@ import { WEAPONS, WEAPON_KEYS } from '../src/game/weapons/index.js';
 import { COSMETIC, COSMETIC_KEYS, HALLOWEEN_KOS, SLOTS, WEAPON_PRICE, basePrice, cleanLooks, dealOffers, forSale, nextOfferReset, offerDay, offerPrice, priceOf } from '../src/game/cosmetics/catalog.js';
 import { GOOGLE_CLIENT_ID, verifyGoogleToken } from './google.js';
 import { QUESTS, QUEST_BY_ID, WIN_ROUNDS, questPeriod } from '../src/game/quests.js';
+import { XP, levelInfo, matchXp } from '../src/game/levels.js';
+import { AVATAR } from '../src/game/avatars.js';
 
 const scryptAsync = promisify(scrypt);
 export const PLAYTEST = /^(1|true|yes)$/i.test(process.env.PLAYTEST ?? '');
@@ -47,9 +55,10 @@ const FILE = process.env.ACCOUNTS_FILE || join(dirname(fileURLToPath(import.meta
 const MAX_SESSIONS = 10;
 const MATCH_TTL = 3 * 3600e3;
 const ADMIN_PLAYERS = join(dirname(fileURLToPath(import.meta.url)), 'adminplayers.json');
-const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
+const NAME_RE = /^[A-Za-z0-9_]{3,15}$/;
+const NAME_RULE = 'Name: 3–15 letters, digits or _';
 
-const ADMIN = { name: 'admin', admin: true, coins: null, owned: WEAPON_KEYS, cosmetics: COSMETIC_KEYS, equipped: {} };
+const ADMIN = { name: 'admin', admin: true, coins: null, owned: WEAPON_KEYS, cosmetics: COSMETIC_KEYS, equipped: {}, profile: null };
 
 // ---- Store -------------------------------------------------------------------------------------
 // payments: Stripe session id → { user, coins, cents, at, pi (payment intent), removed (coins due
@@ -83,6 +92,21 @@ function persist() {
   if (changed) persist();
 }
 
+// v27: accounts from before levels start with XP for the K.O.s they already have, and October's
+// count (u.halloween) is kept for good as an event total.
+{
+  let changed = false;
+  for (const u of Object.values(db.users)) {
+    if (!Number.isFinite(u.xp)) { u.xp = (u.kills ?? 0) * XP.ko; changed = true; }
+    if (u.halloween?.kos) {
+      const k = `halloween${u.halloween.year}`;
+      u.events ??= {};
+      if ((u.events[k] ?? 0) < u.halloween.kos) { u.events[k] = u.halloween.kos; changed = true; }
+    }
+  }
+  if (changed) persist();
+}
+
 // A restart (deploy.sh, systemd) doesn't lose the last changes: save them before exiting.
 for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { if (saveTimer) save(); process.exit(0); });
 
@@ -101,13 +125,67 @@ function halloweenKos(u, now = new Date()) {
 }
 
 // Count K.O.s on the account (leaderboard, quests, and in October towards the Ghost Cape).
-function addKos(u, n) {
+// o: { online, weapon, quests (false: Instant KO, leaderboard only) }
+function addKos(u, n, { online = false, weapon = null, quests = true } = {}) {
   if (!n) return;
   u.kills = (u.kills ?? 0) + n;
+  const st = statsOf(u);
+  st[online ? 'onlineKos' : 'botKos'] += n;
+  if (typeof weapon === 'string' && WEAPONS[weapon]) {
+    u.weaponKos ??= {};
+    u.weaponKos[weapon] = (u.weaponKos[weapon] ?? 0) + n;
+  }
+  if (!quests) return;
   const now = new Date();
-  if (now.getUTCMonth() === 9) u.halloween = { year: now.getUTCFullYear(), kos: halloweenKos(u, now) + n };
+  if (now.getUTCMonth() === 9) {
+    u.halloween = { year: now.getUTCFullYear(), kos: halloweenKos(u, now) + n };
+    u.events ??= {};
+    u.events[`halloween${u.halloween.year}`] = u.halloween.kos;
+  }
   questProgress(u, { kos: n });
   grant(u);
+}
+
+// ---- Levels and lifetime stats (v27) -----------------------------------------------------------
+function statsOf(u) {
+  u.stats ??= {};
+  for (const k of ['matches', 'wins', 'onlineMatches', 'onlineWins', 'botKos', 'onlineKos', 'seconds', 'coinsEarned', 'quests', 'bestKos']) u.stats[k] ??= 0;
+  return u.stats;
+}
+function addXp(u, n) {
+  if (n > 0) u.xp = (Number.isFinite(u.xp) ? u.xp : 0) + Math.round(n);
+}
+
+// The weapon with the most K.O.s.
+function favoriteWeapon(u) {
+  let best = null;
+  for (const [k, n] of Object.entries(u.weaponKos ?? {})) if (WEAPONS[k] && (!best || n > best.kos)) best = { key: k, name: WEAPONS[k].name, kos: n };
+  return best;
+}
+
+// What anyone may see about an account (profile tab, leaderboard clicks).
+function profileOf(u) {
+  const st = statsOf(u);
+  const events = Object.entries(u.events ?? {}).map(([k, kos]) => {
+    const m = /^([a-z]+)(\d{4})$/.exec(k);
+    return { key: k, name: m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}` : k, kos };
+  }).sort((a, b) => b.key.localeCompare(a.key));
+  const all = ranked();
+  const rank = (k) => all[k].indexOf(u) + 1 || null;
+  return {
+    name: u.name,
+    avatar: AVATAR[u.equipped?.avatar] ? u.equipped.avatar : null,
+    level: levelInfo(u.xp ?? 0),
+    created: u.created ?? null,
+    google: !!u.google,
+    kills: u.kills ?? 0,
+    weapons: u.owned.length,
+    cosmetics: (u.cosmetics ?? []).length,
+    stats: { ...st },
+    events,
+    favorite: favoriteWeapon(u),
+    ranks: { kills: rank('kills'), level: rank('level'), weapons: rank('weapons') },
+  };
 }
 
 // ---- Quests (v21) ------------------------------------------------------------------------------
@@ -127,8 +205,25 @@ function questProgress(u, { kos = 0, wins = 0 }) {
   persist();
 }
 // A won game counts for the win quests when it was played to WIN_ROUNDS or more.
-export function creditWin(u, rounds) {
-  if (u && rounds >= WIN_ROUNDS) questProgress(u, { wins: 1 });
+// online: an online match (v27: counts its win and pays the win XP here; a 1-player match does
+// that in match/end).
+export function creditWin(u, rounds, { online = false } = {}) {
+  if (!u) return;
+  if (online) { statsOf(u).onlineWins++; addXp(u, XP.win); boardCache = null; persist(); }
+  if (rounds >= WIN_ROUNDS) questProgress(u, { wins: 1 });
+}
+
+// An account's level (online lobbies).
+export const accountLevel = (u) => levelInfo(u.xp ?? 0).level;
+
+// An online match ended with this account in it (v27: lifetime stats, XP for playing).
+export function creditOnlineMatch(u, seconds) {
+  if (!u) return;
+  const st = statsOf(u);
+  st.onlineMatches++;
+  st.seconds += Math.max(0, Math.round(seconds));
+  if (seconds >= 20) addXp(u, XP.played);
+  persist();
 }
 
 function questsView(u) {
@@ -148,6 +243,7 @@ const publicView = (u) => {
   return {
     name: u.name, admin: false, coins: u.coins, owned: u.owned, kills: u.kills ?? 0, google: !!u.google, hasPassword: !!u.hash,
     cosmetics: u.cosmetics, equipped: cleanLooks(u.equipped, new Set(u.cosmetics)), halloweenKos: halloweenKos(u),
+    profile: profileOf(u),
   };
 };
 const googleUser = (sub) => Object.values(db.users).find((x) => x.google === sub) ?? null;
@@ -220,17 +316,19 @@ export function looksFor(token, looks) {
 
 // An online K.O. scored by a signed-in player (counted by the game server itself). Instant KO
 // games count on the leaderboard but not for quests.
-export function creditKill(u, { instantKO = false } = {}) {
+export function creditKill(u, { instantKO = false, weapon = null } = {}) {
   if (!u) return;
-  if (instantKO) u.kills = (u.kills ?? 0) + 1;
-  else addKos(u, 1);
+  addKos(u, 1, { online: true, weapon, quests: !instantKO });
+  if (!instantKO) addXp(u, XP.ko);
   boardCache = null;
   persist();
 }
 
 // ---- Leaderboard -------------------------------------------------------------------------------
 const BOARD_SIZE = 25;
-const STATS = { kills: (u) => u.kills ?? 0, weapons: (u) => u.owned.length, coins: (u) => u.coins };
+const STATS = { kills: (u) => u.kills ?? 0, level: (u) => u.xp ?? 0, weapons: (u) => u.owned.length, coins: (u) => u.coins };
+// What a board row shows (level: the level, ranked by XP underneath).
+const SHOWN = { level: (u) => levelInfo(u.xp ?? 0).level };
 let boardCache = null; // { at, ranked: { stat: [user…] } }
 function ranked() {
   if (boardCache && Date.now() - boardCache.at < 10e3) return boardCache.ranked;
@@ -245,7 +343,7 @@ function leaderboard(me) {
   const boards = {};
   for (const [k, f] of Object.entries(STATS)) {
     const list = all[k];
-    const row = (u, i) => ({ rank: i + 1, name: u.name, value: f(u) });
+    const row = (u, i) => ({ rank: i + 1, name: u.name, value: (SHOWN[k] ?? f)(u), avatar: u.equipped?.avatar ?? null });
     const i = me ? list.indexOf(me) : -1;
     boards[k] = { top: list.slice(0, BOARD_SIZE).map(row), you: i >= 0 ? row(me, i) : null };
   }
@@ -299,6 +397,10 @@ async function route(req, res, path) {
   const ip = req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress;
   if (path === 'config') return send(res, 200, { playtest: PLAYTEST, boxCost: BOX_COST, weaponPrice: WEAPON_PRICE, googleClientId: PLAYTEST ? null : GOOGLE_CLIENT_ID || null, payments: paymentsOn && !PLAYTEST });
   if (path === 'leaderboard') return send(res, 200, leaderboard(userFor(req)));
+  if (path === 'profile') {
+    const p = db.users[String(new URL(req.url, 'http://x').searchParams.get('name') ?? '').toLowerCase()];
+    return p ? send(res, 200, { profile: profileOf(p) }) : send(res, 404, { error: 'No such player' });
+  }
 
   if (path === 'signup' || path === 'login') {
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
@@ -308,7 +410,7 @@ async function route(req, res, path) {
     if (typeof name !== 'string' || typeof password !== 'string') return send(res, 400, { error: 'Name and password required' });
     const key = name.toLowerCase();
     if (path === 'signup') {
-      if (!NAME_RE.test(name)) return send(res, 400, { error: 'Name: 3–16 letters, digits or _' });
+      if (!NAME_RE.test(name)) return send(res, 400, { error: NAME_RULE });
       if (password.length < 6 || password.length > 128) return send(res, 400, { error: 'Password: at least 6 characters' });
       if (db.users[key] || key === 'admin') return send(res, 409, { error: 'That name is taken' });
       const u = { name, ...(await hashPassword(password)), coins: 0, owned: [...STARTER_WEAPONS], cosmetics: [], equipped: {}, created: Date.now(), sessions: [] };
@@ -333,7 +435,7 @@ async function route(req, res, path) {
     if (!u) {
       if (typeof body.name !== 'string') return send(res, 200, { needName: true, suggestion: suggestName(g.name) });
       const name = body.name;
-      if (!NAME_RE.test(name)) return send(res, 400, { error: 'Name: 3–16 letters, digits or _' });
+      if (!NAME_RE.test(name)) return send(res, 400, { error: NAME_RULE });
       if (db.users[name.toLowerCase()] || name.toLowerCase() === 'admin') return send(res, 409, { error: 'That name is taken' });
       u = { name, google: g.sub, coins: 0, owned: [...STARTER_WEAPONS], cosmetics: [], equipped: {}, created: Date.now(), sessions: [] };
       db.users[name.toLowerCase()] = u;
@@ -434,18 +536,29 @@ async function route(req, res, path) {
       instantKO: m.instantKO,
       damage: m.damage,
     });
+    const survived = num(body.survived, elapsed);
+    const xp = matchXp({ kills, won, survived: elapsed, botLevel: m.botLevel, instantKO: m.instantKO });
+    let levelUp = null;
     if (u) {
+      const before = levelInfo(u.xp ?? 0).level;
       u.coins += result.coins;
-      if (m.instantKO) u.kills = (u.kills ?? 0) + kills; // on the leaderboard, but no quest progress
-      else {
-        addKos(u, kills);
-        // a win needs time for its rounds (a few seconds each at the very least)
-        if (won && m.gameMode === 'classic' && elapsed >= m.rounds * 4) creditWin(u, m.rounds);
-      }
+      const st = statsOf(u);
+      st.matches++;
+      if (won) st.wins++;
+      st.seconds += Math.round(Math.min(elapsed, Math.max(survived, 0)) || 0);
+      st.coinsEarned += result.coins;
+      st.bestKos = Math.max(st.bestKos, kills);
+      // Instant KO: on the leaderboard, but no quest progress
+      addKos(u, kills, { weapon: body.weapon, quests: !m.instantKO });
+      // a win needs time for its rounds (a few seconds each at the very least)
+      if (!m.instantKO && won && m.gameMode === 'classic' && elapsed >= m.rounds * 4) creditWin(u, m.rounds);
+      addXp(u, xp.xp);
+      const after = levelInfo(u.xp).level;
+      if (after > before) levelUp = after;
       boardCache = null;
       persist();
     }
-    return send(res, 200, { ...result, account: acct() });
+    return send(res, 200, { ...result, xp: xp.xp, xpParts: xp.parts, levelUp, account: acct() });
   }
 
   // The classic box: a classic weapon the account doesn't own yet.
@@ -487,12 +600,23 @@ async function route(req, res, path) {
     if (q[d.kind] < d.goal) return send(res, 400, { error: 'Not finished yet' });
     q.claimed.push(d.id);
     u.coins += d.coins;
+    statsOf(u).quests++;
+    statsOf(u).coinsEarned += d.coins;
     boardCache = null;
     persist();
     return send(res, 200, { ...questsView(u), account: acct(), coins: d.coins });
   }
 
   // ---- Cosmetics and the shop (v19) ----
+  if (path === 'equip' && body.slot === 'avatar') {
+    if (!u) return send(res, 200, { account: acct() }); // playtest admin: worn locally
+    if (body.key !== null && !AVATAR[body.key]) return send(res, 400, { error: 'Unknown profile picture' });
+    u.equipped = { ...cleanLooks(u.equipped, new Set(u.cosmetics)), avatar: body.key ?? undefined };
+    if (!body.key) delete u.equipped.avatar;
+    boardCache = null;
+    persist();
+    return send(res, 200, { account: acct() });
+  }
   if (path === 'equip') {
     const slot = SLOTS.includes(body.slot) ? body.slot : null;
     if (!slot) return send(res, 400, { error: 'Unknown slot' });

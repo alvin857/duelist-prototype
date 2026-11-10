@@ -1,9 +1,12 @@
 import { useState } from 'react';
-import { changePassword, deleteAccount, linkGoogle, signIn, signInWithGoogle, signOut, signOutEverywhere, signUp, useAccount } from '../account/account.js';
+import { changePassword, deleteAccount, equip, linkGoogle, signIn, signInWithGoogle, signOut, signOutEverywhere, signUp, useAccount } from '../account/account.js';
 import GoogleButton from './GoogleButton.jsx';
 import { privacyUrl } from '../account/api.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
 import { CoinGlyph, Modal, ModalHead, Seg } from './sleek.jsx';
+import { COSMETICS } from '../game/cosmetics/catalog.js';
+import { levelColor } from '../game/levels.js';
+import { Avatar, AvatarPicker, Highlights, LevelCard, ProfileHeader, RewardsTrack, StatGrid } from './Profile.jsx';
 
 // A first-time Google sign-in: pick the player name (Google's name suggested), then create.
 function GoogleName({ pending, onCancel }) {
@@ -18,9 +21,9 @@ function GoogleName({ pending, onCancel }) {
   };
   return (
     <form className="sl-form" onSubmit={submit}>
-      <p className="sl-note">Signed in with Google. Pick the name other players will see (3–16 letters, digits or _).</p>
+      <p className="sl-note">Signed in with Google. Pick the name other players will see (3–15 letters, digits or _).</p>
       <label className="sl-field"><span className="sl-label">Player name</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={16} autoCapitalize="off" spellCheck={false} autoFocus />
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={15} autoCapitalize="off" spellCheck={false} autoFocus />
       </label>
       {error && <p className="sl-note warn">{error}</p>}
       <button className="sl-btn primary" disabled={busy || name.trim().length < 3}>Create account</button>
@@ -54,7 +57,7 @@ function SignInForm({ offline }) {
       {!offline && <div className="io-or" aria-hidden="true"><span>or</span></div>}
       <Seg label="Sign in or create an account" value={mode} onChange={(m) => { setMode(m); setError(''); }} options={[['login', 'Sign in'], ['signup', 'Create account']]} />
       <label className="sl-field"><span className="sl-label">Name</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={16} autoComplete="username" autoCapitalize="off" spellCheck={false} />
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={15} autoComplete="username" autoCapitalize="off" spellCheck={false} />
       </label>
       <label className="sl-field"><span className="sl-label">Password</span>
         <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={128} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
@@ -156,7 +159,7 @@ function Manage() {
 }
 
 // The account's contents: sign-in form for guests; for an account, its coins and weapons, sign
-// out, and account management. Shown in the account panel and Settings → Account.
+// out, and account management. Shown in the account panel's Account tab and Settings → Account.
 export function AccountBody() {
   const a = useAccount();
   if (a.status === 'playtest') {
@@ -177,13 +180,96 @@ export function AccountBody() {
   );
 }
 
-export default function AccountPanel({ onClose }) {
+// Account tab (v27): who you are and how you sign in, on the left; managing the account on the
+// right.
+function AccountTab() {
+  const a = useAccount();
+  if (a.status !== 'signed-in') return <div className="ac-narrow"><AccountBody /></div>;
+  const p = a.profile;
+  return (
+    <div className="ac-grid">
+      <section className="ac-card">
+        <div className="ac-who">
+          <Avatar avatar={a.looks.avatar} size={72} ring={p ? levelColor(p.level.level) : null} />
+          <div>
+            <span className="sl-kicker">Signed in as</span>
+            <h3 className="ac-name">{a.name}</h3>
+            {p && <span className="sl-note">Level {p.level.level}{p.created ? ` · member since ${new Date(p.created).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}` : ''}</span>}
+          </div>
+        </div>
+        <div className="sl-stats">
+          <div><span className="sl-label">Coins</span><b><CoinGlyph size={22} />{a.coins ?? '–'}</b></div>
+          <div><span className="sl-label">Weapons</span><b>{a.owned.size}<small>/{WEAPON_KEYS.length}</small></b></div>
+          <div><span className="sl-label">Skins</span><b>{a.cosmetics.size}<small>/{COSMETICS.length}</small></b></div>
+          <div><span className="sl-label">Sign-in</span><b className="ac-signin">{[a.hasPassword && 'Password', a.google && 'Google'].filter(Boolean).join(' + ') || '–'}</b></div>
+        </div>
+        {a.offline && <p className="sl-note warn">Can’t reach the game server: playing offline, no coins until it’s back.</p>}
+        <button className="sl-btn" onClick={signOut}>Sign out</button>
+      </section>
+      <section className="ac-card">
+        <h3 className="ac-h">Security</h3>
+        {!a.offline && a.googleClientId && <GoogleLink linked={a.google} />}
+        {!a.offline ? <Manage /> : <p className="sl-note">Account settings need the game server.</p>}
+        <p className="sl-note"><a href={privacyUrl()} target="_blank" rel="noopener noreferrer">Privacy policy</a></p>
+      </section>
+    </div>
+  );
+}
+
+// Profile tab (v27): your level and rewards track, profile picture, lifetime stats.
+function ProfileTab({ onTab }) {
+  const a = useAccount();
+  if (a.status === 'playtest') return <p className="sl-note ac-narrow">Playtest server: the admin account has no profile. Sign in on stickmen.party to level up.</p>;
+  if (a.status !== 'signed-in' || !a.profile) {
+    return (
+      <div className="ac-narrow pf-guest">
+        <Avatar avatar={null} size={96} />
+        <h3>Your profile</h3>
+        <p className="sl-note">Sign in to level up, pick a profile picture and keep your lifetime stats.</p>
+        <button className="sl-btn primary" onClick={() => onTab('account')}>Sign in</button>
+      </div>
+    );
+  }
+  const p = { ...a.profile, avatar: a.looks.avatar ?? a.profile.avatar };
+  return (
+    <div className="pf-layout">
+      <div className="pf-col">
+        <ProfileHeader profile={p} you />
+        <LevelCard level={p.level} />
+        <RewardsTrack level={p.level.level} />
+      </div>
+      <div className="pf-col">
+        <section className="pf-section">
+          <header className="pf-section-head"><h3>Profile picture</h3><span className="sl-note">Shown in online lobbies and on your fighter plate in matches</span></header>
+          <AvatarPicker value={a.looks.avatar} onPick={(k) => equip('avatar', k)} />
+        </section>
+        <section className="pf-section">
+          <header className="pf-section-head"><h3>Lifetime stats</h3></header>
+          <StatGrid profile={p} />
+          <Highlights profile={p} />
+        </section>
+      </div>
+    </div>
+  );
+}
+
+const TABS = [['profile', 'Profile'], ['account', 'Account']];
+
+export default function AccountPanel({ onClose, tab: startTab }) {
   const a = useAccount();
   const signedIn = a.status === 'signed-in' || a.status === 'playtest';
+  const [tab, setTab] = useState(startTab ?? (a.status === 'signed-in' ? 'profile' : 'account'));
   return (
     <Modal onClose={onClose} className="account-modal" label="Account">
       <ModalHead kicker="Account" title={signedIn ? a.name : 'Welcome'} onClose={onClose} />
-      <AccountBody />
+      <nav className="sl-seg ac-tabs" role="tablist">
+        {TABS.map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
+        ))}
+      </nav>
+      <div className="ac-body">
+        {tab === 'account' ? <AccountTab /> : <ProfileTab onTab={setTab} />}
+      </div>
     </Modal>
   );
 }

@@ -23,7 +23,7 @@ import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { donePage } from './payments.js';
-import { PLAYTEST, accountFor, creditKill, creditWin, handleApi, isAdminPlayer, looksFor, ownedFor } from './accounts.js';
+import { PLAYTEST, accountFor, accountLevel, creditKill, creditOnlineMatch, creditWin, handleApi, isAdminPlayer, looksFor, ownedFor } from './accounts.js';
 import { ARENAS } from '../src/game/arenas.js';
 import { DEFAULT_SETTINGS } from '../src/game/constants.js';
 import { COLORS, Engine, MAX_PLAYERS } from '../src/game/engine.js';
@@ -176,8 +176,15 @@ function roomInfo(room, c) {
     t: 'room', code: room.code, you: c.slot, admin: !!c.admin, host: room.hostId, state: room.state, config: room.config, quick: room.quick, public: room.public,
     countdown: room.autoAt ? Math.max(0, room.autoAt - Date.now()) : null,
     vote: room.vote ? { yes: room.slots.map((s, i) => (room.vote.yes.has(s.clientId) ? i : -1)).filter((i) => i >= 0), need: humansOf(room).length, left: Math.max(0, room.vote.deadline - Date.now()) } : null,
-    players: room.slots.map((s, i) => ({ slot: i, name: s.name, weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, human: s.clientId !== null, color: COLORS[i], host: s.clientId === room.hostId, ping: pingOf(room, s) })),
+    players: room.slots.map((s, i) => ({ slot: i, name: s.name, ...slotProfile(room, s), weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, human: s.clientId !== null, color: COLORS[i], host: s.clientId === room.hostId, ping: pingOf(room, s) })),
   };
+}
+
+// A slot's profile picture and level for the lobby (v27; CPUs get the robot).
+function slotProfile(room, s) {
+  if (s.bot) return { avatar: 'robot', lv: null };
+  const c = s.clientId !== null ? room.clients.get(s.clientId) : null;
+  return { avatar: c?.looks?.avatar ?? null, lv: c?.account ? accountLevel(c.account) : null };
 }
 
 // Quick-match rooms start by themselves a few seconds after a second player shows up.
@@ -354,8 +361,12 @@ function tick(room, step) {
     const accountOf = (slot) => { const s = room.slots[slot]; return s && s.clientId !== null ? room.clients.get(s.clientId)?.account : null; };
     const rules = room.config.settings;
     for (const e of events) {
-      if (e.type === 'elim' && e.by !== null && e.by !== e.player) creditKill(accountOf(e.by), { instantKO: !!rules.InstantKO });
-      if (e.type === 'ko' && e.matchWinner !== null && room.config.gameMode === 'classic' && !rules.InstantKO) creditWin(accountOf(e.matchWinner), rules.winScore);
+      if (e.type === 'elim' && e.by !== null && e.by !== e.player) creditKill(accountOf(e.by), { instantKO: !!rules.InstantKO, weapon: engine.players[e.by]?.weaponKey });
+      if (e.type === 'ko' && e.matchWinner !== null && !rules.InstantKO) {
+        // v27: the win (XP, lifetime stats; quests only for classic) and a finished match for everyone
+        creditWin(accountOf(e.matchWinner), room.config.gameMode === 'classic' ? rules.winScore : 0, { online: true });
+        room.slots.forEach((_, i) => creditOnlineMatch(accountOf(i), engine.time));
+      }
     }
     const msg = encodeSnapshot(engine, step, events);
     if (step % 50 === 0) msg.pg = room.slots.map((s) => pingOf(room, s));
