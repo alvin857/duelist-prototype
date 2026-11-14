@@ -142,7 +142,8 @@ function AccountBox({ onAccount }) {
 // bar, and a stickman's arms holding it from below, round hands gripping the sides over the bezel
 // so they never cover the screen. The arms live in a fixed layer (so they can reach off the bottom
 // of the screen without making the menu scroll), placed over the phone by measuring it, and moves
-// with it: the phone and the arm share the same rise-in, a very slight bob and the press dip.
+// with it: the phone and the arm share the same rise-in, a slow, slight sideways sway (no
+// up-and-down bob, which made the text shimmer) and the press dip.
 
 function Clock() {
   const fmt = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '');
@@ -190,7 +191,7 @@ function PhoneArms({ phone }) {
   const color = COLORS[0];
   // One arm, straight down from behind the phone (its hand is hidden behind it), so only the arm
   // shows below. Twice a fighter's limb thickness.
-  const t = Math.max(26, Math.min(40, w * 0.085));
+  const t = Math.max(39, Math.min(60, w * 0.13));
   const below = box.vh - box.y - h + 60; // from the phone's bottom to past the screen's
   const x = w * 0.5;
   const d = `M${x} ${h * 0.7} L${x} ${h + below}`;

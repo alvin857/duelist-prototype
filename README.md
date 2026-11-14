@@ -255,7 +255,8 @@ Because trained bots kite well with ranged weapons, a per-weapon damage multipli
   status bar (live clock, signal, wifi, battery, a camera island) and a home bar. A stickman holds
   it from below: one thick arm runs straight down from behind the phone, so only the arm shows under
   it. The arm is drawn in a fixed layer behind the menu, measured to the phone's column, and shares
-  its animations: it rises in, bobs very slightly, and dips while a button is pressed.
+  its animations: it rises in, sways slowly and slightly from side to side, and dips while a button
+  is pressed.
   Settings → Video → **Phone menu** turns it off.
 
 ## Community (v29)
