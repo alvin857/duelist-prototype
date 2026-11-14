@@ -32,6 +32,10 @@ import { DEFAULT_SETTINGS } from '../src/game/constants.js';
 import { COLORS, Engine, MAX_PLAYERS } from '../src/game/engine.js';
 import { WEAPONS, WEAPON_KEYS } from '../src/game/weapons/index.js';
 import { SNAPSHOT_EVERY, TICK, cleanName, encodeSnapshot } from '../src/net/protocol.js';
+import { isProfane } from '../src/game/profanity.js';
+
+// An online player's name, with profanity replaced by "Player".
+const safeName = (raw) => { const n = cleanName(raw); return n && !isProfane(n) ? n : 'Player'; };
 
 const PORT = Number(process.env.PORT) || 8787;
 const ROOT = resolve(process.env.STATIC_DIR || join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')); // STATIC_DIR: tests
@@ -407,7 +411,7 @@ function onMessage(c, m) {
       if (rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'Server is full.' });
       const r = createRoom(c);
       identify(c, m);
-      joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon, r));
+      joinRoom(r, c, safeName(m.name), ownWeapon(c, m.weapon, r));
       return;
     }
     case 'quick': {
@@ -416,7 +420,7 @@ function onMessage(c, m) {
       if (!open && rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'Server is full.' });
       const r = open ?? createRoom(c, true);
       identify(c, m);
-      joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon, r));
+      joinRoom(r, c, safeName(m.name), ownWeapon(c, m.weapon, r));
       scheduleAutoStart(r);
       broadcastRoom(r);
       return;
@@ -433,7 +437,7 @@ function onMessage(c, m) {
       const r = rooms.get(String(m.code ?? '').toUpperCase().trim());
       if (!r) return send(c, { t: 'error', msg: 'No room with that code.' });
       identify(c, m);
-      joinRoom(r, c, cleanName(m.name) || 'Player', ownWeapon(c, m.weapon, r));
+      joinRoom(r, c, safeName(m.name), ownWeapon(c, m.weapon, r));
       return;
     }
     case 'leave': leave(c); return;

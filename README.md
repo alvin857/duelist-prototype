@@ -225,6 +225,11 @@ Because trained bots kite well with ranged weapons, a per-weapon damage multipli
 - **Leaderboard:** a Level board joins K.O.s, weapons and coins; tap any player for their profile
   (`GET /api/profile?name=`).
 - Player names are 3–15 characters (online names too).
+- **Name filter** (`src/game/profanity.js`): new account names (password or Google sign-up) and
+  online room names are checked for profanity and slurs, including spaced-out, repeated-letter and
+  look-alike spellings ("f_u_c_k", "sh1t", "shiiit"). Short words that hide inside ordinary ones
+  ("ass" in "Assassin") are only blocked as a separate part of the name. A blocked account name is
+  refused; a blocked online name becomes "Player".
 
 ## Friends (v30)
 - **Friends** (`src/ui/Friends.jsx`, `src/account/friends.js`): add a player by name (Friends tile

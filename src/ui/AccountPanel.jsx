@@ -8,6 +8,7 @@ import { COSMETICS } from '../game/cosmetics/catalog.js';
 import { levelColor } from '../game/levels.js';
 import { INVITE_COINS, INVITE_LEVEL, inviteLink } from '../game/invites.js';
 import { SITE_URL } from '../site.js';
+import { PROFANE_NAME, isProfane } from '../game/profanity.js';
 import LookPreview from './LookPreview.jsx';
 import { Avatar, AvatarPicker, FriendsSection, Highlights, LevelCard, ProfileHeader, RewardsTrack, StatGrid } from './Profile.jsx';
 
@@ -19,6 +20,7 @@ function GoogleName({ pending, onCancel }) {
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setError('');
+    if (isProfane(name.trim())) { setError(PROFANE_NAME); setBusy(false); return; }
     try { await signInWithGoogle(pending.credential, name.trim()); } catch (err) { setError(err.message); }
     setBusy(false);
   };
@@ -46,6 +48,7 @@ function SignInForm({ offline }) {
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setError('');
+    if (mode === 'signup' && isProfane(name.trim())) { setError(PROFANE_NAME); setBusy(false); return; }
     try { await (mode === 'login' ? signIn : signUp)(name.trim(), password); setPassword(''); } catch (err) { setError(err.message); }
     setBusy(false);
   };

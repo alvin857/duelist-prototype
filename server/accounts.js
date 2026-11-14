@@ -32,7 +32,8 @@
 //   coins earned, quests), u.events K.O.s per event (halloween2026, …) and u.weaponKos K.O.s per
 //   weapon. GET /api/profile?name= is anyone's public profile (leaderboard clicks); the
 //   leaderboard ranks levels too. The profile picture is looks.avatar (/api/equip, slot avatar).
-//   Names: 3–15 characters since v27 (older 16-character names keep working).
+//   Names: 3–15 characters since v27 (older 16-character names keep working). New names go through
+//   the profanity filter (src/game/profanity.js).
 //   Invite a Friend (v29, src/game/invites.js): every account gets an invite code (u.invite). A
 //   player below INVITE_LEVEL redeems a friend's code once (/api/invite/redeem; u.invitedBy, the
 //   friend's u.invitees); when both reach INVITE_LEVEL each gets INVITE_COINS and the Friendship
@@ -65,6 +66,7 @@ import { GOOGLE_CLIENT_ID, verifyGoogleToken } from './google.js';
 import { QUESTS, QUEST_BY_ID, WIN_ROUNDS, questPeriod } from '../src/game/quests.js';
 import { XP, levelInfo, matchXp } from '../src/game/levels.js';
 import { AVATAR } from '../src/game/avatars.js';
+import { PROFANE_NAME, isProfane } from '../src/game/profanity.js';
 import { CODE_CHARS, CODE_LEN, INVITE_CHARM, INVITE_COINS, INVITE_LEVEL, cleanCode } from '../src/game/invites.js';
 
 const scryptAsync = promisify(scrypt);
@@ -444,7 +446,8 @@ const googleUser = (sub) => Object.values(db.users).find((x) => x.google === sub
 
 // A free player name from a Google profile name ("Ana María" → "AnaMaria", "AnaMaria2", …).
 function suggestName(raw) {
-  const base = (raw.normalize('NFKD').replace(/[^A-Za-z0-9_]/g, '') || 'Player').slice(0, 12).padEnd(3, '0');
+  let base = (raw.normalize('NFKD').replace(/[^A-Za-z0-9_]/g, '') || 'Player').slice(0, 12).padEnd(3, '0');
+  if (isProfane(base)) base = 'Player';
   for (let n = 0; n < 1000; n++) {
     const name = n ? `${base}${n + 1}` : base;
     if (!db.users[name.toLowerCase()] && name.toLowerCase() !== 'admin') return name;
@@ -616,6 +619,7 @@ async function route(req, res, path) {
     const key = name.toLowerCase();
     if (path === 'signup') {
       if (!NAME_RE.test(name)) return send(res, 400, { error: NAME_RULE });
+      if (isProfane(name)) return send(res, 400, { error: PROFANE_NAME });
       if (password.length < 6 || password.length > 128) return send(res, 400, { error: 'Password: at least 6 characters' });
       if (db.users[key] || key === 'admin') return send(res, 409, { error: 'That name is taken' });
       const u = { name, ...(await hashPassword(password)), coins: 0, owned: [...STARTER_WEAPONS], cosmetics: [], equipped: {}, created: Date.now(), sessions: [] };
@@ -641,6 +645,7 @@ async function route(req, res, path) {
       if (typeof body.name !== 'string') return send(res, 200, { needName: true, suggestion: suggestName(g.name) });
       const name = body.name;
       if (!NAME_RE.test(name)) return send(res, 400, { error: NAME_RULE });
+      if (isProfane(name)) return send(res, 400, { error: PROFANE_NAME });
       if (db.users[name.toLowerCase()] || name.toLowerCase() === 'admin') return send(res, 409, { error: 'That name is taken' });
       u = { name, google: g.sub, coins: 0, owned: [...STARTER_WEAPONS], cosmetics: [], equipped: {}, created: Date.now(), sessions: [] };
       db.users[name.toLowerCase()] = u;
