@@ -243,6 +243,8 @@ Because trained bots kite well with ranged weapons, a per-weapon damage multipli
 - **Lobby visibility:** Public (Open lobbies, for everyone), Friends (listed for the friends of
   anyone in the room, and joinable from their friends list) or Private (code only). The lobby
   browser shows **Friends' lobbies** first (`GET /api/lobbies` with a sign-in token adds `friends`).
+- **Profiles** show a player's friends (count, and the top 24 by level); tap one to open their
+  profile.
 - **Leaderboard:** an Everyone / Friends switch ranks you among your friends on every board
   (`friendBoards` from `GET /api/leaderboard`).
 - API: `GET /api/friends`, `POST /api/friends/{add,accept,decline,cancel,remove,invite,dismiss}`
@@ -250,10 +252,10 @@ Because trained bots kite well with ranged weapons, a per-weapon damage multipli
 
 ## Phone menu (v30, experimental)
 - On screens at least 901 × 600, the main menu's Menus panel is a phone: bezel, side buttons,
-  status bar (live clock, signal, wifi, battery, a camera island) and a home bar. A stickman's arms
-  hold it from below, round hands gripping the sides over the bezel so they never cover the
-  screen. The arms are drawn in a fixed layer measured to the phone's column, and share its
-  animations: it rises in, sways slowly, and dips (hands squeezing) while a button is pressed.
+  status bar (live clock, signal, wifi, battery, a camera island) and a home bar. A stickman holds
+  it from below: one thick arm runs straight down from behind the phone, so only the arm shows under
+  it. The arm is drawn in a fixed layer behind the menu, measured to the phone's column, and shares
+  its animations: it rises in, bobs very slightly, and dips while a button is pressed.
   Settings → Video → **Phone menu** turns it off.
 
 ## Community (v29)

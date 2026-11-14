@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { COLORS } from '../game/engine.js';
 import { useAccount } from '../account/account.js';
 import { privacyUrl, termsUrl } from '../account/api.js';
@@ -141,8 +141,8 @@ function AccountBox({ onAccount }) {
 // The Menus panel drawn as a phone: bezel, status bar (live clock, signal, wifi, battery), a home
 // bar, and a stickman's arms holding it from below, round hands gripping the sides over the bezel
 // so they never cover the screen. The arms live in a fixed layer (so they can reach off the bottom
-// of the screen without making the menu scroll), placed over the phone by measuring it, and move
-// with it: the phone and the arms share the same rise-in, slow idle sway and press dip.
+// of the screen without making the menu scroll), placed over the phone by measuring it, and moves
+// with it: the phone and the arm share the same rise-in, a very slight bob and the press dip.
 
 function Clock() {
   const fmt = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '');
@@ -169,7 +169,9 @@ function StatusBar() {
 // animation doesn't throw the measurement off), drawn in its coordinates (x: 0 → width, y: 0 → height).
 function PhoneArms({ phone }) {
   const [box, setBox] = useState(null);
-  useLayoutEffect(() => {
+  // A passive effect: the arm comes before the menu in the page, so the phone's column only
+  // exists once everything has mounted.
+  useEffect(() => {
     const el = phone.current;
     if (!el) return undefined;
     const update = () => {
@@ -186,31 +188,18 @@ function PhoneArms({ phone }) {
   if (!box || box.w < 10) return null;
   const { w, h } = box;
   const color = COLORS[0];
-  const t = Math.max(12, Math.min(20, w * 0.045)); // limb thickness, like the fighters'
-  const hr = t * 1.05; // hand radius
-  // Left: hand low on the left edge, forearm down and out to an elbow below the screen.
-  // Right: hand a little higher on the right edge, the arm leaving past the right side.
-  const below = box.vh - box.y - h + 40; // from the phone's bottom to past the screen's
-  const L = { hand: [-hr * 0.35, h * 0.74], elbow: [-w * 0.3, h * 0.97], shoulder: [-w * 0.12, h + below + 260] };
-  const R = { hand: [w + hr * 0.35, h * 0.64], elbow: [w + w * 0.24, h + below * 0.55], shoulder: [w + w * 0.1, h + below + 260] };
-  const arm = (a) => `M${a.hand[0]} ${a.hand[1]} L${a.elbow[0]} ${a.elbow[1]} L${a.shoulder[0]} ${a.shoulder[1]}`;
+  // One arm, straight down from behind the phone (its hand is hidden behind it), so only the arm
+  // shows below. Twice a fighter's limb thickness.
+  const t = Math.max(26, Math.min(40, w * 0.085));
+  const below = box.vh - box.y - h + 60; // from the phone's bottom to past the screen's
+  const x = w * 0.5;
+  const d = `M${x} ${h * 0.7} L${x} ${h + below}`;
   return (
     <div className="ph-arms" aria-hidden="true">
       <div className="ph-rig" style={{ left: box.x, top: box.y, width: w, height: h }}>
         <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} overflow="visible">
-          {[L, R].map((a, i) => (
-            <g key={i} strokeLinecap="round" strokeLinejoin="round" fill="none">
-              <path d={arm(a)} stroke="#141826" strokeWidth={t + 6} />
-              <path d={arm(a)} stroke={color} strokeWidth={t} />
-            </g>
-          ))}
-          {[L, R].map((a, i) => (
-            <g key={i} className={`ph-hand ph-hand-${i ? 'r' : 'l'}`}>
-              <circle cx={a.hand[0]} cy={a.hand[1]} r={hr + 3} fill="#141826" />
-              <circle cx={a.hand[0]} cy={a.hand[1]} r={hr} fill={color} />
-              <circle cx={a.hand[0] - hr * 0.35} cy={a.hand[1] - hr * 0.4} r={hr * 0.28} fill="#fff" opacity="0.35" />
-            </g>
-          ))}
+          <path d={d} stroke="#141826" strokeWidth={t + 8} fill="none" />
+          <path d={d} stroke={color} strokeWidth={t} fill="none" />
         </svg>
       </div>
     </div>
@@ -225,6 +214,7 @@ export default function MainMenu({ legacy = false, phone: phoneOn = true, onMode
       {legacy ? <div className="sl-bg" aria-hidden="true" /> : <MenuBattle />}
       <div className="io-wash" aria-hidden="true" />
       <StageMount />
+      {phoneOn && <PhoneArms phone={phoneRef} />}
       <main className="io-layout">
         <section className="io-left">
           <h1 className="io-logo">Stickmen<span>Party</span></h1>
@@ -266,7 +256,6 @@ export default function MainMenu({ legacy = false, phone: phoneOn = true, onMode
           </div>
         </aside>
       </main>
-      {phoneOn && <PhoneArms phone={phoneRef} />}
       <footer className="io-foot">
         <a href={termsUrl()} target="_blank" rel="noopener noreferrer">Terms &amp; refunds</a>
         <a href={privacyUrl()} target="_blank" rel="noopener noreferrer">Privacy policy</a>

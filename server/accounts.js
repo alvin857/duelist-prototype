@@ -350,6 +350,7 @@ function favoriteWeapon(u) {
   return best;
 }
 
+const PROFILE_FRIENDS = 24;
 // What anyone may see about an account (profile tab, leaderboard clicks).
 function profileOf(u) {
   const st = statsOf(u);
@@ -372,6 +373,11 @@ function profileOf(u) {
     events,
     favorite: favoriteWeapon(u),
     ranks: { kills: rank('kills'), level: rank('level'), weapons: rank('weapons') },
+    // v30: friends, highest level first (the first PROFILE_FRIENDS shown)
+    friendCount: (u.friends ?? []).filter((k) => db.users[k]).length,
+    friends: (u.friends ?? []).map((k) => db.users[k]).filter(Boolean)
+      .sort((a, b) => (b.xp ?? 0) - (a.xp ?? 0) || a.name.localeCompare(b.name)).slice(0, PROFILE_FRIENDS)
+      .map((f) => ({ name: f.name, avatar: AVATAR[f.equipped?.avatar] ? f.equipped.avatar : null, level: levelOf(f) })),
   };
 }
 

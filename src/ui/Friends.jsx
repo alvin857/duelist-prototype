@@ -86,7 +86,7 @@ export default function Friends({ onClose, onJoin, onAccount }) {
           <button className="sl-btn small" onClick={() => setViewing(null)}>‹ Friends</button>
           <button className="sl-x" onClick={onClose} aria-label="Close">✕</button>
         </header>
-        <FriendProfile name={viewing} />
+        <FriendProfile name={viewing} onOpen={setViewing} />
       </Modal>
     );
   }
@@ -154,13 +154,13 @@ export default function Friends({ onClose, onJoin, onAccount }) {
   );
 }
 
-function FriendProfile({ name }) {
+function FriendProfile({ name, onOpen }) {
   const { profile, error } = useProfile(name, loadProfile);
   return (
     <>
       {error && <p className="sl-note warn">{error}</p>}
       {!profile && !error && <p className="sl-note">Loading…</p>}
-      {profile && <><FriendButton name={profile.name} /><ProfileView profile={profile} /></>}
+      {profile && <><FriendButton name={profile.name} /><ProfileView profile={profile} onOpen={onOpen} /></>}
     </>
   );
 }

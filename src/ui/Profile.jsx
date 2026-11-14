@@ -158,13 +158,41 @@ export function ProfileHeader({ profile: p, you = false }) {
   );
 }
 
-export function ProfileView({ profile: p, you = false }) {
+// Friends (v30): their pictures and levels; onOpen(name) opens a friend's profile.
+export function FriendsSection({ profile: p, you = false, onOpen = null }) {
+  const list = p.friends ?? [];
+  const count = p.friendCount ?? list.length;
+  return (
+    <section className="pf-section pf-friends">
+      <header className="pf-section-head">
+        <h3>Friends <small>{count}</small></h3>
+        {count > list.length && <span className="sl-note">Showing the top {list.length} by level</span>}
+      </header>
+      {list.length ? (
+        <ul className="pf-friend-list">
+          {list.map((f) => (
+            <li key={f.name}>
+              <button className="pf-friend" onClick={onOpen ? () => onOpen(f.name) : undefined} disabled={!onOpen} title={`${f.name} · level ${f.level}`}>
+                <Avatar avatar={f.avatar} size={44} ring={levelColor(f.level)} />
+                <span>{f.name}</span>
+                <small>Lv {f.level}</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="sl-note">{you ? 'No friends yet. Add some from the main menu’s Friends tile!' : 'No friends yet.'}</p>}
+    </section>
+  );
+}
+
+export function ProfileView({ profile: p, you = false, onOpen = null }) {
   return (
     <div className="pf-view">
       <ProfileHeader profile={p} you={you} />
       <LevelCard level={p.level ?? levelInfo(0)} />
       <StatGrid profile={p} />
       <Highlights profile={p} />
+      <FriendsSection profile={p} you={you} onOpen={onOpen} />
     </div>
   );
 }

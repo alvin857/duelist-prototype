@@ -9,7 +9,7 @@ import { levelColor } from '../game/levels.js';
 import { INVITE_COINS, INVITE_LEVEL, inviteLink } from '../game/invites.js';
 import { SITE_URL } from '../site.js';
 import LookPreview from './LookPreview.jsx';
-import { Avatar, AvatarPicker, Highlights, LevelCard, ProfileHeader, RewardsTrack, StatGrid } from './Profile.jsx';
+import { Avatar, AvatarPicker, FriendsSection, Highlights, LevelCard, ProfileHeader, RewardsTrack, StatGrid } from './Profile.jsx';
 
 // A first-time Google sign-in: pick the player name (Google's name suggested), then create.
 function GoogleName({ pending, onCancel }) {
@@ -363,6 +363,7 @@ function ProfileTab({ onTab }) {
           <header className="pf-section-head"><h3>Lifetime stats</h3></header>
           <StatGrid profile={p} />
           <Highlights profile={p} />
+          <FriendsSection profile={p} you />
         </section>
       </div>
     </div>

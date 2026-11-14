@@ -41,7 +41,7 @@ export default function Leaderboard({ onClose }) {
     </li>
   );
 
-  if (viewing) return <PlayerProfile name={viewing} you={account.status === 'signed-in' && viewing === account.name} onBack={() => setViewing(null)} onClose={onClose} />;
+  if (viewing) return <PlayerProfile name={viewing} you={account.status === 'signed-in' && viewing.toLowerCase() === account.name.toLowerCase()} onBack={() => setViewing(null)} onClose={onClose} onOpen={setViewing} />;
 
   return (
     <Modal onClose={onClose} className="lb-panel" label="Leaderboard">
@@ -80,7 +80,7 @@ export default function Leaderboard({ onClose }) {
 }
 
 // Someone's profile, opened from the board.
-function PlayerProfile({ name, you, onBack, onClose }) {
+function PlayerProfile({ name, you, onBack, onClose, onOpen }) {
   const { profile, error } = useProfile(name, loadProfile);
   return (
     <Modal onClose={onClose} className="lb-panel lb-profile" label={`${name}'s profile`}>
@@ -90,7 +90,7 @@ function PlayerProfile({ name, you, onBack, onClose }) {
       </header>
       {error && <p className="sl-note warn">{error}</p>}
       {!profile && !error && <p className="sl-note">Loading…</p>}
-      {profile && <>{!you && <FriendButton name={profile.name} />}<ProfileView profile={profile} you={you} /></>}
+      {profile && <>{!you && <FriendButton name={profile.name} />}<ProfileView profile={profile} you={you} onOpen={onOpen} /></>}
     </Modal>
   );
 }

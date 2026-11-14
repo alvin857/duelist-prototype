@@ -1942,20 +1942,19 @@ html.lefty .touch-controls.arcade.right { left: calc(24px + var(--sal)); right: 
   .ph-icons { display: flex; align-items: center; gap: 5px; }
   .ph-icons svg { fill: currentColor; }
   .ph-home { display: block; width: 36%; height: 5px; margin: 10px auto 0; border-radius: 999px; background: rgba(255, 255, 255, 0.8); }
-  .ph-arms { display: block; position: fixed; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+  .ph-arms { display: block; position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+  .io-menu .io-layout { position: relative; z-index: 1; } /* the menu (and phone) over the arm */
   .ph-rig { position: absolute; transform-origin: 50% 80%; }
   .ph-rig svg { position: absolute; inset: 0; overflow: visible; }
-  .ph-hand { transform-box: fill-box; transform-origin: center; transition: scale 0.12s; }
-  /* a press: the phone dips a little and the hands squeeze */
+  /* a press: the phone and arm dip a little */
   .io-phone, .ph-rig { transition: translate 0.1s ease-out; }
   .io-menu:has(.io-phone :is(.io-tile, .io-me, .io-site):active) :is(.io-phone, .ph-rig) { translate: 0 3px; }
-  .io-menu:has(.io-phone :is(.io-tile, .io-me, .io-site):active) .ph-hand { scale: 0.9; }
 }
 @media (min-width: 901px) and (min-height: 600px) and (prefers-reduced-motion: no-preference) {
-  html:not(.calm) .io-phone, html:not(.calm) .ph-rig { animation: ph-up 0.7s cubic-bezier(.2, .9, .3, 1) both, ph-idle 7s ease-in-out 0.7s infinite; }
+  html:not(.calm) .io-phone, html:not(.calm) .ph-rig { animation: ph-up 0.7s cubic-bezier(.2, .9, .3, 1) both, ph-idle 4.5s ease-in-out 0.7s infinite; }
 }
 @keyframes ph-up { from { transform: translateY(80px) rotate(2deg); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes ph-idle { 0%, 100% { transform: none; } 50% { transform: translateY(-5px) rotate(-0.4deg); } }
+@keyframes ph-idle { 0%, 100% { transform: none; } 50% { transform: translateY(-2.5px); } } /* the slightest bob */
 
 /* v30 friends: room invites, join-me cards, friends' lobbies, leaderboard circle */
 .lobby-invite { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--sl-line); }
@@ -1985,3 +1984,16 @@ html.lefty .touch-controls.arcade.right { left: calc(24px + var(--sal)); right: 
   .joinme { animation: joinme-in 0.45s cubic-bezier(.2, .9, .3, 1.2) both; }
   @keyframes joinme-in { from { transform: translateX(-30px) scale(0.95); opacity: 0; } to { transform: none; opacity: 1; } }
 }
+
+/* v30 friends on profiles */
+.pf-section-head h3 small { margin-left: 6px; font: 800 14px var(--sl-display); color: var(--sl-dim); }
+.pf-friend-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.pf-friend {
+  width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 8px; border-radius: 12px;
+  border: 1px solid var(--sl-line); background: rgba(0, 0, 0, 0.22); color: #fff; transition: transform 0.12s, background 0.12s;
+}
+.pf-friend:not(:disabled):hover { transform: translateY(-2px); background: rgba(255, 255, 255, 0.09); cursor: pointer; }
+.pf-friend:disabled { opacity: 1; cursor: default; }
+.pf-friend span { max-width: 100%; font: 800 13px var(--sl-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-friend small { font: 700 11px var(--sl-display); color: var(--sl-dim); }
+.pf-friend .avatar { box-shadow: 0 0 0 3px var(--ring); }
