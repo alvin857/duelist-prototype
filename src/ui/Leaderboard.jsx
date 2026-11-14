@@ -4,6 +4,7 @@ import { authToken, loadProfile, useAccount } from '../account/account.js';
 import { Avatar, LevelBadge, ProfileView, useProfile } from './Profile.jsx';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
 import { Modal, ModalHead } from './sleek.jsx';
+import { FriendButton } from './Friends.jsx';
 
 // Leaderboard (v12): accounts ranked by K.O.s, weapons owned and coins (top 25 each, plus your
 // own rank when you're further down). Ranks come from the account server.
@@ -21,12 +22,14 @@ export default function Leaderboard({ onClose }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [viewing, setViewing] = useState(null); // a player's name
+  const [circle, setCircle] = useState('all'); // v30: 'all' | 'friends' (you and your friends)
   useEffect(() => {
     api('leaderboard', { token: authToken() }).then(setData, (e) => setError(e.message));
   }, [account.status]);
 
   const t = TABS.find((x) => x.key === tab);
-  const board = data?.boards[tab];
+  const friendsOn = circle === 'friends' && !!data?.friendBoards;
+  const board = friendsOn ? data.friendBoards[tab] : data?.boards[tab];
   const mine = (r) => account.status === 'signed-in' && r.name === account.name;
   const row = (r) => (
     <li key={r.rank} className={`lb-row ${r.rank <= 3 ? `lb-top lb-${r.rank}` : ''} ${mine(r) ? 'lb-me' : ''}`}>
@@ -48,16 +51,24 @@ export default function Leaderboard({ onClose }) {
           <button key={x.key} role="tab" aria-selected={x.key === tab} className={x.key === tab ? 'on' : ''} onClick={() => setTab(x.key)}>{x.label}</button>
         ))}
       </div>
+      {data?.friendBoards && (
+        <div className="sl-seg lb-circle" role="radiogroup" aria-label="Who to rank">
+          {[['all', 'Everyone'], ['friends', 'Friends']].map(([k, label]) => (
+            <button key={k} role="radio" aria-checked={circle === k} className={circle === k ? 'on' : ''} onClick={() => setCircle(k)}>{label}</button>
+          ))}
+        </div>
+      )}
       {error && <p className="sl-note warn">{error}</p>}
       {!data && !error && <p className="sl-note">Loading…</p>}
       {board && (
         <>
           <ol className="lb-list">
             {board.top.length ? board.top.map(row) : <li className="sl-note">No players yet. Be the first!</li>}
+            {friendsOn && board.top.length < 2 && <li className="sl-note">Add friends (main menu → Friends) to rank against them here.</li>}
           </ol>
           {board.you && board.you.rank > board.top.length && <ol className="lb-list lb-you">{row(board.you)}</ol>}
           <p className="sl-note">
-            {data.players} player{data.players === 1 ? '' : 's'}
+            {friendsOn ? `You and ${board.top.length - 1} friend${board.top.length === 2 ? '' : 's'}` : `${data.players} player${data.players === 1 ? '' : 's'}`}
             {account.status !== 'signed-in' ? ' · sign in to get on the board' : ''}
             {tab === 'kills' ? ' · K.O.s from 1-player and online matches' : ''}
             {' · tap a player to see their profile'}
@@ -79,7 +90,7 @@ function PlayerProfile({ name, you, onBack, onClose }) {
       </header>
       {error && <p className="sl-note warn">{error}</p>}
       {!profile && !error && <p className="sl-note">Loading…</p>}
-      {profile && <ProfileView profile={profile} you={you} />}
+      {profile && <>{!you && <FriendButton name={profile.name} />}<ProfileView profile={profile} you={you} /></>}
     </Modal>
   );
 }

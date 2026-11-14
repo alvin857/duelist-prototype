@@ -226,6 +226,36 @@ Because trained bots kite well with ranged weapons, a per-weapon damage multipli
   (`GET /api/profile?name=`).
 - Player names are 3–15 characters (online names too).
 
+## Friends (v30)
+- **Friends** (`src/ui/Friends.jsx`, `src/account/friends.js`): add a player by name (Friends tile
+  on the main menu) or with the Add friend button on anyone's leaderboard profile. Requests go
+  both ways (Requests tab, with a red count on the Friends tile); adding someone who already asked
+  you accepts at once. Up to 100 friends and 50 waiting requests. Using an invite code makes the
+  two players friends.
+- **Status:** each friend shows as in an online lobby (with a **Join** button straight into their
+  room), in an online match, online (signed in with the game open in the last 2 minutes; the
+  client polls `GET /api/friends` every 45 s) or offline. The game server reports rooms to the
+  account server (`setRoomLookup`).
+- **Room invites:** the online lobby lists your friends with an **Invite** button (and **Invite
+  all online**). The friend gets a "Join me!" card (bottom left, on every screen but matches and
+  online play) with a Join button straight into the room. Invites live in the account server's
+  memory for 3 minutes and disappear when the room starts or closes; the client polls every 20 s.
+- **Lobby visibility:** Public (Open lobbies, for everyone), Friends (listed for the friends of
+  anyone in the room, and joinable from their friends list) or Private (code only). The lobby
+  browser shows **Friends' lobbies** first (`GET /api/lobbies` with a sign-in token adds `friends`).
+- **Leaderboard:** an Everyone / Friends switch ranks you among your friends on every board
+  (`friendBoards` from `GET /api/leaderboard`).
+- API: `GET /api/friends`, `POST /api/friends/{add,accept,decline,cancel,remove,invite,dismiss}`
+  `{ name }` (invite also takes `{ all: true }`).
+
+## Phone menu (v30, experimental)
+- On screens at least 901 × 600, the main menu's Menus panel is a phone: bezel, side buttons,
+  status bar (live clock, signal, wifi, battery, a camera island) and a home bar. A stickman's arms
+  hold it from below, round hands gripping the sides over the bezel so they never cover the
+  screen. The arms are drawn in a fixed layer measured to the phone's column, and share its
+  animations: it rises in, sways slowly, and dips (hands squeezing) while a button is pressed.
+  Settings → Video → **Phone menu** turns it off.
+
 ## Community (v29)
 - **Discord:** the main menu links the server (`DISCORD_URL` in `src/site.js`) under stickmen.party
   and itch.io.

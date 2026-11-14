@@ -40,14 +40,19 @@ function canvasTex(PIXI, w, h, draw) {
   const cv = document.createElement('canvas');
   cv.width = w; cv.height = h;
   draw(cv.getContext('2d'), w, h);
-  return PIXI.Texture.from(cv);
+  const t = PIXI.Texture.from(cv);
+  t.source.scaleMode = 'linear';
+  return t;
 }
 
 export function makeTextures(PIXI) {
   return {
-    // Light burst: 28 alternating rays fading out from the centre.
-    rays: canvasTex(PIXI, 512, 512, (g, w) => {
+    // Light burst: 28 alternating rays fading out from the centre. v30: drawn at 2048 px with
+    // feathered edges (it's stretched across the whole screen behind GO! / GAME!, where the old
+    // 512 px one went blocky and its edges stair-stepped).
+    rays: canvasTex(PIXI, 2048, 2048, (g, w) => {
       const c = w / 2;
+      g.filter = 'blur(4px)';
       const gr = g.createRadialGradient(c, c, 0, c, c, c);
       gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = gr;

@@ -15,6 +15,9 @@
 //   weapons their account owns (create / quick / join carry its token).
 //   All weapons: a host listed in adminplayers.json can turn it on for their room, and then
 //   everyone in it may pick (and be dealt) any weapon.
+//   Friends (v30): a room's lobby is public (listed for everyone), friends (listed for the friends
+//   of anyone in it, and joinable from their friends list) or private (code only). GET /api/lobbies
+//   with a sign-in token also returns `friends`: lobbies a friend of yours is in.
 //   Prediction: inputs carry the client's step number (sq); snapshots echo, per player, the last
 //   sq applied and how many ticks ago, so the client can reconcile its predicted fighter.
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
@@ -23,7 +26,7 @@ import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { donePage } from './payments.js';
-import { PLAYTEST, accountFor, accountLevel, creditKill, creditOnlineMatch, creditWin, handleApi, isAdminPlayer, looksFor, ownedFor } from './accounts.js';
+import { PLAYTEST, accountFor, accountLevel, creditKill, creditOnlineMatch, creditWin, handleApi, friendsOf, isAdminPlayer, looksFor, ownedFor, setRoomLookup } from './accounts.js';
 import { ARENAS } from '../src/game/arenas.js';
 import { DEFAULT_SETTINGS } from '../src/game/constants.js';
 import { COLORS, Engine, MAX_PLAYERS } from '../src/game/engine.js';
@@ -61,14 +64,19 @@ function privacyPage(file = PRIVACY) {
 }
 
 // Open lobbies for the lobby browser (v21): public rooms waiting in their lobby with room to join.
-function lobbyList() {
+const openTo = (r) => r.state === 'lobby' && r.slots.length < MAX_PLAYERS && humansOf(r).length > 0;
+const accountsIn = (r) => [...r.clients.values()].map((c) => c.account?.name).filter(Boolean);
+function lobbyList(friendKeys = null) {
   return [...rooms.values()]
-    .filter((r) => r.public && r.state === 'lobby' && r.slots.length < MAX_PLAYERS && humansOf(r).length > 0)
+    .filter((r) => openTo(r) && (friendKeys
+      ? (r.public || r.friends) && accountsIn(r).some((n) => friendKeys.has(n.toLowerCase()))
+      : r.public))
     .map((r) => {
       const host = r.slots.find((s) => s.clientId === r.hostId);
       return {
         code: r.code, quick: r.quick, host: host?.name ?? 'Player', players: r.slots.length, humans: humansOf(r).length, max: MAX_PLAYERS,
         mode: r.config.gameMode, arena: r.config.randomArena ? null : r.config.arena, rounds: r.config.settings.winScore,
+        ...(friendKeys ? { friends: accountsIn(r).filter((n) => friendKeys.has(n.toLowerCase())) } : {}),
       };
     })
     .sort((a, b) => b.humans - a.humans || a.code.localeCompare(b.code))
@@ -78,7 +86,9 @@ function lobbyList() {
 const server = createServer((req, res) => {
   if (new URL(req.url, 'http://x').pathname === '/api/lobbies' && req.method === 'GET') {
     res.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'cache-control': 'no-store' });
-    res.end(JSON.stringify({ lobbies: lobbyList() }));
+    const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1] ?? null;
+    const fk = token ? friendsOf(token) : null;
+    res.end(JSON.stringify({ lobbies: lobbyList(), ...(fk?.size ? { friends: lobbyList(fk) } : {}) }));
     return;
   }
   if (handleApi(req, res)) return;
@@ -155,6 +165,7 @@ function createRoom(host, quick = false) {
     code: newCode(),
     quick,
     public: quick,
+    friends: false, // v30: listed for friends of the players in it
     hostId: host.id,
     clients: new Map(),
     slots: [], // { name, weapon, random, clientId | null, bot, level }
@@ -173,7 +184,7 @@ const pingOf = (room, s) => (s.clientId !== null ? room.clients.get(s.clientId)?
 
 function roomInfo(room, c) {
   return {
-    t: 'room', code: room.code, you: c.slot, admin: !!c.admin, host: room.hostId, state: room.state, config: room.config, quick: room.quick, public: room.public,
+    t: 'room', code: room.code, you: c.slot, admin: !!c.admin, host: room.hostId, state: room.state, config: room.config, quick: room.quick, public: room.public, friends: !!room.friends,
     countdown: room.autoAt ? Math.max(0, room.autoAt - Date.now()) : null,
     vote: room.vote ? { yes: room.slots.map((s, i) => (room.vote.yes.has(s.clientId) ? i : -1)).filter((i) => i >= 0), need: humansOf(room).length, left: Math.max(0, room.vote.deadline - Date.now()) } : null,
     players: room.slots.map((s, i) => ({ slot: i, name: s.name, ...slotProfile(room, s), weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, human: s.clientId !== null, color: COLORS[i], host: s.clientId === room.hostId, ping: pingOf(room, s) })),
@@ -442,7 +453,8 @@ function onMessage(c, m) {
       if (typeof m.randomArena === 'boolean') room.config.randomArena = m.randomArena;
       if (m.controlMode === 'arcade' || m.controlMode === 'classic') room.config.controlMode = m.controlMode;
       if (m.gameMode === 'classic' || m.gameMode === 'gunGame') room.config.gameMode = m.gameMode;
-      if (typeof m.public === 'boolean' && !room.quick) room.public = m.public;
+      if (typeof m.public === 'boolean' && !room.quick) { room.public = m.public; if (m.public) room.friends = false; }
+      if (['public', 'friends', 'private'].includes(m.visibility) && !room.quick) { room.public = m.visibility === 'public'; room.friends = m.visibility === 'friends'; }
       // All weapons: only an admin player can turn it on; any host can turn it off, which puts
       // players back on a weapon they own.
       if (m.allWeapons === true && c.admin) room.config.allWeapons = true;
@@ -505,6 +517,16 @@ function onMessage(c, m) {
     default:
   }
 }
+
+// Friends (v30): which room a signed-in player is in, for their friends list.
+setRoomLookup((key) => {
+  for (const r of rooms.values()) {
+    for (const c of r.clients.values()) {
+      if (c.account?.name.toLowerCase() === key) return { code: r.code, state: r.state, open: openTo(r) && (r.public || r.friends) };
+    }
+  }
+  return null;
+});
 
 // ---- Connections -------------------------------------------------------------------------------
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096, perMessageDeflate: { threshold: 1024 } });

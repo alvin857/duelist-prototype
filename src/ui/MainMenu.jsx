@@ -1,4 +1,5 @@
-import { useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { COLORS } from '../game/engine.js';
 import { useAccount } from '../account/account.js';
 import { privacyUrl, termsUrl } from '../account/api.js';
 import GameCanvas from '../GameCanvas.jsx';
@@ -9,6 +10,7 @@ import { CHANGES, WHATS_NEW, newsUnread } from '../news.js';
 import { CoinGlyph } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
 import { Avatar, LevelBadge } from './Profile.jsx';
+import { useFriends } from '../account/friends.js';
 import { levelColor } from '../game/levels.js';
 
 // Main menu (v14 .io-game look; v23 layout): the live CPU-vs-CPU match runs behind a blue wash.
@@ -37,6 +39,7 @@ const ICONS = {
   settings: 'M12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM10.6 2h2.8l.5 2.6 1.8.8 2.2-1.5 2 2-1.5 2.2.8 1.8 2.6.5v2.8l-2.6.5-.8 1.8 1.5 2.2-2 2-2.2-1.5-1.8.8-.5 2.6h-2.8l-.5-2.6-1.8-.8-2.2 1.5-2-2 1.5-2.2-.8-1.8L2 13.4v-2.8l2.6-.5.8-1.8-1.5-2.2 2-2 2.2 1.5 1.8-.8z',
   skins: 'M8.5 3 12 5l3.5-2L21 6.5 18.5 11 17 10v10H7V10l-1.5 1L3 6.5zM12 7.2 9.3 5.6 5.7 7.1l.6 1.1L9 6.7V18h6V6.7l2.7 1.5.6-1.1-3.6-1.5z',
   quests: 'M6 3h10l3 3v15H6zm2 5v2h2V8zm4 0v2h5V8zm-4 4v2h2v-2zm4 0v2h5v-2zm-4 4v2h2v-2zm4 0v2h5v-2z',
+  friends: 'M9 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zm7.5 1.5a2.75 2.75 0 1 1 0 5.5 2.75 2.75 0 0 1 0-5.5zM2 19c0-3.3 3.1-6 7-6s7 2.7 7 6v1H2zm15.2-6.4c2.7.3 4.8 2.4 4.8 5v1.4h-4.2c0-2.5-.2-4.6-.6-6.4z',
   news: 'M4 5h13v13a1 1 0 0 0 2 0V8h2v10a3 3 0 0 1-3 3H6a2 2 0 0 1-2-2zm2 2v4h9V7zm0 6v2h9v-2zm0 4v2h9v-2z',
 };
 
@@ -46,7 +49,7 @@ const ICONS = {
 const CLIP_DIR = `${import.meta.env.BASE_URL}clips/`;
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce), (hover: none)').matches;
 
-function Tile({ icon, label, clip, unread, onClick }) {
+function Tile({ icon, label, clip, unread, badge = 0, onClick }) {
   const video = useRef(null);
   const start = () => {
     const v = video.current;
@@ -59,6 +62,7 @@ function Tile({ icon, label, clip, unread, onClick }) {
     <button className={`io-tile ${unread ? 'news-unread' : ''}`} onClick={onClick} onPointerEnter={start} onPointerLeave={stop} onFocus={start} onBlur={stop}>
       {clip && <video ref={video} className="io-tile-clip" src={`${CLIP_DIR}${clip}.webm`} muted loop playsInline preload="none" aria-hidden="true" />}
       <span className="io-tile-label"><Icon d={ICONS[icon]} /><span>{label}</span></span>
+      {badge > 0 && <i className="io-tile-badge" aria-label={`${badge} new`}>{badge > 9 ? '9+' : badge}</i>}
     </button>
   );
 }
@@ -133,7 +137,89 @@ function AccountBox({ onAccount }) {
   );
 }
 
-export default function MainMenu({ legacy = false, onMode, onOnline, onSettings, onCatalog, onSkins, onQuests, onNews, onAccount, onShop, onLeaderboard }) {
+// ---- Phone menu (v30, experimental) -------------------------------------------------------------
+// The Menus panel drawn as a phone: bezel, status bar (live clock, signal, wifi, battery), a home
+// bar, and a stickman's arms holding it from below, round hands gripping the sides over the bezel
+// so they never cover the screen. The arms live in a fixed layer (so they can reach off the bottom
+// of the screen without making the menu scroll), placed over the phone by measuring it, and move
+// with it: the phone and the arms share the same rise-in, slow idle sway and press dip.
+
+function Clock() {
+  const fmt = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '');
+  const [t, setT] = useState(fmt);
+  useEffect(() => { const id = setInterval(() => setT(fmt()), 15e3); return () => clearInterval(id); }, []);
+  return <span className="ph-time">{t}</span>;
+}
+
+function StatusBar() {
+  return (
+    <div className="ph-status" aria-hidden="true">
+      <Clock />
+      <i className="ph-island" />
+      <span className="ph-icons">
+        <svg viewBox="0 0 18 12" width="18" height="12"><rect x="0" y="8" width="3" height="4" rx="1" /><rect x="5" y="5.5" width="3" height="6.5" rx="1" /><rect x="10" y="3" width="3" height="9" rx="1" /><rect x="15" y="0" width="3" height="12" rx="1" /></svg>
+        <svg viewBox="0 0 16 12" width="16" height="12"><path d="M8 12 5.6 9.2a3.4 3.4 0 0 1 4.8 0zM3.5 7.1a6.4 6.4 0 0 1 9 0l1.6-1.8a8.8 8.8 0 0 0-12.2 0zM.2 3.3a11.2 11.2 0 0 1 15.6 0L16 3.1V3a13.6 13.6 0 0 0-16 0z" /></svg>
+        <svg viewBox="0 0 27 12" width="27" height="12"><rect x="0.6" y="0.6" width="22.8" height="10.8" rx="3" fill="none" stroke="currentColor" strokeWidth="1.2" opacity="0.5" /><rect x="2.4" y="2.4" width="15" height="7.2" rx="1.6" /><path d="M25 4v4a2 2 0 0 0 0-4z" opacity="0.5" /></svg>
+      </span>
+    </div>
+  );
+}
+
+// The arms: measured to the phone's box (its column, which never moves, so the phone's own
+// animation doesn't throw the measurement off), drawn in its coordinates (x: 0 → width, y: 0 → height).
+function PhoneArms({ phone }) {
+  const [box, setBox] = useState(null);
+  useLayoutEffect(() => {
+    const el = phone.current;
+    if (!el) return undefined;
+    const update = () => {
+      const r = el.getBoundingClientRect();
+      const z = parseFloat(getComputedStyle(el.closest('.screen') ?? el).zoom) || 1;
+      setBox({ x: r.left / z, y: r.top / z, w: r.width / z, h: r.height / z, vh: innerHeight / z });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    addEventListener('resize', update);
+    return () => { ro.disconnect(); removeEventListener('resize', update); };
+  }, [phone]);
+  if (!box || box.w < 10) return null;
+  const { w, h } = box;
+  const color = COLORS[0];
+  const t = Math.max(12, Math.min(20, w * 0.045)); // limb thickness, like the fighters'
+  const hr = t * 1.05; // hand radius
+  // Left: hand low on the left edge, forearm down and out to an elbow below the screen.
+  // Right: hand a little higher on the right edge, the arm leaving past the right side.
+  const below = box.vh - box.y - h + 40; // from the phone's bottom to past the screen's
+  const L = { hand: [-hr * 0.35, h * 0.74], elbow: [-w * 0.3, h * 0.97], shoulder: [-w * 0.12, h + below + 260] };
+  const R = { hand: [w + hr * 0.35, h * 0.64], elbow: [w + w * 0.24, h + below * 0.55], shoulder: [w + w * 0.1, h + below + 260] };
+  const arm = (a) => `M${a.hand[0]} ${a.hand[1]} L${a.elbow[0]} ${a.elbow[1]} L${a.shoulder[0]} ${a.shoulder[1]}`;
+  return (
+    <div className="ph-arms" aria-hidden="true">
+      <div className="ph-rig" style={{ left: box.x, top: box.y, width: w, height: h }}>
+        <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} overflow="visible">
+          {[L, R].map((a, i) => (
+            <g key={i} strokeLinecap="round" strokeLinejoin="round" fill="none">
+              <path d={arm(a)} stroke="#141826" strokeWidth={t + 6} />
+              <path d={arm(a)} stroke={color} strokeWidth={t} />
+            </g>
+          ))}
+          {[L, R].map((a, i) => (
+            <g key={i} className={`ph-hand ph-hand-${i ? 'r' : 'l'}`}>
+              <circle cx={a.hand[0]} cy={a.hand[1]} r={hr + 3} fill="#141826" />
+              <circle cx={a.hand[0]} cy={a.hand[1]} r={hr} fill={color} />
+              <circle cx={a.hand[0] - hr * 0.35} cy={a.hand[1] - hr * 0.4} r={hr * 0.28} fill="#fff" opacity="0.35" />
+            </g>
+          ))}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+export default function MainMenu({ legacy = false, phone: phoneOn = true, onMode, onOnline, onSettings, onCatalog, onSkins, onQuests, onNews, onAccount, onShop, onLeaderboard, onFriends }) {
+  const friends = useFriends();
+  const phoneRef = useRef(null);
   return (
     <div className="screen sl-screen io-menu">
       {legacy ? <div className="sl-bg" aria-hidden="true" /> : <MenuBattle />}
@@ -160,8 +246,9 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
           </aside>
         </section>
 
-        <aside className="io-side">
-          <div className="io-panel io-menus" onPointerEnter={preloadClips}>
+        <aside className={`io-side ${phoneOn ? 'io-side-phone' : ''}`} ref={phoneRef}>
+          <div className={`io-panel io-menus ${phoneOn ? 'io-phone' : ''}`} onPointerEnter={preloadClips}>
+            {phoneOn && <StatusBar />}
             <h2 className="io-head">Menus</h2>
             <div className="io-account"><AccountBox onAccount={onAccount} /></div>
             <div className="io-tiles">
@@ -170,13 +257,16 @@ export default function MainMenu({ legacy = false, onMode, onOnline, onSettings,
               <Tile icon="skins" clip="skins" label="Skins" onClick={onSkins} />
               <Tile icon="quests" clip="quests" label="Quests" onClick={onQuests} />
               <Tile icon="leaderboard" clip="leaderboard" label="Leaderboard" onClick={onLeaderboard} />
+              <Tile icon="friends" label="Friends" badge={friends.incoming.length} onClick={onFriends} />
               <Tile icon="news" clip="news" label="News" unread={newsUnread()} onClick={() => onNews('news')} />
               <Tile icon="settings" clip="settings" label="Settings" onClick={onSettings} />
             </div>
             <SiteLinks />
+            {phoneOn && <i className="ph-home" aria-hidden="true" />}
           </div>
         </aside>
       </main>
+      {phoneOn && <PhoneArms phone={phoneRef} />}
       <footer className="io-foot">
         <a href={termsUrl()} target="_blank" rel="noopener noreferrer">Terms &amp; refunds</a>
         <a href={privacyUrl()} target="_blank" rel="noopener noreferrer">Privacy policy</a>

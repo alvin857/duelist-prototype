@@ -25,6 +25,7 @@ import PerfMeter from './PerfMeter.jsx';
 import KillFeed from './KillFeed.jsx';
 import { accountNow, authToken, useAccount } from '../account/account.js';
 import { apiUrl } from '../account/api.js';
+import { inviteFriends, statusText, useFriends } from '../account/friends.js';
 import { Avatar, LevelBadge } from './Profile.jsx';
 
 const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
@@ -32,13 +33,13 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 const cycle = (list, cur, d) => list[(list.indexOf(cur) + d + list.length) % list.length];
 
 // Online play: connect (create / join a room by code), lobby, then the networked match.
-export default function Online({ onBack, touch, settings = {} }) {
+export default function Online({ onBack, touch, settings = {}, joinCode = null }) {
   const [name, setName] = useState(() => load('netName', ''));
-  const { owned } = useAccount();
+  const { owned, status: accountStatus, name: accountName } = useAccount();
   const [savedWeapon, setWeapon] = useState(() => load('netWeapon', 'sword'));
   // Online you fight with weapons your account owns (the server checks too).
   const weapon = owned.has(savedWeapon) ? savedWeapon : [...owned][0] ?? 'sword';
-  const [code, setCode] = useState(() => new URLSearchParams(location.search).get('room') ?? '');
+  const [code, setCode] = useState(() => joinCode ?? new URLSearchParams(location.search).get('room') ?? '');
   const [room, setRoom] = useState(null);
   const [start, setStart] = useState(null);
   const [error, setError] = useState('');
@@ -71,7 +72,7 @@ export default function Online({ onBack, touch, settings = {} }) {
     return clientRef.current;
   };
   const who = () => {
-    const n = name.trim() || 'Player';
+    const n = name.trim() || (accountStatus === 'signed-in' ? accountName : '') || 'Player'; // v30: your account name by default
     save('netName', n);
     return n;
   };
@@ -82,6 +83,12 @@ export default function Online({ onBack, touch, settings = {} }) {
     setStart(null);
   };
   const net = clientRef.current;
+  const go = (m) => connect().send({ ...m, name: who(), weapon, token: authToken(), looks: accountNow().looks });
+  // v30: opened from the Friends list's Join button: straight into the friend's room.
+  const joined = useRef(false);
+  useEffect(() => {
+    if (joinCode && !joined.current) { joined.current = true; go({ t: 'join', code: joinCode }); }
+  }, [joinCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (room && start && room.state === 'game') {
     return (
@@ -102,7 +109,6 @@ export default function Online({ onBack, touch, settings = {} }) {
     );
   }
 
-  const go = (m) => connect().send({ ...m, name: who(), weapon, token: authToken(), looks: accountNow().looks });
   return (
     <div className="screen sl-screen online-screen">
       <StageMount />
@@ -137,41 +143,56 @@ export default function Online({ onBack, touch, settings = {} }) {
 }
 
 // Open public lobbies (v21), refreshed every few seconds while shown.
+// v30: signed in, it also gets `friends`: lobbies your friends are in (public or friends-only).
 function useLobbies(on) {
   const [list, setList] = useState(null);
+  const [friends, setFriends] = useState([]);
   useEffect(() => {
     if (!on) return undefined;
     let live = true;
-    const load = () => fetch(apiUrl('lobbies')).then((r) => r.json()).then((d) => { if (live) setList(d.lobbies ?? []); }, () => { if (live) setList((l) => l ?? []); });
+    const token = authToken();
+    const load = () => fetch(apiUrl('lobbies'), token ? { headers: { authorization: `Bearer ${token}` } } : undefined).then((r) => r.json())
+      .then((d) => { if (live) { setList(d.lobbies ?? []); setFriends(d.friends ?? []); } }, () => { if (live) setList((l) => l ?? []); });
     load();
     const id = setInterval(load, 4000);
     return () => { live = false; clearInterval(id); };
   }, [on]);
-  return list;
+  return { list, friends };
+}
+
+function LobbyRow({ l, busy, onJoin }) {
+  return (
+    <li className="lobby-row">
+      <div className="lobby-row-text">
+        <b>{l.host}’s room <span className="lobby-row-code">{l.code}</span></b>
+        <small>
+          {l.friends?.length ? <span className="lobby-row-friends">{l.friends.join(', ')} · </span> : null}
+          {l.quick ? 'Quick match' : 'Public room'} · {GAME_MODES[l.mode]?.name ?? 'Classic'}
+          {l.mode !== 'gunGame' ? ` · first to ${l.rounds}` : ''} · {l.arena ? ARENAS[l.arena]?.name : 'random arena'}
+        </small>
+      </div>
+      <span className="lobby-row-count">{l.players}/{l.max}</span>
+      <button className="sl-btn primary" disabled={busy} onClick={() => onJoin(l.code)}>Join</button>
+    </li>
+  );
 }
 
 function LobbyList({ busy, onJoin }) {
-  const list = useLobbies(true);
+  const { list, friends } = useLobbies(true);
   return (
     <section className="sl-panel online-panel online-lobbies">
+      {friends.length > 0 && (
+        <>
+          <span className="sl-label">Friends’ lobbies</span>
+          <ul className="lobby-list lobby-list-friends">{friends.map((l) => <LobbyRow key={l.code} l={l} busy={busy} onJoin={onJoin} />)}</ul>
+        </>
+      )}
       <span className="sl-label">Open lobbies</span>
       {list === null ? <p className="sl-note">Looking for lobbies…</p>
         : !list.length ? <p className="sl-note">No open lobbies right now. Start one with Quick match, or create a room and make it public.</p>
           : (
             <ul className="lobby-list">
-              {list.map((l) => (
-                <li key={l.code} className="lobby-row">
-                  <div className="lobby-row-text">
-                    <b>{l.host}’s room <span className="lobby-row-code">{l.code}</span></b>
-                    <small>
-                      {l.quick ? 'Quick match' : 'Public room'} · {GAME_MODES[l.mode]?.name ?? 'Classic'}
-                      {l.mode !== 'gunGame' ? ` · first to ${l.rounds}` : ''} · {l.arena ? ARENAS[l.arena]?.name : 'random arena'}
-                    </small>
-                  </div>
-                  <span className="lobby-row-count">{l.players}/{l.max}</span>
-                  <button className="sl-btn primary" disabled={busy} onClick={() => onJoin(l.code)}>Join</button>
-                </li>
-              ))}
+              {list.map((l) => <LobbyRow key={l.code} l={l} busy={busy} onJoin={onJoin} />)}
             </ul>
           )}
     </section>
@@ -202,6 +223,48 @@ export function PingTag({ ms }) {
   return <span className="ping-tag" style={{ color: pingColor(ms) }}>{Math.round(ms)} ms</span>;
 }
 
+// v30: invite your friends into this room. Each gets a "join me" card in their game.
+function InviteFriends({ room }) {
+  const a = useAccount();
+  const s = useFriends();
+  const [sent, setSent] = useState(() => new Set());
+  const [note, setNote] = useState('');
+  if (a.status !== 'signed-in' || !s.loaded) return null;
+  const here = new Set(room.players.map((p) => p.name.toLowerCase()));
+  const list = s.friends.filter((f) => !here.has(f.name.toLowerCase()));
+  const online = list.filter((f) => f.status !== 'offline');
+  const invite = async (name) => {
+    setNote('');
+    try {
+      const n = await inviteFriends(name ? { name } : { all: true });
+      setSent((x) => new Set([...x, ...(name ? [name] : online.map((f) => f.name))]));
+      if (!name) setNote(n ? `Invited ${n} friend${n === 1 ? '' : 's'}.` : 'No friends online right now.');
+    } catch (e) { setNote(e.message); }
+  };
+  return (
+    <div className="lobby-invite">
+      <div className="sl-label-row">
+        <span className="sl-label">Invite friends</span>
+        {online.length > 1 && <button className="sl-btn small" onClick={() => invite(null)}>Invite all online</button>}
+      </div>
+      {!list.length ? <p className="sl-note">{s.friends.length ? 'All your friends are here!' : 'Add friends from the main menu to invite them here.'}</p> : (
+        <ul className="lobby-invite-list">
+          {list.slice(0, 12).map((f) => (
+            <li key={f.name} className={`st-${f.status}`}>
+              <span className="fr-avatar"><Avatar avatar={f.avatar} size={28} /><i className="fr-dot" /></span>
+              <span className="lobby-invite-text"><b>{f.name}</b><small>{statusText(f)}</small></span>
+              <button className="sl-btn small" disabled={sent.has(f.name) || f.status === 'offline'} onClick={() => invite(f.name)}>
+                {sent.has(f.name) ? 'Invited ✓' : 'Invite'}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {note && <p className="sl-note">{note}</p>}
+    </div>
+  );
+}
+
 function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
   const [picking, setPicking] = useState(null); // 'me' | slot index of a bot
   const { owned: mine } = useAccount();
@@ -223,7 +286,7 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
     <div className="screen sl-screen lobby-screen" style={{ '--team': me?.color ?? '#2fb4ff' }}>
       <StageMount />
       <div className="sl-bg" aria-hidden="true" />
-      <ScreenHeader onBack={onLeave} backLabel="Leave" kicker={room.quick ? 'Quick match' : room.public ? 'Public room' : 'Private room'} title={`Room ${room.code}`}
+      <ScreenHeader onBack={onLeave} backLabel="Leave" kicker={room.quick ? 'Quick match' : room.public ? 'Public room' : room.friends ? 'Friends room' : 'Private room'} title={`Room ${room.code}`}
         right={!room.quick && <button className="sl-btn small" onClick={() => navigator.clipboard?.writeText(share)}>Copy invite link</button>} />
       <main className="lobby-main">
         <section className="sl-panel lobby-panel">
@@ -250,10 +313,11 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error }) {
             ))}
           </ul>
           <p className="sl-note">Invite friends with the code <b className="lobby-code">{room.code}</b>.</p>
+          <InviteFriends room={room} />
           {!room.quick && (
             <div className="sl-rule">
-              <span>Lobby<i>{room.public ? 'listed in Open lobbies' : 'code or invite link only'}</i></span>
-              <Seg label="Lobby visibility" disabled={!isHost} value={!!room.public} onChange={(v) => setConfig({ public: v })} options={[[true, 'Public'], [false, 'Private']]} />
+              <span>Lobby<i>{room.public ? 'listed in Open lobbies' : room.friends ? 'listed for your friends' : 'code or invite link only'}</i></span>
+              <Seg label="Lobby visibility" disabled={!isHost} value={room.public ? 'public' : room.friends ? 'friends' : 'private'} onChange={(v) => setConfig({ visibility: v })} options={[['public', 'Public'], ['friends', 'Friends'], ['private', 'Private']]} />
             </div>
           )}
         </section>

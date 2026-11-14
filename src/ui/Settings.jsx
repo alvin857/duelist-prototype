@@ -22,6 +22,7 @@ const TABS = [
       { key: 'ReduceFlashing', label: 'Reduce flashing', kind: 'toggle', def: false, desc: 'Removes white screen flashes, impact flashes and the GO! / GAME! flash, and dims lightning. Recommended if flashing lights bother you.' },
       { key: 'PixiRenderer', label: 'PixiJS renderer', kind: 'toggle', def: true, desc: 'Draw the game with WebGL (PixiJS). Off uses the slower Canvas 2D renderer.' },
       { key: 'LegacyMenu', label: 'Static menu background', kind: 'toggle', def: false, desc: 'Hide the live CPU battle behind the main menu (lighter on slow devices).' },
+      { key: 'PhoneMenu', label: 'Phone menu (experimental)', kind: 'toggle', def: true, desc: 'Shows the main menu’s Menus panel as a phone held by a stickman.' },
       { key: 'MenuParticles', label: 'Menu particles', kind: 'toggle', def: true, desc: 'Faint particles drifting over the menus, and sparks when you press a button.' },
     ],
   },

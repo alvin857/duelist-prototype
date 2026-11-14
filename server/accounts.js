@@ -37,6 +37,17 @@
 //   player below INVITE_LEVEL redeems a friend's code once (/api/invite/redeem; u.invitedBy, the
 //   friend's u.invitees); when both reach INVITE_LEVEL each gets INVITE_COINS and the Friendship
 //   Charm (u.inviteDone on the invited player marks the pair paid). Checked in grant().
+//   Friends (v30): u.friends (account keys), u.friendIn (requests to this account) and u.friendOut
+//   (requests it sent). GET /api/friends lists them with each friend's status: in an online room
+//   (the game server tells us, setRoomLookup), online (any signed-in API call in the last 2
+//   minutes; the client polls /api/friends while the game is open) or offline. POST
+//   /api/friends/{add,accept,decline,cancel,remove} { name }. Adding someone who already asked
+//   you accepts at once. Using an invite code makes the two players friends.
+//   Room invites (v30): POST /api/friends/invite { name } (or { all: true }: every online friend)
+//   invites friends into the lobby you're in; they get a "join me" card (friendsView().invites,
+//   kept in memory for INVITE_TTL), dismissed with /api/friends/dismiss { name }. The leaderboard
+//   also ranks you among your friends (friendBoards), and the lobby browser lists rooms your
+//   friends are in (friendsOf, used by the game server).
 //   Discord boosters (v29): account names listed in boosters.json wear the Server Booster Cape;
 //   it's taken back when the name leaves the list. Re-read at most every 30 s.
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
@@ -144,6 +155,109 @@ function boosters() {
   } catch { /* no file: nobody */ }
   boosterCache = { at: Date.now(), names };
   return names;
+}
+
+// ---- Friends (v30) -----------------------------------------------------------------------------
+const MAX_FRIENDS = 100;
+const MAX_PENDING = 50;
+const ONLINE_FOR = 2 * 60e3;
+const seen = new Map(); // account key → last signed-in API call (ms), not saved
+let roomOf = () => null;
+const INVITE_TTL = 3 * 60e3;
+const roomInvites = new Map(); // account key → [{ from (key), code, at }]
+// Account keys of the friends of a websocket player's account (lobby browser).
+export function friendsOf(token) {
+  const u = accountFor(token);
+  return new Set(u?.friends ?? []);
+}
+function invitesFor(u) {
+  const k = keyOf(u);
+  const now = Date.now();
+  const list = (roomInvites.get(k) ?? []).filter((i) => now - i.at < INVITE_TTL && roomOf(i.from)?.code === i.code && db.users[i.from] && (u.friends ?? []).includes(i.from));
+  if (list.length) roomInvites.set(k, list); else roomInvites.delete(k);
+  return list.map((i) => ({ ...person(db.users[i.from]), code: i.code, at: i.at }));
+}
+// The game server's lookup: account key → { code, state ('lobby' | 'game'), open (can be joined) } or null.
+export function setRoomLookup(fn) { roomOf = fn; }
+
+const keyOf = (u) => u.name.toLowerCase();
+const without = (list, k) => (list ?? []).filter((x) => x !== k);
+function unlink(a, b) {
+  if (!a || !b) return;
+  const ka = keyOf(a), kb = keyOf(b);
+  for (const f of ['friends', 'friendIn', 'friendOut']) { a[f] = without(a[f], kb); b[f] = without(b[f], ka); }
+}
+function befriend(a, b) {
+  unlink(a, b);
+  a.friends = [...(a.friends ?? []), keyOf(b)];
+  b.friends = [...(b.friends ?? []), keyOf(a)];
+  persist();
+}
+function presence(f) {
+  const k = keyOf(f);
+  const r = roomOf(k);
+  if (r) return { status: r.state === 'game' ? 'playing' : 'lobby', room: r.open ? r.code : null };
+  const t = seen.get(k);
+  return { status: t && Date.now() - t < ONLINE_FOR ? 'online' : 'offline', seen: t ?? null };
+}
+const ORDER = { lobby: 0, playing: 1, online: 2, offline: 3 };
+const person = (f) => ({ name: f.name, avatar: AVATAR[f.equipped?.avatar] ? f.equipped.avatar : null, level: levelOf(f) });
+function friendsView(u) {
+  const list = (key) => (u[key] ?? []).map((k) => db.users[k]).filter(Boolean);
+  return {
+    friends: list('friends').map((f) => ({ ...person(f), ...presence(f) })).sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.name.localeCompare(b.name)),
+    incoming: list('friendIn').map(person),
+    outgoing: list('friendOut').map(person),
+    invites: invitesFor(u),
+    max: MAX_FRIENDS,
+  };
+}
+// One friends-list change; returns an error message, or null when done.
+function friendAction(u, action, name) {
+  const t = db.users[name.toLowerCase()];
+  if (!t) return 'No player with that name';
+  if (t === u) return 'That’s you!';
+  const me = keyOf(u), them = keyOf(t);
+  const friends = (u.friends ?? []).includes(them);
+  if (action === 'add') {
+    if (friends) return `You’re already friends with ${t.name}`;
+    if ((u.friendIn ?? []).includes(them)) action = 'accept'; // they asked first
+    else {
+      if ((u.friendOut ?? []).includes(them)) return `Request already sent to ${t.name}`;
+      if ((u.friends ?? []).length >= MAX_FRIENDS) return `Your friends list is full (${MAX_FRIENDS})`;
+      if ((u.friendOut ?? []).length >= MAX_PENDING) return 'Too many requests waiting: cancel some first';
+      if ((t.friendIn ?? []).length >= MAX_PENDING) return `${t.name} has too many requests waiting`;
+      u.friendOut = [...(u.friendOut ?? []), them];
+      t.friendIn = [...(t.friendIn ?? []), me];
+      persist();
+      return null;
+    }
+  }
+  if (action === 'accept') {
+    if (!(u.friendIn ?? []).includes(them)) return `No request from ${t.name}`;
+    if ((u.friends ?? []).length >= MAX_FRIENDS) return `Your friends list is full (${MAX_FRIENDS})`;
+    if ((t.friends ?? []).length >= MAX_FRIENDS) return `${t.name}’s friends list is full`;
+    befriend(u, t);
+    return null;
+  }
+  if (action === 'invite') {
+    if (!friends) return `${t.name} isn’t your friend`;
+    const r = roomOf(me);
+    if (!r || r.state !== 'lobby') return 'Join or create an online room first';
+    const list = (roomInvites.get(them) ?? []).filter((i) => i.from !== me);
+    roomInvites.set(them, [...list, { from: me, code: r.code, at: Date.now() }].slice(-5));
+    return null;
+  }
+  if (action === 'dismiss') {
+    roomInvites.set(me, (roomInvites.get(me) ?? []).filter((i) => i.from !== them));
+    return null;
+  }
+  if (action === 'decline' || action === 'cancel' || action === 'remove') {
+    unlink(u, t);
+    persist();
+    return null;
+  }
+  return 'Unknown action';
 }
 
 // ---- Invite a Friend (v29) ---------------------------------------------------------------------
@@ -421,7 +535,18 @@ function leaderboard(me) {
     const i = me ? list.indexOf(me) : -1;
     boards[k] = { top: list.slice(0, BOARD_SIZE).map(row), you: i >= 0 ? row(me, i) : null };
   }
-  return { players: Object.keys(db.users).length, boards };
+  // v30: you and your friends, ranked among yourselves
+  let friendBoards = null;
+  if (me) {
+    const circle = new Set([me, ...(me.friends ?? []).map((k) => db.users[k]).filter(Boolean)]);
+    friendBoards = {};
+    for (const [k, f] of Object.entries(STATS)) {
+      const list = all[k].filter((u) => circle.has(u));
+      const row = (u, i) => ({ rank: i + 1, name: u.name, value: (SHOWN[k] ?? f)(u), avatar: u.equipped?.avatar ?? null });
+      friendBoards[k] = { top: list.map(row), you: null };
+    }
+  }
+  return { players: Object.keys(db.users).length, boards, friendBoards };
 }
 
 // ---- Rate limiting (sign-in attempts per address) ----------------------------------------------
@@ -520,6 +645,10 @@ async function route(req, res, path) {
   const u = userFor(req);
   const acct = () => (u ? publicView(u) : ADMIN);
   if (!u && !PLAYTEST) return send(res, 401, { error: 'Not signed in' });
+  if (u) seen.set(u.name.toLowerCase(), Date.now());
+
+  // ---- Friends (v30) ----
+  if (path === 'friends' && req.method === 'GET') return send(res, 200, u ? friendsView(u) : { friends: [], incoming: [], outgoing: [], admin: true });
 
   if (path === 'me') return send(res, 200, { account: acct() });
   if (path === 'quests' && req.method === 'GET') return send(res, 200, u ? questsView(u) : { admin: true });
@@ -533,6 +662,18 @@ async function route(req, res, path) {
 
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
   const body = await readBody(req);
+
+  if (path.startsWith('friends/')) {
+    if (!u) return send(res, 400, { error: 'The playtest admin has no friends list' });
+    if (path === 'friends/invite' && body.all === true) {
+      const online = (u.friends ?? []).map((k) => db.users[k]).filter((f) => f && presence(f).status !== 'offline' && roomOf(keyOf(f))?.code !== roomOf(keyOf(u))?.code);
+      for (const f of online) { const err = friendAction(u, 'invite', f.name); if (err) return send(res, 400, { error: err }); }
+      return send(res, 200, { ...friendsView(u), sent: online.length });
+    }
+    const err = friendAction(u, path.slice(8), String(body.name ?? ''));
+    if (err) return send(res, 400, { error: err });
+    return send(res, 200, friendsView(u));
+  }
 
   // Add Google to a signed-in account (then either way signs in).
   if (path === 'google/link') {
@@ -573,6 +714,7 @@ async function route(req, res, path) {
     if (u.invite) codes.delete(u.invite);
     const by = u.invitedBy && db.users[u.invitedBy];
     if (by) by.invitees = (by.invitees ?? []).filter((k) => k !== u.name.toLowerCase());
+    for (const k of [...(u.friends ?? []), ...(u.friendIn ?? []), ...(u.friendOut ?? [])]) unlink(u, db.users[k]);
     for (const [k, m] of matches) if (m.user === u.name) matches.delete(k);
     boardCache = null;
     persist();
@@ -681,6 +823,7 @@ async function route(req, res, path) {
     if (by.invitedBy === me) return send(res, 400, { error: `${by.name} used your code, so you can’t use theirs` });
     u.invitedBy = key;
     by.invitees = [...new Set([...(by.invitees ?? []), me])];
+    if ((u.friends ?? []).length < MAX_FRIENDS && (by.friends ?? []).length < MAX_FRIENDS) befriend(u, by);
     persist();
     return send(res, 200, { account: acct(), friend: by.name });
   }

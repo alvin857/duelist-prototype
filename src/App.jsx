@@ -16,6 +16,7 @@ import TouchControls from './ui/Joystick.jsx';
 import MainMenu from './ui/MainMenu.jsx';
 import Online from './ui/Online.jsx';
 import AccountPanel from './ui/AccountPanel.jsx';
+import Friends, { JoinMe } from './ui/Friends.jsx';
 import Shop from './ui/Shop.jsx';
 import Skins from './ui/Skins.jsx';
 import Quests from './ui/Quests.jsx';
@@ -63,6 +64,7 @@ export default function App() {
     return 'account';
   }); // 'settings' | 'account' | 'leaderboard' (over the menu)
   const [reward, setReward] = useState(null);
+  const [joinCode, setJoinCode] = useState(null); // v30: a friend's room to join from the Friends list
   const [toast, setToast] = useState('');
   const engineRef = useRef(null);
   const run = useRef(null); // the bot match being paid for: { id: Promise<id | null>, paid }
@@ -173,16 +175,19 @@ export default function App() {
     });
   };
 
-  if (screen === 'catalog') return <Catalog onBack={() => setScreen('menu')} />;
-  if (screen === 'shop') return <Shop onBack={() => setScreen('menu')} tab={shopTab} />;
-  if (screen === 'quests') return <Quests onBack={() => setScreen('menu')} />;
-  if (screen === 'news') return <News onBack={() => setScreen('menu')} tab={newsTab} />;
-  if (screen === 'skins') return <Skins onBack={() => setScreen('menu')} onShop={() => setScreen('shop', () => setShopTab('cosmetics'))} />;
-  if (screen === 'online') return <Online onBack={() => setScreen('menu')} touch={touch} settings={settings} />;
+  // v30: friends' "join me" invites show over every screen but matches and online play.
+  const joinFriend = (code) => { setPanel(null); setJoinCode(code); if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); };
+  const withInvites = (el) => <>{el}<JoinMe onJoin={joinFriend} /></>;
+  if (screen === 'catalog') return withInvites(<Catalog onBack={() => setScreen('menu')} />);
+  if (screen === 'shop') return withInvites(<Shop onBack={() => setScreen('menu')} tab={shopTab} />);
+  if (screen === 'quests') return withInvites(<Quests onBack={() => setScreen('menu')} />);
+  if (screen === 'news') return withInvites(<News onBack={() => setScreen('menu')} tab={newsTab} />);
+  if (screen === 'skins') return withInvites(<Skins onBack={() => setScreen('menu')} onShop={() => setScreen('shop', () => setShopTab('cosmetics'))} />);
+  if (screen === 'online') return <Online onBack={() => { setJoinCode(null); setScreen('menu'); }} touch={touch} settings={settings} joinCode={joinCode} />;
   if (screen === 'setup') {
-    return (
+    return withInvites(
       <Setup setup={setup} setSetup={setSetup} rules={rules} setRules={setRules} classicControls={controlMode === 'classic'}
-        onBack={() => setScreen('menu')} onGo={startMatch} />
+        onBack={() => setScreen('menu')} onGo={startMatch} />,
     );
   }
   if (screen === 'game' && config) {
@@ -224,6 +229,7 @@ export default function App() {
       <NewsTicker />
       <MainMenu
         legacy={!!settings.LegacyMenu}
+        phone={settings.PhoneMenu !== false}
         onMode={(mode) => setScreen('setup', () => setSetup((s) => ({ ...s, mode })))}
         onOnline={() => { if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); }}
         onSettings={() => setPanel('settings')}
@@ -233,11 +239,19 @@ export default function App() {
         onQuests={() => setScreen('quests')}
         onNews={(t) => setScreen('news', () => setNewsTab(t))}
         onLeaderboard={() => setPanel('leaderboard')}
+        onFriends={() => setPanel('friends')}
         onCatalog={() => setScreen('catalog')}
       />
       {panel === 'settings' && <SettingsMenu settings={settings} setSettings={setSettings} touch={touch} setTouch={setTouch} onClose={() => setPanel(null)} />}
       {panel === 'account' && <AccountPanel onClose={() => setPanel(null)} />}
       {panel === 'leaderboard' && <Leaderboard onClose={() => setPanel(null)} />}
+      {panel === 'friends' && (
+        <Friends
+          onClose={() => setPanel(null)} onAccount={() => setPanel('account')}
+          onJoin={joinFriend}
+        />
+      )}
+      <JoinMe onJoin={joinFriend} />
       {toast && <div className="toast coins">{toast}</div>}
     </>
   );

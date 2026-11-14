@@ -778,12 +778,12 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 /* Forms */
 .sl-form { display: flex; flex-direction: column; gap: 12px; }
 .sl-field { display: flex; flex-direction: column; gap: 6px; }
-.sl-field input, .online-code {
+.sl-field input, .online-code, .fr-add input, .inv-redeem-row input {
   height: 44px; padding: 0 12px; font: 600 17px var(--sl-body); color: var(--sl-text);
   background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 0; outline: none;
   user-select: text; -webkit-user-select: text; transition: border-color 0.15s, background 0.15s;
 }
-.sl-field input:focus, .online-code:focus { border-color: var(--sl-gold); background: rgba(0, 0, 0, 0.5); }
+.sl-field input:focus, .online-code:focus, .fr-add input:focus, .inv-redeem-row input:focus { border-color: var(--sl-gold); background: rgba(0, 0, 0, 0.5); }
 .sl-form .sl-btn { min-height: 46px; font-size: 16px; }
 .sl-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .sl-stats > div { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--sl-line); }
@@ -1069,7 +1069,7 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .sl-seg button { border-radius: 8px; font-weight: 700; font-size: 14px; }
 .sl-seg button.on { box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.2); text-shadow: none; }
 .sl-chip { border-radius: 8px; font-weight: 600; }
-.sl-search, .sl-field input, .online-code { border-radius: 10px; border-width: 2px; }
+.sl-search, .sl-field input, .online-code, .fr-add input, .inv-redeem-row input { border-radius: 10px; border-width: 2px; }
 .sl-wcard { border: 2px solid rgba(140, 200, 255, 0.3); border-radius: 14px; }
 .sl-wcard::before { display: none; }
 .sl-wcard-art { background: radial-gradient(70% 60% at 50% 55%, color-mix(in srgb, var(--cat, #8fe9ff) 30%, transparent), transparent 75%); }
@@ -1883,3 +1883,105 @@ html.lefty .touch-controls.arcade.right { left: calc(24px + var(--sal)); right: 
 
 /* v29 Discord link on the main menu */
 .io-site-discord svg { color: #5865f2; background: #fff; padding: 3px; }
+
+/* v30 Friends */
+.fr-panel { width: min(600px, 100%); max-height: calc(var(--vh, 100vh) / var(--ui-scale, 1) - 24px); display: flex; flex-direction: column; }
+.fr-panel .fr-list { overflow-y: auto; }
+.fr-guest { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 0; text-align: center; }
+.fr-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.fr-add input { min-width: 0; }
+.fr-add .sl-note { grid-column: 1 / -1; margin: 0; }
+.fr-ok { color: #7dff6a; }
+.fr-h { margin: 6px 0 0; font: 800 15px var(--sl-display); color: var(--sl-dim); text-transform: uppercase; letter-spacing: 0.06em; }
+.fr-empty { padding: 18px 0; text-align: center; }
+.fr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.fr-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 4px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--sl-line); }
+.fr-row:hover { background: rgba(255, 255, 255, 0.09); }
+.fr-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.fr-avatar { position: relative; flex: none; display: grid; }
+.fr-dot { position: absolute; right: -1px; bottom: -1px; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #0d2050; background: #6b7488; }
+.st-online .fr-dot { background: #46e05a; }
+.st-lobby .fr-dot { background: #ffd23f; }
+.st-playing .fr-dot { background: #ff7a3a; }
+.fr-row.st-offline .fr-avatar { opacity: 0.6; }
+.fr-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fr-text b { font: 800 16px var(--sl-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-text small { font: 600 12px var(--sl-display); color: var(--sl-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-online .fr-text small { color: #7dff6a; }
+.st-lobby .fr-text small { color: #ffd23f; }
+.st-playing .fr-text small { color: #ffab7a; }
+.fr-actions { display: flex; gap: 6px; flex: none; }
+.fr-count, .io-tile-badge {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+  background: #ff3b5c; color: #fff; font: 800 12px/1 var(--sl-display); font-style: normal; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25);
+}
+.io-tile-badge { position: absolute; top: 6px; right: 6px; z-index: 2; }
+.fr-btn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
+
+/* v30 Phone menu (experimental, Settings → Phone menu): the Menus panel as a phone held by a
+   stickman. Only on screens with room for it; elsewhere it stays the plain panel. */
+.ph-status, .ph-home, .ph-arms { display: none; }
+@media (min-width: 901px) and (min-height: 600px) {
+  .io-phone {
+    position: relative; padding: 8px 12px 10px; border-radius: 46px; border: 11px solid #0c1019;
+    background: linear-gradient(165deg, #2a7be6 0%, #1450b8 45%, #0b2f80 100%);
+    box-shadow: 0 0 0 2px #3a4560, 0 0 0 4px #121725, 0 22px 50px rgba(0, 10, 40, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    transform-origin: 50% 80%;
+  }
+  .io-phone::before, .io-phone::after { content: ''; position: absolute; width: 4px; border-radius: 3px; background: #2a3248; }
+  .io-phone::before { left: -17px; top: 16%; height: 64px; box-shadow: 0 84px 0 #2a3248; }
+  .io-phone::after { right: -17px; top: 22%; height: 90px; }
+  .io-phone .io-head { display: none; }
+  /* phone-shaped: no wider than about half its height, centred in the column */
+  .io-side-phone { justify-self: center; width: min(100%, calc((var(--vh) / var(--ui-scale, 1) - 80px - var(--ticker-h, 0px)) * 0.54)); }
+  .io-phone .io-tile { border-radius: 16px; border-color: rgba(10, 50, 130, 0.9); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.2), 0 3px 8px rgba(0, 20, 60, 0.25); }
+  .io-phone .io-me, .io-phone .io-site { border-radius: 16px; }
+  .ph-status { position: relative; display: flex; align-items: center; justify-content: space-between; height: 30px; margin: 0 0 8px; padding: 0 10px 0 16px; color: #fff; font: 700 14px var(--sl-display); }
+  .ph-island { position: absolute; left: 50%; top: 2px; width: 96px; height: 26px; transform: translateX(-50%); border-radius: 999px; background: #05070d; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
+  .ph-icons { display: flex; align-items: center; gap: 5px; }
+  .ph-icons svg { fill: currentColor; }
+  .ph-home { display: block; width: 36%; height: 5px; margin: 10px auto 0; border-radius: 999px; background: rgba(255, 255, 255, 0.8); }
+  .ph-arms { display: block; position: fixed; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+  .ph-rig { position: absolute; transform-origin: 50% 80%; }
+  .ph-rig svg { position: absolute; inset: 0; overflow: visible; }
+  .ph-hand { transform-box: fill-box; transform-origin: center; transition: scale 0.12s; }
+  /* a press: the phone dips a little and the hands squeeze */
+  .io-phone, .ph-rig { transition: translate 0.1s ease-out; }
+  .io-menu:has(.io-phone :is(.io-tile, .io-me, .io-site):active) :is(.io-phone, .ph-rig) { translate: 0 3px; }
+  .io-menu:has(.io-phone :is(.io-tile, .io-me, .io-site):active) .ph-hand { scale: 0.9; }
+}
+@media (min-width: 901px) and (min-height: 600px) and (prefers-reduced-motion: no-preference) {
+  html:not(.calm) .io-phone, html:not(.calm) .ph-rig { animation: ph-up 0.7s cubic-bezier(.2, .9, .3, 1) both, ph-idle 7s ease-in-out 0.7s infinite; }
+}
+@keyframes ph-up { from { transform: translateY(80px) rotate(2deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes ph-idle { 0%, 100% { transform: none; } 50% { transform: translateY(-5px) rotate(-0.4deg); } }
+
+/* v30 friends: room invites, join-me cards, friends' lobbies, leaderboard circle */
+.lobby-invite { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--sl-line); }
+.lobby-invite-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 210px; overflow-y: auto; }
+.lobby-invite-list li { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 10px; background: rgba(0, 0, 0, 0.22); }
+.lobby-invite-list li.st-offline { opacity: 0.55; }
+.lobby-invite-list .fr-dot { width: 11px; height: 11px; }
+.lobby-invite-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lobby-invite-text b { font: 800 14px var(--sl-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lobby-invite-text small { font: 600 11px var(--sl-display); color: var(--sl-dim); }
+.lobby-invite-list .st-online .lobby-invite-text small { color: #7dff6a; }
+.lobby-list-friends { margin-bottom: 12px; }
+.lobby-list-friends .lobby-row { border-color: rgba(255, 210, 63, 0.5); background: rgba(255, 210, 63, 0.08); }
+.lobby-row-friends { color: #ffd23f; font-weight: 700; }
+.lb-circle { max-width: 260px; }
+.joinme-stack { position: fixed; left: 16px; bottom: 16px; z-index: 60; display: flex; flex-direction: column; gap: 8px; width: min(400px, calc(100vw - 32px)); zoom: var(--ui-scale, 1); }
+.joinme {
+  display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px; border-radius: 16px; color: #fff;
+  background: linear-gradient(110deg, rgba(20, 70, 170, 0.97), rgba(9, 36, 100, 0.97)); border: 2px solid #ffd23f;
+  box-shadow: 0 10px 30px rgba(0, 10, 40, 0.5);
+}
+.joinme-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.joinme-text b { font: 800 15px/1.2 var(--sl-display); }
+.joinme-text small { font: 600 12px var(--sl-display); color: var(--sl-dim); }
+.joinme .sl-x { flex: none; width: 30px; height: 30px; }
+@media (prefers-reduced-motion: no-preference) {
+  .joinme { animation: joinme-in 0.45s cubic-bezier(.2, .9, .3, 1.2) both; }
+  @keyframes joinme-in { from { transform: translateX(-30px) scale(0.95); opacity: 0; } to { transform: none; opacity: 1; } }
+}
