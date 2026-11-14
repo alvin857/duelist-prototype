@@ -9,7 +9,8 @@ import { DISCORD_URL, ITCH_URL, SITE_URL, onItch } from '../site.js';
 import { CHANGES, WHATS_NEW, newsUnread } from '../news.js';
 import { CoinGlyph } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
-import { Avatar, LevelBadge } from './Profile.jsx';
+import { Avatar, LevelBadge, RankBadge } from './Profile.jsx';
+import { seasonAt, tierOf } from '../game/seasons.js';
 import { useFriends } from '../account/friends.js';
 import { levelColor } from '../game/levels.js';
 
@@ -63,6 +64,25 @@ function Tile({ icon, label, clip, unread, badge = 0, onClick }) {
       {clip && <video ref={video} className="io-tile-clip" src={`${CLIP_DIR}${clip}.webm`} muted loop playsInline preload="none" aria-hidden="true" />}
       <span className="io-tile-label"><Icon d={ICONS[icon]} /><span>{label}</span></span>
       {badge > 0 && <i className="io-tile-badge" aria-label={`${badge} new`}>{badge > 9 ? '9+' : badge}</i>}
+    </button>
+  );
+}
+
+// v31: the ranked season, across the top of the tiles: your rank badge, tier, RP and days left.
+function SeasonTile({ onClick }) {
+  const a = useAccount();
+  const s = seasonAt();
+  const r = a.status === 'signed-in' ? a.profile?.ranked : null;
+  const t = tierOf(r?.rp ?? 0);
+  const days = Math.max(0, Math.ceil((s.end - Date.now()) / 864e5));
+  return (
+    <button className="io-tile io-season" onClick={onClick} style={{ '--lv': t.color }}>
+      <RankBadge tier={t.key} size={36} />
+      <span className="io-season-text">
+        <b>Season {s.n}{r ? ` · ${t.name}` : ''}</b>
+        <small>{r ? `${r.rp.toLocaleString()} RP · ` : 'Ranked · '}{days} day{days === 1 ? '' : 's'} left</small>
+      </span>
+      <span className="io-season-go" aria-hidden="true">›</span>
     </button>
   );
 }
@@ -207,7 +227,7 @@ function PhoneArms({ phone }) {
   );
 }
 
-export default function MainMenu({ legacy = false, phone: phoneOn = true, onMode, onOnline, onSettings, onCatalog, onSkins, onQuests, onNews, onAccount, onShop, onLeaderboard, onFriends }) {
+export default function MainMenu({ legacy = false, phone: phoneOn = true, onMode, onOnline, onSettings, onCatalog, onSkins, onQuests, onNews, onAccount, onShop, onLeaderboard, onFriends, onSeason }) {
   const friends = useFriends();
   const phoneRef = useRef(null);
   return (
@@ -243,6 +263,7 @@ export default function MainMenu({ legacy = false, phone: phoneOn = true, onMode
             <h2 className="io-head">Menus</h2>
             <div className="io-account"><AccountBox onAccount={onAccount} /></div>
             <div className="io-tiles">
+              {onSeason && <SeasonTile onClick={onSeason} />}
               <Tile icon="shop" clip="shop" label="Shop" onClick={onShop} />
               <Tile icon="weapons" clip="weapons" label="Weapons" onClick={onCatalog} />
               <Tile icon="skins" clip="skins" label="Skins" onClick={onSkins} />
