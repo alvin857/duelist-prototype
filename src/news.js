@@ -6,6 +6,15 @@
 // scrolling news bar after that day. Leave it empty and the News tab says there's nothing yet.
 export const NEWS = [
   {
+    date: '2026-11-13',
+    title: 'Invite A Friend Program!',
+    body: [
+      'Bring a friend to Stickmen Party! Every account now has its own invite code, under Account → Account. Send your friend the code or your invite link, and they enter it when they make their account.',
+      'When you and your friend both reach level 10, you each get 1,000 coins and the brand new Friendship Charm: two hearts on a string that hang off your hip and swing around as you move. Charms are a new kind of cosmetic, so it has a slot all of its own.',
+      'Invite as many friends as you like: every friend who reaches level 10 with you pays out another 1,000 coins.',
+    ],
+  },
+  {
     date: '2026-11-05',
     until: '2026-12-31',
     title: 'Killing Spree Contest On Now!',
@@ -15,6 +24,7 @@ export const NEWS = [
 
 // CHANGES: newest first, [version, what changed].
 export const CHANGES = [
+  ['v29', 'The community update! A Discord server, linked on the main menu under stickmen.party and itch.io. The Invite A Friend program: every account has an invite code (Account tab), and when you and a friend you invited both reach level 10 you each get 1,000 coins and the Friendship Charm, the first of a new kind of cosmetic that hangs off the hip and swings as you move. Plus the Server Booster Cape for everyone boosting the Discord server.'],
   ['v28', 'Levels! Earn XP from K.O.s, wins and matches to level up, each level a little harder than the last. A new full-screen account page with a Profile tab: your level, upcoming level rewards, lifetime stats, favourite weapon and event K.O.s. Pick a profile picture: it shows in online lobbies and on your plate in matches, with your weapon’s name under your name. Tap anyone on the leaderboard to see their profile, and there’s a new Level board. Names are now up to 15 characters.'],
   ['v27', 'Livelier HP bars: hits flash and shake them, knock chips off, and the lost health drains away behind a trailing bar. The bar shifts from green to red as it drops. Falling into the water no longer sets off the K.O. blast.'],
   ['v26', 'New music for the menus and for battles, plus new sounds for menu buttons, the Play button and winning a match.'],

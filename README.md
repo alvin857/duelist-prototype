@@ -226,6 +226,19 @@ Because trained bots kite well with ranged weapons, a per-weapon damage multipli
   (`GET /api/profile?name=`).
 - Player names are 3–15 characters (online names too).
 
+## Community (v29)
+- **Discord:** the main menu links the server (`DISCORD_URL` in `src/site.js`) under stickmen.party
+  and itch.io.
+- **Invite a Friend** (`src/game/invites.js`): every account gets a 6-character invite code, shown
+  on the Account tab with a copy / share link (`stickmen.party/?invite=CODE`, which opens the
+  account page and uses the code once the player signs in). A player below level 10 can enter one
+  friend's code (`POST /api/invite/redeem`). When both reach level 10 they each get 1,000 coins and
+  the Friendship Charm, paid by the server the next time either account is looked at.
+- **Charms:** a new cosmetic slot. A charm hangs from the front of the hip on a short, barely damped
+  rope (`ROPES.charm` in `src/game/cosmetics/draw.js`), so it swings as the fighter moves.
+- **Server Booster Cape:** account names listed in `server/boosters.json` (re-read every 30 s,
+  or `BOOSTERS_FILE`) own the cape; it's taken back when a name leaves the list.
+
 ## UI
 Screens are redrawn after reference images on the Supreme Duelist community wiki
 (supreme-duelist-community-wiki.fandom.com): the main menu, the weapon and map selection cards,

@@ -9,7 +9,7 @@ import StageMount from './stage/StageMount.jsx';
 // colour; the ones you don't own are blacked out. A card opens its details: how to get it, and
 // Equip / Take off for the ones you own. The outfit you wear is shown on the left.
 
-const SLOT_SINGULAR = { hat: 'Hat', cape: 'Cape', gloves: 'Gloves', trail: 'Trail' };
+const SLOT_SINGULAR = { hat: 'Hat', cape: 'Cape', gloves: 'Gloves', trail: 'Trail', charm: 'Charm' };
 const USED_SLOTS = SLOTS.filter((s) => COSMETICS.some((c) => c.slot === s));
 const OWN = ['owned', 'locked'];
 const sorted = [...COSMETICS].sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || RARITY_ORDER.indexOf(b.rarity) - RARITY_ORDER.indexOf(a.rarity) || a.name.localeCompare(b.name));

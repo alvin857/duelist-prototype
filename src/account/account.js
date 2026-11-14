@@ -39,7 +39,7 @@ function fromServer(a, offline = false) {
   const cosmetics = new Set(a.cosmetics ?? []);
   const looks = cleanLooks(a.equipped, cosmetics);
   write(CACHE, JSON.stringify({ name: a.name, owned: a.owned, cosmetics: [...cosmetics], looks }));
-  return { status: 'signed-in', name: a.name, coins: a.coins, owned: new Set(a.owned), cosmetics, looks, offline, google: !!a.google, hasPassword: a.hasPassword !== false, halloweenKos: a.halloweenKos ?? 0, profile: a.profile ?? null };
+  return { status: 'signed-in', name: a.name, coins: a.coins, owned: new Set(a.owned), cosmetics, looks, offline, google: !!a.google, hasPassword: a.hasPassword !== false, halloweenKos: a.halloweenKos ?? 0, profile: a.profile ?? null, invite: a.invite ?? null };
 }
 
 // Whether this server offers Google sign-in (its OAuth client ID).
@@ -64,6 +64,7 @@ export async function refresh() {
   try {
     const { account } = await api('me', { token });
     set(fromServer(account));
+    usePendingInvite();
   } catch (e) {
     if (e.status === 401) { forget(); return; }
     // Offline: a signed-in player keeps their weapons (cached) but can't earn or spend.
@@ -77,6 +78,26 @@ async function auth(path, name, password) {
   token = res.token;
   write(TOKEN, token);
   set(fromServer(res.account));
+  usePendingInvite();
+}
+
+// ---- Invite a Friend (v29) ----
+// An ?invite=CODE link keeps the code on this device until the player is signed in, then uses it
+// (when they still can).
+const PENDING_INVITE = 'pendingInvite';
+export const pendingInvite = () => read(PENDING_INVITE);
+export function keepInvite(code) { if (code) write(PENDING_INVITE, code); }
+export async function redeemInvite(code) {
+  const res = await api('invite/redeem', { token, body: { code } });
+  write(PENDING_INVITE, null);
+  set(fromServer(res.account));
+  return res.friend;
+}
+function usePendingInvite() {
+  const code = read(PENDING_INVITE);
+  if (!code || state.status !== 'signed-in') return;
+  if (!state.invite?.canRedeem) { write(PENDING_INVITE, null); return; }
+  redeemInvite(code).catch(() => write(PENDING_INVITE, null));
 }
 export const signIn = (name, password) => auth('login', name, password);
 export const signUp = (name, password) => auth('signup', name, password);
@@ -89,6 +110,7 @@ export async function signInWithGoogle(credential, name) {
   token = res.token;
   write(TOKEN, token);
   set(fromServer(res.account));
+  usePendingInvite();
   return null;
 }
 

@@ -33,6 +33,12 @@
 //   weapon. GET /api/profile?name= is anyone's public profile (leaderboard clicks); the
 //   leaderboard ranks levels too. The profile picture is looks.avatar (/api/equip, slot avatar).
 //   Names: 3–15 characters since v27 (older 16-character names keep working).
+//   Invite a Friend (v29, src/game/invites.js): every account gets an invite code (u.invite). A
+//   player below INVITE_LEVEL redeems a friend's code once (/api/invite/redeem; u.invitedBy, the
+//   friend's u.invitees); when both reach INVITE_LEVEL each gets INVITE_COINS and the Friendship
+//   Charm (u.inviteDone on the invited player marks the pair paid). Checked in grant().
+//   Discord boosters (v29): account names listed in boosters.json wear the Server Booster Cape;
+//   it's taken back when the name leaves the list. Re-read at most every 30 s.
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -48,6 +54,7 @@ import { GOOGLE_CLIENT_ID, verifyGoogleToken } from './google.js';
 import { QUESTS, QUEST_BY_ID, WIN_ROUNDS, questPeriod } from '../src/game/quests.js';
 import { XP, levelInfo, matchXp } from '../src/game/levels.js';
 import { AVATAR } from '../src/game/avatars.js';
+import { CODE_CHARS, CODE_LEN, INVITE_CHARM, INVITE_COINS, INVITE_LEVEL, cleanCode } from '../src/game/invites.js';
 
 const scryptAsync = promisify(scrypt);
 export const PLAYTEST = /^(1|true|yes)$/i.test(process.env.PLAYTEST ?? '');
@@ -55,6 +62,7 @@ const FILE = process.env.ACCOUNTS_FILE || join(dirname(fileURLToPath(import.meta
 const MAX_SESSIONS = 10;
 const MATCH_TTL = 3 * 3600e3;
 const ADMIN_PLAYERS = join(dirname(fileURLToPath(import.meta.url)), 'adminplayers.json');
+const BOOSTERS = process.env.BOOSTERS_FILE || join(dirname(fileURLToPath(import.meta.url)), 'boosters.json');
 const NAME_RE = /^[A-Za-z0-9_]{3,15}$/;
 const NAME_RULE = 'Name: 3–15 letters, digits or _';
 
@@ -117,6 +125,71 @@ function grant(u) {
 
   if (u.google && !u.cosmetics.includes('testerCape')) { u.cosmetics.push('testerCape'); persist(); }
   if (halloweenKos(u) >= HALLOWEEN_KOS && !u.cosmetics.includes('ghostCape')) { u.cosmetics.push('ghostCape'); persist(); }
+  const boosting = boosters().has(u.name.toLowerCase());
+  if (boosting !== u.cosmetics.includes('boosterCape')) {
+    u.cosmetics = boosting ? [...u.cosmetics, 'boosterCape'] : u.cosmetics.filter((k) => k !== 'boosterCape');
+    persist();
+  }
+  checkInvites(u);
+}
+
+// Discord server boosters (boosters.json: account names), cached for 30 s.
+let boosterCache = { at: 0, names: new Set() };
+function boosters() {
+  if (Date.now() - boosterCache.at < 30e3) return boosterCache.names;
+  let names = new Set();
+  try {
+    const list = JSON.parse(readFileSync(BOOSTERS, 'utf8'));
+    if (Array.isArray(list)) names = new Set(list.filter((n) => typeof n === 'string').map((n) => n.toLowerCase()));
+  } catch { /* no file: nobody */ }
+  boosterCache = { at: Date.now(), names };
+  return names;
+}
+
+// ---- Invite a Friend (v29) ---------------------------------------------------------------------
+const codes = new Map(); // invite code → account key
+for (const [k, u] of Object.entries(db.users)) if (u.invite) codes.set(u.invite, k);
+function inviteCode(u) {
+  if (!u.invite) {
+    let c;
+    do c = Array.from(randomBytes(CODE_LEN), (b) => CODE_CHARS[b % CODE_CHARS.length]).join(''); while (codes.has(c));
+    u.invite = c;
+    codes.set(c, u.name.toLowerCase());
+    persist();
+  }
+  return u.invite;
+}
+const levelOf = (u) => levelInfo(u.xp ?? 0).level;
+function payInvite(a, b) {
+  for (const x of [a, b]) {
+    x.coins += INVITE_COINS;
+    statsOf(x).coinsEarned += INVITE_COINS;
+    x.cosmetics ??= [];
+    if (!x.cosmetics.includes(INVITE_CHARM)) x.cosmetics.push(INVITE_CHARM);
+  }
+  boardCache = null;
+  persist();
+}
+// Pays every pair this account is in where both have reached INVITE_LEVEL.
+function checkInvites(u) {
+  if (levelOf(u) < INVITE_LEVEL) return;
+  const key = u.name.toLowerCase();
+  const by = u.invitedBy && db.users[u.invitedBy];
+  if (by && !u.inviteDone && levelOf(by) >= INVITE_LEVEL) { u.inviteDone = true; payInvite(u, by); }
+  for (const k of u.invitees ?? []) {
+    const f = db.users[k];
+    if (f && f.invitedBy === key && !f.inviteDone && levelOf(f) >= INVITE_LEVEL) { f.inviteDone = true; payInvite(u, f); }
+  }
+}
+// The Account tab's invite card.
+function inviteView(u) {
+  const by = u.invitedBy && db.users[u.invitedBy];
+  return {
+    code: inviteCode(u),
+    invitedBy: by ? { name: by.name, level: levelOf(by), done: !!u.inviteDone } : null,
+    canRedeem: !u.invitedBy && levelOf(u) < INVITE_LEVEL,
+    friends: (u.invitees ?? []).map((k) => db.users[k]).filter(Boolean).map((f) => ({ name: f.name, level: levelOf(f), avatar: AVATAR[f.equipped?.avatar] ? f.equipped.avatar : null, done: !!f.inviteDone })),
+  };
 }
 
 // K.O.s scored this October (0 outside October).
@@ -244,6 +317,7 @@ const publicView = (u) => {
     name: u.name, admin: false, coins: u.coins, owned: u.owned, kills: u.kills ?? 0, google: !!u.google, hasPassword: !!u.hash,
     cosmetics: u.cosmetics, equipped: cleanLooks(u.equipped, new Set(u.cosmetics)), halloweenKos: halloweenKos(u),
     profile: profileOf(u),
+    invite: inviteView(u),
   };
 };
 const googleUser = (sub) => Object.values(db.users).find((x) => x.google === sub) ?? null;
@@ -496,6 +570,9 @@ async function route(req, res, path) {
       return send(res, 200, {});
     }
     delete db.users[u.name.toLowerCase()];
+    if (u.invite) codes.delete(u.invite);
+    const by = u.invitedBy && db.users[u.invitedBy];
+    if (by) by.invitees = (by.invitees ?? []).filter((k) => k !== u.name.toLowerCase());
     for (const [k, m] of matches) if (m.user === u.name) matches.delete(k);
     boardCache = null;
     persist();
@@ -588,6 +665,24 @@ async function route(req, res, path) {
       console.error('stripe checkout', e.message);
       return send(res, 502, { error: 'Couldn’t reach the payment page, try again in a moment' });
     }
+  }
+
+  if (path === 'invite/redeem') {
+    if (!u) return send(res, 400, { error: 'The playtest admin can’t be invited' });
+    if (limited(ip)) return send(res, 429, { error: 'Too many attempts, wait a minute' });
+    if (u.invitedBy) return send(res, 400, { error: 'You’ve already used an invite code' });
+    if (levelOf(u) >= INVITE_LEVEL) return send(res, 400, { error: `Invite codes are for players below level ${INVITE_LEVEL}` });
+    const code = cleanCode(body.code);
+    const key = codes.get(code);
+    const by = key && db.users[key];
+    if (!by) return send(res, 400, { error: 'No such invite code' });
+    const me = u.name.toLowerCase();
+    if (by === u) return send(res, 400, { error: 'That’s your own code' });
+    if (by.invitedBy === me) return send(res, 400, { error: `${by.name} used your code, so you can’t use theirs` });
+    u.invitedBy = key;
+    by.invitees = [...new Set([...(by.invitees ?? []), me])];
+    persist();
+    return send(res, 200, { account: acct(), friend: by.name });
   }
 
   if (path === 'quests/claim') {

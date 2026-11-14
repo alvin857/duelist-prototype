@@ -1,7 +1,7 @@
 import { CHAR_SCALE as S, RIG, WEAPON_SCALE } from '../../game/constants.js';
 import { fireTongues, flailChain, instinctEyes } from '../../game/render.js';
 import { ROTATION_DEPENDENT, WeaponCanvas, WeaponTextures, tierFor } from './weaponTextures.js';
-import { drawCape, drawGloves, drawHat, drawLooksTrail, wearsAnything } from '../../game/cosmetics/draw.js';
+import { drawCape, drawCharm, drawGloves, drawHat, drawLooksTrail, wearsAnything } from '../../game/cosmetics/draw.js';
 import { VectorLayer } from './vector.js';
 
 // Native fighters: each stickman is PixiJS graphics and sprites that follow its (interpolated)
@@ -270,7 +270,8 @@ class FighterView {
     }
     const { cape, hat, gloves } = this.looks;
     drawCape(looksPass(cape, pxPerUnit), p, time); cape.end();
-    drawHat(looksPass(hat, pxPerUnit), p, time); hat.end();
+    const hc = looksPass(hat, pxPerUnit);
+    drawHat(hc, p, time); drawCharm(hc, p, time); hat.end();
     drawGloves(looksPass(gloves, pxPerUnit), p); gloves.end();
   }
 

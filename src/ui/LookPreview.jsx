@@ -1,14 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { RIG } from '../game/constants.js';
 import { COLORS } from '../game/engine.js';
-import { capeRope, drawCape, drawGloves, drawHat } from '../game/cosmetics/draw.js';
+import { capeRope, drawCape, drawCharm, drawGloves, drawHat } from '../game/cosmetics/draw.js';
 import { drawStickman } from '../game/render.js';
 
 // Cosmetic previews (v19): a posed stickman (no physics) wearing an outfit, drawn with the game's
 // own drawStickman so it looks exactly as in a match. Cosmetics the player doesn't own are drawn
 // as black silhouettes.
 //   looks   { hat, cape, gloves, trail }
-//   focus   'hat' | 'gloves' | 'cape' | 'full': what the camera frames
+//   focus   'hat' | 'gloves' | 'cape' | 'charm' | 'full': what the camera frames
 //   locked  black out the cosmetics
 //   animate idle breathing and a fluttering cape (detail views); otherwise drawn once
 
@@ -53,6 +53,7 @@ const FRAMES = {
   hat: { x: 0.05, y: 5.2, span: 3.6 },
   gloves: { x: 0.55, y: 3.4, span: 3.6 },
   cape: { x: -0.4, y: 3.3, span: 4.8 },
+  charm: { x: 0.3, y: 2.85, span: 3.2 },
 };
 
 // Paint into a 2D context of w × h CSS pixels at dpr.
@@ -95,7 +96,7 @@ export function paintLook(ctx, w, h, dpr, { looks = {}, focus = 'full', locked =
   p.looks = {}; // the body alone
   drawStickman(ctx, p, time);
   p.looks = looks;
-  layer((o) => { drawHat(o, p, time); drawGloves(o, p); });
+  layer((o) => { drawHat(o, p, time); drawCharm(o, p, time); drawGloves(o, p); });
 }
 
 let spare = null;
@@ -118,7 +119,7 @@ export default function LookPreview({ looks, focus = 'full', locked = false, ani
     const figure = { id: 0 };
     // Let the cape settle before the first picture.
     const pose = { parts: mannequin(looks, 0), looks, facing: 1 };
-    for (let t = 0; t < 2; t += 1 / 30) { capeRope(Object.assign(figure, pose), t); capeRope(figure, t, 'tail'); }
+    for (let t = 0; t < 2; t += 1 / 30) { capeRope(Object.assign(figure, pose), t); capeRope(figure, t, 'tail'); capeRope(figure, t, 'charm'); }
     if (!animate) { paintLook(ctx, w, h, dpr, { looks, focus, locked, time: 2, figure }); return undefined; }
     let raf = 0;
     const t0 = performance.now() / 1000 - 2;

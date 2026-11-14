@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { accountNow, canEarn, endMatch, startMatch as openMatch } from './account/account.js';
+import { accountNow, canEarn, endMatch, keepInvite, startMatch as openMatch } from './account/account.js';
 import { playMusic, setVolumes } from './audio/sound.js';
 import GameCanvas from './GameCanvas.jsx';
 import { DEFAULT_SETTINGS } from './game/constants.js';
@@ -54,7 +54,14 @@ export default function App() {
     ...Object.fromEntries(MATCH_RULES.map((r) => [r.key, load('settings', {})[r.key] ?? r.def])),
     ...load('rules', {}),
   }));
-  const [panel, setPanel] = useState(null); // 'settings' | 'account' | 'leaderboard' (over the menu)
+  // ?invite=CODE (v29): kept until the player signs in, with the account page open on it.
+  const [panel, setPanel] = useState(() => {
+    const code = new URLSearchParams(location.search).get('invite');
+    if (!code) return null;
+    keepInvite(code);
+    try { const u = new URL(location.href); u.searchParams.delete('invite'); history.replaceState(null, '', u); } catch { /* fine */ }
+    return 'account';
+  }); // 'settings' | 'account' | 'leaderboard' (over the menu)
   const [reward, setReward] = useState(null);
   const [toast, setToast] = useState('');
   const engineRef = useRef(null);

@@ -1,3 +1,4 @@
+import { INVITE_COINS, INVITE_LEVEL } from '../game/invites.js';
 import { useEffect, useRef, useState } from 'react';
 import { ui } from '../audio/sound.js';
 import { canEarn, claimQuest, loadQuests, useAccount } from '../account/account.js';
@@ -58,6 +59,18 @@ const EVENTS = [
   {
     key: 'testerCape', title: 'Early tester',
     task: 'Connect a Google account to your Stickmen Party account (Settings → Account).',
+    progress: () => null,
+    status: () => 'Always on',
+  },
+  {
+    key: 'friendshipCharm', title: 'Invite a Friend',
+    task: `Give a friend your invite code (Account tab). When you both reach level ${INVITE_LEVEL}, you each get the charm and ${INVITE_COINS.toLocaleString('en-US')} coins.`,
+    progress: () => null,
+    status: () => 'Always on',
+  },
+  {
+    key: 'boosterCape', title: 'Discord booster',
+    task: 'Boost the Stickmen Party Discord server and post your player name there. The cape is yours while you boost.',
     progress: () => null,
     status: () => 'Always on',
   },

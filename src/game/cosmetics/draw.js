@@ -8,6 +8,7 @@ import { COSMETIC } from './catalog.js';
 //   drawHat     on the head, in head units (radius 1, x towards where the fighter faces, y up)
 //   drawGloves  on both hand tips
 //   drawLooksTrail  particles shed while moving fast (trail cosmetics)
+//   drawCharm   v29: a charm on a short string from the hip, swinging on its own rope
 // p: a fighter or any view of one (engine, online, interpolated): parts, facing, looks, color.
 
 const OUTLINE = '#141826';
@@ -438,6 +439,13 @@ const ROPES = {
     push: (i, n, face) => [i >= n - 1 ? face * 6 : -face * 34, i < n / 2 ? 18 : 38],
     flutter: 3,
   },
+  // a charm (v29): a short pendulum from the front of the hip, barely damped so it swings
+  charm: {
+    points: 5, seg: 0.15, damp: 0.993,
+    anchor: (p, face) => { const { body, def } = p.parts.torsoLower; return body.getWorldPoint({ x: face * 0.17, y: -def.len / 2 + 0.14 }); },
+    push: () => [0, 0],
+    flutter: 0,
+  },
 };
 const ropes = new WeakMap(); // fighter view → { [kind]: { pts, t } }
 
@@ -461,7 +469,8 @@ export function capeRope(p, time, kind = 'cape') {
       pts[0].x = pts[0].px = anchor.x; pts[0].y = pts[0].py = anchor.y;
       for (let i = 1; i < n; i++) {
         const q = pts[i];
-        const vx = (q.x - q.px) * 0.97, vy = (q.y - q.py) * 0.97;
+        const damp = R.damp ?? 0.97;
+        const vx = (q.x - q.px) * damp, vy = (q.y - q.py) * damp;
         q.px = q.x; q.py = q.y;
         const [ax, ay] = R.push(i, n, face);
         const flutter = Math.sin(time * 7 + i * 0.9) * R.flutter * (i / n);
@@ -552,6 +561,37 @@ export function drawCape(ctx, p, time) {
       ctx.moveTo(x, y); ctx.lineTo(x + nx * out * 0.14, y + ny * out * 0.14);
     }
     ctx.stroke();
+  } else if (look.cape === 'booster') {
+    // Server Booster: pink-to-violet with a gem and twinkling sparkles
+    const top = pts[0], end = pts[pts.length - 1];
+    const g = ctx.createLinearGradient(top.x, top.y, end.x, end.y);
+    g.addColorStop(0, dim ? '#7a5a80' : '#ff7cf5');
+    g.addColorStop(1, dim ? '#4a3f6a' : '#6a4dff');
+    polyPath(ctx, outline);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = dim ? '#b9a8c8' : '#ffd9fb'; ctx.lineWidth = 0.06;
+    for (const side of [left, right]) { ctx.beginPath(); side.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke(); }
+    const i0 = Math.floor(pts.length * 0.45);
+    const m = pts[i0], n = pts[i0 + 1];
+    const ang = Math.atan2(n.x - m.x, m.y - n.y);
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const at = (x, y) => ({ x: m.x + x * ca - y * sa, y: m.y + x * sa + y * ca });
+    polyPath(ctx, [at(0, 0.24), at(0.17, 0.04), at(0, -0.22), at(-0.17, 0.04)]);
+    ctx.fillStyle = OUTLINE; ctx.lineWidth = 0.1; ctx.strokeStyle = OUTLINE; ctx.stroke();
+    ctx.fillStyle = dim ? '#c9b8d8' : '#ffc6ff'; ctx.fill();
+    polyPath(ctx, [at(0, 0.24), at(0.17, 0.04), at(0, 0.04), at(-0.17, 0.04)]);
+    ctx.fillStyle = dim ? '#e6dcef' : '#ffffff'; ctx.fill();
+    if (!dim) {
+      ctx.fillStyle = '#ffffff';
+      [[0.3, 0.2, 0], [0.62, -0.18, 0.7], [0.8, 0.22, 1.4]].forEach(([k, side, off]) => {
+        const r = 0.13 * pulse(time, 2.1, 0.9, off + (p.id ?? 0) * 0.37);
+        if (r < 0.02) return;
+        const j = Math.min(pts.length - 1, Math.round(k * (pts.length - 1)));
+        const q = pts[j], a = left[j], b = right[j];
+        star(ctx, q.x + (side > 0 ? a.x - q.x : b.x - q.x) * Math.abs(side) * 2, q.y + (side > 0 ? a.y - q.y : b.y - q.y) * Math.abs(side) * 2, r, 0.3, 4, 0);
+        ctx.fill();
+      });
+    }
   } else {
     // Early Tester: deep red, gold edging and a gold star
     polyPath(ctx, outline);
@@ -583,6 +623,55 @@ function drawTail(ctx, p, time) {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   curve(); ctx.strokeStyle = OUTLINE; ctx.lineWidth = 0.34; ctx.stroke();
   curve(); ctx.strokeStyle = p.alive === false ? '#3a3c45' : '#22232b'; ctx.lineWidth = 0.22; ctx.stroke();
+  ctx.restore();
+}
+
+// ---- Charms (v29) -------------------------------------------------------------------------------
+
+// A heart with its point towards (dx, dy) (unit), its top at (x, y), r across.
+function heartPath(ctx, x, y, r, dx, dy) {
+  const nx = -dy, ny = dx; // across
+  const P = (u, v) => [x + nx * u * r + dx * v * r, y + ny * u * r + dy * v * r]; // u across, v down
+  ctx.beginPath();
+  ctx.moveTo(...P(0, 0.35));
+  ctx.bezierCurveTo(...P(-0.15, -0.25), ...P(-1.15, -0.2), ...P(-0.95, 0.55));
+  ctx.bezierCurveTo(...P(-0.8, 1.0), ...P(-0.25, 1.25), ...P(0, 1.7));
+  ctx.bezierCurveTo(...P(0.25, 1.25), ...P(0.8, 1.0), ...P(0.95, 0.55));
+  ctx.bezierCurveTo(...P(1.15, -0.2), ...P(0.15, -0.25), ...P(0, 0.35));
+  ctx.closePath();
+}
+
+export function drawCharm(ctx, p, time) {
+  const look = lookOf(p, 'charm');
+  if (!look) return;
+  const pts = capeRope(p, time, 'charm');
+  const dim = p.alive === false;
+  const end = pts[pts.length - 1], prev = pts[pts.length - 2];
+  const el = Math.hypot(end.x - prev.x, end.y - prev.y) || 1;
+  const dx = (end.x - prev.x) / el, dy = (end.y - prev.y) / el;
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // the string
+  const line = () => { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); };
+  line(); ctx.strokeStyle = OUTLINE; ctx.lineWidth = 0.12; ctx.stroke();
+  line(); ctx.strokeStyle = dim ? '#b8b2a8' : '#fff1c2'; ctx.lineWidth = 0.06; ctx.stroke();
+  // two hearts, side by side and overlapping, the back one a little lower
+  const nx = -dy, ny = dx;
+  const hearts = [
+    { u: 0.15, v: 0.12, r: 0.24, col: dim ? '#a09a80' : '#ffd23f' },
+    { u: -0.13, v: 0, r: 0.26, col: dim ? '#a08890' : '#ff5d8f' },
+  ];
+  for (const h of hearts) {
+    const x = end.x + nx * h.u + dx * h.v, y = end.y + ny * h.u + dy * h.v;
+    heartPath(ctx, x, y, h.r, dx, dy);
+    ctx.strokeStyle = OUTLINE; ctx.lineWidth = 0.12; ctx.stroke();
+    ctx.fillStyle = h.col; ctx.fill();
+  }
+  // a glint on the front heart
+  const f = hearts[1];
+  const gx = end.x + nx * (f.u - 0.12) + dx * (f.v + 0.16), gy = end.y + ny * (f.u - 0.12) + dy * (f.v + 0.16);
+  ctx.fillStyle = '#ffffff'; ctx.globalAlpha = dim ? 0.3 : 0.85;
+  ctx.beginPath(); ctx.arc(gx, gy, 0.055, 0, TAU); ctx.fill();
   ctx.restore();
 }
 
@@ -633,4 +722,4 @@ const HAT_TOP = {
 };
 export const hatTop = (p) => HAT_TOP[lookOf(p, 'hat')?.hat] ?? 1;
 
-export const wearsAnything = (p) => !!(p.looks && (p.looks.hat || p.looks.cape || p.looks.gloves || p.looks.trail));
+export const wearsAnything = (p) => !!(p.looks && (p.looks.hat || p.looks.cape || p.looks.gloves || p.looks.trail || p.looks.charm));

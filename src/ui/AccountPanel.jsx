@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { changePassword, deleteAccount, equip, linkGoogle, signIn, signInWithGoogle, signOut, signOutEverywhere, signUp, useAccount } from '../account/account.js';
+import { changePassword, deleteAccount, equip, linkGoogle, pendingInvite, redeemInvite, signIn, signInWithGoogle, signOut, signOutEverywhere, signUp, useAccount } from '../account/account.js';
 import GoogleButton from './GoogleButton.jsx';
 import { privacyUrl } from '../account/api.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
 import { CoinGlyph, Modal, ModalHead, Seg } from './sleek.jsx';
 import { COSMETICS } from '../game/cosmetics/catalog.js';
 import { levelColor } from '../game/levels.js';
+import { INVITE_COINS, INVITE_LEVEL, inviteLink } from '../game/invites.js';
+import { SITE_URL } from '../site.js';
+import LookPreview from './LookPreview.jsx';
 import { Avatar, AvatarPicker, Highlights, LevelCard, ProfileHeader, RewardsTrack, StatGrid } from './Profile.jsx';
 
 // A first-time Google sign-in: pick the player name (Google's name suggested), then create.
@@ -182,9 +185,121 @@ export function AccountBody() {
 
 // Account tab (v27): who you are and how you sign in, on the left; managing the account on the
 // right.
+// Invite a Friend (v29): your code and link, the friends who used it, and a box for a friend's code.
+const REWARD_TEXT = `When you both reach level ${INVITE_LEVEL}, you each get ${INVITE_COINS.toLocaleString()} coins and the Friendship Charm.`;
+
+function InviteProgress({ level }) {
+  const k = Math.min(1, level / INVITE_LEVEL);
+  return (
+    <span className="inv-prog" title={`Level ${level} of ${INVITE_LEVEL}`}>
+      <span className="xp-bar"><i style={{ width: `${Math.round(k * 100)}%` }} /></span>
+      <small>{level >= INVITE_LEVEL ? `Lv ${INVITE_LEVEL} ✓` : `Lv ${level}/${INVITE_LEVEL}`}</small>
+    </span>
+  );
+}
+
+function CopyButton({ text, label }) {
+  const [done, setDone] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1400); } catch { window.prompt('Copy this:', text); }
+  };
+  return <button className="sl-btn small" onClick={copy}>{done ? 'Copied!' : label}</button>;
+}
+
+function RedeemBox() {
+  const [code, setCode] = useState(() => pendingInvite() ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try { await redeemInvite(code.trim()); } catch (err) { setError(err.message); }
+    setBusy(false);
+  };
+  return (
+    <form className="inv-redeem" onSubmit={submit}>
+      <span className="sl-label">Got a friend’s code?</span>
+      <div className="inv-redeem-row">
+        <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={12} placeholder="ABC123" autoCapitalize="characters" spellCheck={false} aria-label="Friend’s invite code" />
+        <button className="sl-btn primary small" disabled={busy || code.trim().length < 4}>Use code</button>
+      </div>
+      {error ? <p className="sl-note warn">{error}</p> : <p className="sl-note">One code per account, before level {INVITE_LEVEL}.</p>}
+    </form>
+  );
+}
+
+function InviteCard() {
+  const a = useAccount();
+  const inv = a.invite;
+  if (!inv) return null;
+  const link = inviteLink(SITE_URL, inv.code);
+  const level = a.profile?.level.level ?? 1;
+  const share = () => navigator.share?.({ title: 'Stickmen Party', text: `Play Stickmen Party with me! Use my invite code ${inv.code}.`, url: link }).catch(() => {});
+  return (
+    <section className="ac-card inv-card">
+      <header className="pf-section-head">
+        <h3 className="ac-h">Invite a Friend</h3>
+        <span className="sl-note">{REWARD_TEXT}</span>
+      </header>
+      <div className="inv-main">
+        <div className="inv-code-box">
+          <span className="sl-label">Your invite code</span>
+          <b className="inv-code">{inv.code}</b>
+          <div className="inv-actions">
+            <CopyButton text={inv.code} label="Copy code" />
+            <CopyButton text={link} label="Copy link" />
+            {typeof navigator !== 'undefined' && navigator.share && <button className="sl-btn small" onClick={share}>Share…</button>}
+          </div>
+          <span className="sl-note">Your level: <InviteProgress level={level} /></span>
+        </div>
+        <div className="inv-reward">
+          <LookPreview looks={{ charm: 'friendshipCharm' }} focus="charm" locked={!a.cosmetics.has('friendshipCharm')} animate />
+          <span><b>Friendship Charm</b><small>+ {INVITE_COINS.toLocaleString()} coins each</small></span>
+        </div>
+      </div>
+      <div className="inv-lists">
+        <div>
+          <span className="sl-label">Friends you invited ({inv.friends.length})</span>
+          {inv.friends.length ? (
+            <ul className="inv-friends">
+              {inv.friends.map((f) => (
+                <li key={f.name} className={f.done ? 'done' : ''}>
+                  <Avatar avatar={f.avatar} size={30} />
+                  <b>{f.name}</b>
+                  {f.done ? <span className="inv-paid">Reward paid</span> : <InviteProgress level={f.level} />}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="sl-note">Nobody yet. Send a friend your code or link!</p>}
+        </div>
+        <div>
+          {inv.invitedBy ? (
+            <>
+              <span className="sl-label">Invited by</span>
+              <ul className="inv-friends">
+                <li className={inv.invitedBy.done ? 'done' : ''}>
+                  <b>{inv.invitedBy.name}</b>
+                  {inv.invitedBy.done ? <span className="inv-paid">Reward paid</span> : <InviteProgress level={inv.invitedBy.level} />}
+                </li>
+              </ul>
+            </>
+          ) : inv.canRedeem ? <RedeemBox /> : <p className="sl-note">Invite codes are for new players below level {INVITE_LEVEL}.</p>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function AccountTab() {
   const a = useAccount();
-  if (a.status !== 'signed-in') return <div className="ac-narrow"><AccountBody /></div>;
+  if (a.status !== 'signed-in') {
+    return (
+      <div className="ac-narrow">
+        {pendingInvite() && <p className="sl-note inv-welcome">You’ve been invited! Make an account and the invite is used automatically. {REWARD_TEXT}</p>}
+        <AccountBody />
+      </div>
+    );
+  }
   const p = a.profile;
   return (
     <div className="ac-grid">
@@ -212,6 +327,7 @@ function AccountTab() {
         {!a.offline ? <Manage /> : <p className="sl-note">Account settings need the game server.</p>}
         <p className="sl-note"><a href={privacyUrl()} target="_blank" rel="noopener noreferrer">Privacy policy</a></p>
       </section>
+      <InviteCard />
     </div>
   );
 }

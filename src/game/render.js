@@ -5,7 +5,7 @@ import { drawGameParticles } from './particleArt.js';
 import { particlesReady } from './pixiParticles.js';
 import { MAP_ART } from './mapArt.js';
 import { drawWeapon } from './weaponArt.js';
-import { drawCape, drawGloves, drawHat, drawLooksTrail, hatTop } from './cosmetics/draw.js';
+import { drawCape, drawCharm, drawGloves, drawHat, drawLooksTrail, hatTop } from './cosmetics/draw.js';
 import { displayPrefs, visibleParticles } from '../render/prefs.js';
 import { hpBarParts } from '../render/hpBar.js';
 
@@ -703,6 +703,7 @@ export function drawStickman(ctx, p, time) {
   ctx.arc(hp.x, hp.y, head.def.radius, 0, Math.PI * 2);
   ctx.fill();
   drawHat(ctx, p, time);
+  drawCharm(ctx, p, time); // v29: over the hip, under the weapon
 
   if (!p.weaponIsHidden) {
     const head = p.weaponBodies.find((wb) => wb.art === 'flailHead');

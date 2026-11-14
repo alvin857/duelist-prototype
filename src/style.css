@@ -1850,3 +1850,36 @@ html.lefty .touch-controls.arcade.right { left: calc(24px + var(--sal)); right: 
 }
 .io-me-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .io-me-xp { height: 6px; width: 100%; }
+
+/* v29 Invite a Friend (Account tab) */
+.inv-card { grid-column: 1 / -1; background: linear-gradient(120deg, rgba(255, 93, 143, 0.12), rgba(79, 195, 255, 0.1)); border-color: rgba(255, 140, 190, 0.35); }
+.inv-main { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 16px; align-items: center; }
+.inv-code-box { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.inv-code { font: 800 40px/1 var(--sl-display); letter-spacing: 0.14em; color: #ffd9ec; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); user-select: all; }
+.inv-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.inv-reward { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.inv-reward canvas { width: 150px; height: 120px; display: block; border-radius: 12px; background: rgba(0, 0, 0, 0.25); }
+.inv-reward span { display: flex; flex-direction: column; }
+.inv-reward b { font: 800 15px var(--sl-display); }
+.inv-reward small { font: 600 12px var(--sl-display); color: var(--sl-dim); }
+.inv-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.inv-lists > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.inv-friends { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow-y: auto; }
+.inv-friends li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.22); font: 600 14px var(--sl-display); }
+.inv-friends li b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-friends li.done { background: rgba(125, 255, 106, 0.12); }
+.inv-paid { font: 700 12px var(--sl-display); color: #7dff6a; }
+.inv-prog { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.inv-prog .xp-bar { width: 70px; }
+.inv-prog small { font: 700 12px var(--sl-display); color: var(--sl-dim); white-space: nowrap; }
+.inv-redeem { display: flex; flex-direction: column; gap: 8px; }
+.inv-redeem-row { display: flex; gap: 6px; }
+.inv-redeem-row input { flex: 1; min-width: 0; font: 800 18px var(--sl-display); letter-spacing: 0.1em; text-transform: uppercase; }
+.inv-welcome { padding: 10px 12px; border-radius: 10px; background: rgba(255, 93, 143, 0.15); color: #fff; }
+@media (max-width: 860px) {
+  .inv-main, .inv-lists { grid-template-columns: minmax(0, 1fr); }
+  .inv-code { font-size: 32px; }
+}
+
+/* v29 Discord link on the main menu */
+.io-site-discord svg { color: #5865f2; background: #fff; padding: 3px; }
