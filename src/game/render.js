@@ -8,6 +8,7 @@ import { drawWeapon } from './weaponArt.js';
 import { drawCape, drawCharm, drawGloves, drawHat, drawLooksTrail, hatTop } from './cosmetics/draw.js';
 import { displayPrefs, visibleParticles } from '../render/prefs.js';
 import { hpBarParts } from '../render/hpBar.js';
+import { EMOTE_TIME } from './engine.js';
 
 // Visual style follows community-wiki screenshots: flat-colour stickmen with a dark outline
 // (S_PlayerController.OutlineSprites), round heads, chunky limbs, and themed arenas.
@@ -229,7 +230,7 @@ export function drawScreenOverlay(ctx, f, dpr, opts = {}) {
   // Overhead tags (names on by default; the menu backdrop turns them off) and your marker.
   if (opts.tags !== false) {
     const names = opts.names ?? true;
-    engine.players.forEach((p, i) => drawTag(ctx, engine, p, tagLabel(i, opts.local), names));
+    engine.players.forEach((p, i) => drawTag(ctx, engine, p, tagLabel(i, opts.local, opts.allies), names));
   }
   for (const fx of engine.effects) if (fx.kind === 'koblast') drawKoBlast(ctx, engine, fx, w, h);
   drawOffscreen(ctx, engine, w, h, dpr);
@@ -237,9 +238,21 @@ export function drawScreenOverlay(ctx, f, dpr, opts = {}) {
   drawFlashes(ctx, f);
 }
 
-export function tagLabel(i, local = []) {
+export function tagLabel(i, local = [], allies = []) {
   const n = local.indexOf(i);
-  return n < 0 ? null : local.length === 1 ? 'YOU' : `P${n + 1}`;
+  if (n < 0) return allies?.includes(i) ? 'ALLY' : null; // v31: teammates
+  return local.length === 1 ? 'YOU' : `P${n + 1}`;
+}
+
+// v31: an emote bubble's state ({ icon, scale, alpha, rise }) or null when none shows.
+export function emoteState(p, time) {
+  const e = p.emote;
+  if (!e || !p.alive) return null;
+  const age = time - e.t;
+  if (age < 0 || age > EMOTE_TIME) return null;
+  const pop = Math.min(1, age / 0.18);
+  const scale = pop < 1 ? 0.4 + 0.75 * pop : 1 + 0.15 * Math.max(0, 1 - (age - 0.18) / 0.15);
+  return { icon: e.icon, scale: Math.min(1.15, scale), alpha: Math.min(1, (EMOTE_TIME - age) / 0.35), rise: age * 6 };
 }
 
 // opts.plates: the PixiJS HUD plates (src/ui/stage/hud.js) show the next special instead.
@@ -1069,6 +1082,26 @@ function drawTag(ctx, engine, p, label, names) {
     ctx.lineWidth = 3; ctx.strokeStyle = OUTLINE;
     ctx.strokeText(label, s.x, cy + 3);
     ctx.fillStyle = '#ffffff'; ctx.fillText(label, s.x, cy + 3);
+    top -= 30;
+  }
+  // v31: emote bubble
+  const em = emoteState(p, engine.time);
+  if (em) {
+    ctx.globalAlpha = em.alpha;
+    ctx.font = `${em.icon.length > 2 ? 20 : 26}px ${TAG_FONT}`;
+    const bw = Math.max(44, ctx.measureText(em.icon).width + 18) * em.scale, bh = 40 * em.scale;
+    const cy = top - 24 - em.rise;
+    ctx.beginPath();
+    ctx.roundRect(s.x - bw / 2, cy - bh / 2, bw, bh, 14 * em.scale);
+    ctx.moveTo(s.x - 7, cy + bh / 2 - 1); ctx.lineTo(s.x, cy + bh / 2 + 9); ctx.lineTo(s.x + 7, cy + bh / 2 - 1);
+    ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.strokeStyle = OUTLINE; ctx.lineWidth = 3; ctx.stroke();
+    ctx.save(); ctx.translate(s.x, cy); ctx.scale(em.scale, em.scale);
+    ctx.textBaseline = 'middle';
+    if (em.icon === 'GG') { ctx.lineWidth = 4; ctx.strokeText('GG', 0, 1); ctx.fillStyle = '#38f2ff'; } else ctx.fillStyle = '#000000';
+    ctx.fillText(em.icon, 0, 1);
+    ctx.restore();
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
 }

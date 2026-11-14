@@ -16,7 +16,8 @@ import TouchControls from './ui/Joystick.jsx';
 import MainMenu from './ui/MainMenu.jsx';
 import Online from './ui/Online.jsx';
 import AccountPanel from './ui/AccountPanel.jsx';
-import Friends, { JoinMe } from './ui/Friends.jsx';
+import Friends, { Gifts, JoinMe } from './ui/Friends.jsx';
+import { COSMETIC } from './game/cosmetics/catalog.js';
 import Shop from './ui/Shop.jsx';
 import Skins from './ui/Skins.jsx';
 import Quests from './ui/Quests.jsx';
@@ -65,6 +66,7 @@ export default function App() {
   }); // 'settings' | 'account' | 'leaderboard' (over the menu)
   const [reward, setReward] = useState(null);
   const [joinCode, setJoinCode] = useState(null); // v30: a friend's room to join from the Friends list
+  const [watchCode, setWatchCode] = useState(null); // v31: a friend's match to watch
   const [toast, setToast] = useState('');
   const engineRef = useRef(null);
   const run = useRef(null); // the bot match being paid for: { id: Promise<id | null>, paid }
@@ -135,7 +137,7 @@ export default function App() {
     const engine = engineRef.current;
     if (!r || r.paid || !engine) return Promise.resolve(null);
     r.paid = true;
-    const stats = { survived: engine.stats.survived[0], kills: engine.stats.kills[0], won, weapon: engine.players[0]?.weaponKey };
+    const stats = { survived: engine.stats.survived[0], kills: engine.stats.kills[0], won, weapon: engine.players[0]?.weaponKey, flawless: !!r.flawless };
     return r.id.then((id) => endMatch(id, stats));
   };
   const leaveMatch = () => payout(false).then((res) => {
@@ -176,14 +178,16 @@ export default function App() {
   };
 
   // v30: friends' "join me" invites show over every screen but matches and online play.
-  const joinFriend = (code) => { setPanel(null); setJoinCode(code); if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); };
-  const withInvites = (el) => <>{el}<JoinMe onJoin={joinFriend} /></>;
+  const joinFriend = (code) => { setPanel(null); setWatchCode(null); setJoinCode(code); if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); };
+  // v31: watch a friend's online match.
+  const watchFriend = (code) => { setPanel(null); setJoinCode(null); setWatchCode(code); if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); };
+  const withInvites = (el) => <>{el}<JoinMe onJoin={joinFriend} /><Gifts onSkins={() => setScreen('skins')} /></>;
   if (screen === 'catalog') return withInvites(<Catalog onBack={() => setScreen('menu')} />);
   if (screen === 'shop') return withInvites(<Shop onBack={() => setScreen('menu')} tab={shopTab} />);
   if (screen === 'quests') return withInvites(<Quests onBack={() => setScreen('menu')} />);
   if (screen === 'news') return withInvites(<News onBack={() => setScreen('menu')} tab={newsTab} />);
   if (screen === 'skins') return withInvites(<Skins onBack={() => setScreen('menu')} onShop={() => setScreen('shop', () => setShopTab('cosmetics'))} />);
-  if (screen === 'online') return <Online onBack={() => { setJoinCode(null); setScreen('menu'); }} touch={touch} settings={settings} joinCode={joinCode} />;
+  if (screen === 'online') return <Online onBack={() => { setJoinCode(null); setWatchCode(null); setScreen('menu'); }} touch={touch} settings={settings} joinCode={joinCode} watchCode={watchCode} />;
   if (screen === 'setup') {
     return withInvites(
       <Setup setup={setup} setSetup={setSetup} rules={rules} setRules={setRules} classicControls={controlMode === 'classic'}
@@ -192,10 +196,13 @@ export default function App() {
   }
   if (screen === 'game' && config) {
     const local = LOCAL[config.mode] ?? [0];
+    // v31: a round won by player 1 without taking damage counts for the Flawless achievement.
+    const onMatchEvent = (e) => { if (e.type === 'ko' && e.flawless?.includes(0) && run.current) run.current.flawless = true; match.onEvent(e); };
+    const emote = COSMETIC[accountNow().looks?.emote]?.look.emote ?? null;
     const { hud, moves } = match;
     return (
       <div className="game">
-        <GameCanvas config={config} onEvent={match.onEvent} paused={paused || controls} touchRef={touchRef} local={local} touch={touch} engineRef={engineRef} />
+        <GameCanvas config={config} onEvent={onMatchEvent} paused={paused || controls} touchRef={touchRef} local={local} touch={touch} engineRef={engineRef} />
         <StageMount />
         {settings.Banners !== 'off' && moves.banners.map((b) => b && <MoveBanner key={b.key} event={b} small={settings.Banners === 'small'} />)}
         {settings.ShowStats && <PerfMeter />}
@@ -218,7 +225,7 @@ export default function App() {
               <TouchControls player={0} color={COLORS[0]} mode="classic" side="left" touchRef={touchRef} />
               <TouchControls player={1} color={COLORS[1]} mode="classic" side="right" touchRef={touchRef} />
             </>
-          ) : local.length > 0 && <TouchControls player={0} color={COLORS[0]} mode={config.controlMode} touchRef={touchRef} />
+          ) : local.length > 0 && <TouchControls player={0} color={COLORS[0]} mode={config.controlMode} touchRef={touchRef} emote={emote} />
         )}
       </div>
     );
@@ -248,10 +255,11 @@ export default function App() {
       {panel === 'friends' && (
         <Friends
           onClose={() => setPanel(null)} onAccount={() => setPanel('account')}
-          onJoin={joinFriend}
+          onJoin={joinFriend} onWatch={watchFriend}
         />
       )}
       <JoinMe onJoin={joinFriend} />
+      <Gifts onSkins={() => setScreen('skins')} />
       {toast && <div className="toast coins">{toast}</div>}
     </>
   );

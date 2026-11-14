@@ -561,6 +561,25 @@ export function drawCape(ctx, p, time) {
       ctx.moveTo(x, y); ctx.lineTo(x + nx * out * 0.14, y + ny * out * 0.14);
     }
     ctx.stroke();
+  } else if (look.cape === 'season') {
+    // v31 ranked season cape: the season's colour fading darker, gold edging, a gold laurel star
+    const top = pts[0], end = pts[pts.length - 1];
+    const g = ctx.createLinearGradient(top.x, top.y, end.x, end.y);
+    g.addColorStop(0, dim ? shade(look.color, -0.45) : look.color);
+    g.addColorStop(1, dim ? '#2a2c38' : shade(look.color, -0.55));
+    polyPath(ctx, outline);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = dim ? '#a89a70' : '#f5c518'; ctx.lineWidth = 0.08;
+    for (const side of [left, right]) { ctx.beginPath(); side.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke(); }
+    const j = Math.floor(pts.length * 0.5);
+    const m = pts[j], n = pts[j + 1];
+    const ang = Math.atan2(n.x - m.x, m.y - n.y);
+    ctx.beginPath(); ctx.arc(m.x, m.y, 0.26, 0, TAU);
+    ctx.fillStyle = OUTLINE; ctx.fill();
+    ctx.beginPath(); ctx.arc(m.x, m.y, 0.2, 0, TAU);
+    ctx.fillStyle = dim ? '#8a8060' : '#f5c518'; ctx.fill();
+    star(ctx, m.x, m.y, 0.15, 0.45, 5, ang);
+    ctx.fillStyle = dim ? '#5a5650' : shade(look.color, -0.2); ctx.fill();
   } else if (look.cape === 'booster') {
     // Server Booster: pink-to-violet with a gem and twinkling sparkles
     const top = pts[0], end = pts[pts.length - 1];
@@ -655,8 +674,19 @@ export function drawCharm(ctx, p, time) {
   const line = () => { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); };
   line(); ctx.strokeStyle = OUTLINE; ctx.lineWidth = 0.12; ctx.stroke();
   line(); ctx.strokeStyle = dim ? '#b8b2a8' : '#fff1c2'; ctx.lineWidth = 0.06; ctx.stroke();
-  // two hearts, side by side and overlapping, the back one a little lower
   const nx = -dy, ny = dx;
+  if (look.charm !== 'friendship') {
+    // v31 charms: drawn upright-ish around a centre a little below the string's end
+    const r = 0.27;
+    const cx = end.x + dx * r, cy = end.y + dy * r;
+    const ang = Math.atan2(dx, -dy); // the charm's up points back along the string
+    ctx.translate(cx, cy);
+    ctx.rotate(ang);
+    drawCharmShape(ctx, look, r, dim, time, p);
+    ctx.restore();
+    return;
+  }
+  // two hearts, side by side and overlapping, the back one a little lower
   const hearts = [
     { u: 0.15, v: 0.12, r: 0.24, col: dim ? '#a09a80' : '#ffd23f' },
     { u: -0.13, v: 0, r: 0.26, col: dim ? '#a08890' : '#ff5d8f' },
@@ -673,6 +703,77 @@ export function drawCharm(ctx, p, time) {
   ctx.fillStyle = '#ffffff'; ctx.globalAlpha = dim ? 0.3 : 0.85;
   ctx.beginPath(); ctx.arc(gx, gy, 0.055, 0, TAU); ctx.fill();
   ctx.restore();
+}
+
+// v31 charm shapes, centred at (0, 0), r across, +y up the string (world y is up).
+function drawCharmShape(ctx, look, r, dim, time, p) {
+  const ink = () => { ctx.strokeStyle = OUTLINE; ctx.lineWidth = 0.1; ctx.stroke(); };
+  const col = (c, d = '#8a8478') => (dim ? d : c);
+  const kind = look.charm;
+  if (kind === 'star') {
+    star(ctx, 0, 0, r * 1.15, 0.45, 5, Math.PI / 2);
+    ink(); ctx.fillStyle = col('#ffd23f'); ctx.fill();
+    star(ctx, -r * 0.15, r * 0.2, r * 0.3, 0.35, 4, time * 2);
+    ctx.fillStyle = '#ffffff'; ctx.globalAlpha = dim ? 0.3 : 0.6 + 0.4 * Math.sin(time * 5 + (p.id ?? 0)); ctx.fill(); ctx.globalAlpha = 1;
+  } else if (kind === 'skull') {
+    ctx.beginPath(); ctx.arc(0, r * 0.12, r * 0.95, 0, TAU);
+    ctx.rect(-r * 0.55, -r * 0.95, r * 1.1, r * 0.6);
+    ink(); ctx.fillStyle = col('#f4f1e8'); ctx.fill();
+    ctx.fillStyle = OUTLINE;
+    for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * r * 0.38, r * 0.1, r * 0.25, 0, TAU); ctx.fill(); }
+    ctx.beginPath(); ctx.moveTo(0, -r * 0.18); ctx.lineTo(-r * 0.12, -r * 0.4); ctx.lineTo(r * 0.12, -r * 0.4); ctx.fill();
+    ctx.lineWidth = 0.05; ctx.strokeStyle = OUTLINE;
+    for (const sx of [-0.25, 0, 0.25]) { ctx.beginPath(); ctx.moveTo(sx * r, -r * 0.62); ctx.lineTo(sx * r, -r * 0.95); ctx.stroke(); }
+  } else if (kind === 'dice') {
+    const face = 1 + (Math.floor(time * 0.7 + (p.id ?? 0) * 3) % 6);
+    ctx.beginPath(); ctx.roundRect(-r, -r, r * 2, r * 2, r * 0.35);
+    ink(); ctx.fillStyle = col('#ffffff'); ctx.fill();
+    const pip = { 1: [[0, 0]], 2: [[-1, 1], [1, -1]], 3: [[-1, 1], [0, 0], [1, -1]], 4: [[-1, 1], [1, 1], [-1, -1], [1, -1]], 5: [[-1, 1], [1, 1], [0, 0], [-1, -1], [1, -1]], 6: [[-1, 1], [1, 1], [-1, 0], [1, 0], [-1, -1], [1, -1]] }[face];
+    ctx.fillStyle = col('#e0313b', '#444');
+    for (const [u, v] of pip) { ctx.beginPath(); ctx.arc(u * r * 0.5, v * r * 0.5, r * 0.17, 0, TAU); ctx.fill(); }
+  } else if (kind === 'sword') {
+    // hilt at the string, blade hanging down
+    ctx.beginPath(); ctx.moveTo(-r * 0.22, -r * 0.2); ctx.lineTo(r * 0.22, -r * 0.2); ctx.lineTo(r * 0.22, -r * 2.1); ctx.lineTo(0, -r * 2.5); ctx.lineTo(-r * 0.22, -r * 2.1); ctx.closePath();
+    ink(); ctx.fillStyle = col('#dfe6f0'); ctx.fill();
+    ctx.beginPath(); ctx.rect(-r * 0.75, -r * 0.32, r * 1.5, r * 0.3); ink(); ctx.fillStyle = col('#f5c518'); ctx.fill();
+    ctx.beginPath(); ctx.rect(-r * 0.15, -r * 0.02, r * 0.3, r * 0.7); ink(); ctx.fillStyle = col('#8a4b2a'); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, r * 0.75, r * 0.2, 0, TAU); ink(); ctx.fillStyle = col('#f5c518'); ctx.fill();
+  } else if (kind === 'bell') {
+    const ring = dim ? 0 : Math.sin(time * 9 + (p.id ?? 0)) * 0.12;
+    ctx.rotate(ring);
+    ctx.beginPath(); ctx.moveTo(-r * 1.0, -r * 0.7); ctx.quadraticCurveTo(-r * 0.85, r * 0.9, 0, r * 0.95); ctx.quadraticCurveTo(r * 0.85, r * 0.9, r * 1.0, -r * 0.7); ctx.closePath();
+    ink(); ctx.fillStyle = col('#ffc23c'); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -r * 0.82, r * 0.25, 0, TAU); ink(); ctx.fillStyle = col('#b8860b'); ctx.fill();
+  } else if (kind === 'clover') {
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 4;
+      heartPath(ctx, 0, 0, r * 0.55, Math.cos(a), Math.sin(a));
+      ink(); ctx.fillStyle = col(i % 2 ? '#3ddc6a' : '#2fb85a'); ctx.fill();
+    }
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(r * 0.3, -r * 0.6, r * 0.1, -r * 1.1);
+    ctx.strokeStyle = col('#2a8a44'); ctx.lineWidth = 0.07; ctx.stroke();
+  } else if (kind === 'flame') {
+    const f = dim ? 0 : Math.sin(time * 11 + (p.id ?? 0)) * 0.08;
+    const blob = (k, c) => {
+      ctx.beginPath(); ctx.moveTo(0, r * (1.4 + f) * k);
+      ctx.bezierCurveTo(r * 0.9 * k, r * 0.3 * k, r * 0.8 * k, -r * 0.9 * k, 0, -r * k);
+      ctx.bezierCurveTo(-r * 0.8 * k, -r * 0.9 * k, -r * 0.9 * k, r * 0.3 * k, 0, r * (1.4 + f) * k);
+      ctx.fillStyle = c;
+    };
+    blob(1, col('#ff5a1f')); ink(); ctx.fill();
+    blob(0.62, col('#ffb02e', '#9a9080')); ctx.fill();
+    blob(0.3, col('#fff27a', '#bbb')); ctx.fill();
+  } else if (kind === 'medal') {
+    // season medal: ribbon in the season's colour, gold disc, the season number
+    ctx.beginPath(); ctx.moveTo(-r * 0.5, r * 0.2); ctx.lineTo(r * 0.5, r * 0.2); ctx.lineTo(r * 0.3, -r * 0.4); ctx.lineTo(-r * 0.3, -r * 0.4); ctx.closePath();
+    ink(); ctx.fillStyle = col(look.color); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -r * 0.8, r * 0.75, 0, TAU); ink(); ctx.fillStyle = col('#f5c518'); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -r * 0.8, r * 0.52, 0, TAU); ctx.strokeStyle = col('#b8860b'); ctx.lineWidth = 0.05; ctx.stroke();
+    ctx.save(); ctx.translate(0, -r * 0.8); ctx.scale(0.01, -0.01); // text in hundredths, upright
+    ctx.fillStyle = col('#7a5200', '#555'); ctx.font = `bold ${Math.round(r * 80)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(look.n ?? ''), 0, r * 4);
+    ctx.restore();
+  }
 }
 
 // ---- Trails -------------------------------------------------------------------------------------

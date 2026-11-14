@@ -12,6 +12,7 @@ import { ArenaRuntime, LavaRock, SUDDEN, bridgeAt, hazardAt } from './hazards.js
 import { CREDIT_WINDOW, GUN_LADDER, RESPAWN_TIME } from './modes.js';
 import { Stickman } from './stickman.js';
 import { WEAPONS, WEAPON_KEYS } from './weapons/index.js';
+import { COSMETIC } from './cosmetics/catalog.js';
 
 const randomOf = (list) => list[Math.floor(Math.random() * list.length)];
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -20,6 +21,18 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const COLORS = ['#2fb4ff', '#ff3d5a', '#3ddc6a', '#ffc23c'];
 export const TEAM_NAMES = ['Blue', 'Red', 'Green', 'Yellow'];
 export const MAX_PLAYERS = 4;
+// Teams (v31): two sides of up to two. Each side shares a hue; a teammate gets the second shade.
+export const TEAM_COLORS = [['#2fb4ff', '#7a6bff'], ['#ff3d5a', '#ff9a3d']];
+export const SIDE_NAMES = ['Blue team', 'Red team'];
+// Fighter colours for a roster: by slot, or with teams by side (first / second member).
+export function rosterColors(roster, teams = false) {
+  if (!teams) return roster.map((_, i) => COLORS[i]);
+  const seen = [0, 0];
+  return roster.map((r) => { const t = r.team === 1 ? 1 : 0; return TEAM_COLORS[t][Math.min(1, seen[t]++)]; });
+}
+// How long an emote bubble shows (s), and the wait before the next one.
+export const EMOTE_TIME = 2.2;
+const EMOTE_GAP = 2.6;
 
 // Local modes as rosters: 'bot' (you vs CPU, plus optional extra CPUs), 'pvp' (two players on one
 // keyboard), 'cpu' (CPU vs CPU).
@@ -38,9 +51,11 @@ export class Engine {
   // roster: [{ name, weapon, random, pool, bot, level, looks }]; controlMode 'arcade' (party rules) | 'classic'.
   // gameMode: 'classic' | 'gunGame' (modes.js). endHold: when a match is won, stay on the final
   // K.O. instead of starting the next match (online rematch vote).
+  // teams (v31, classic rules only): roster entries carry team 0 / 1; teammates can't hurt each
+  // other, a round ends when one side is left and every member of that side scores.
   constructor({
     settings, roster, mode, botLevel, weapons, randomWeapons, extraBots, pool, looks, arena, randomArena = false,
-    controlMode = 'arcade', gameMode = 'classic', endHold = false, onEvent, record = false,
+    controlMode = 'arcade', gameMode = 'classic', endHold = false, onEvent, record = false, teams = false,
   }) {
     this.roster = (roster ?? rosterFor({ mode, weapons, botLevel, randomWeapons, extraBots, pool, looks }))
       .map((r, i) => ({ ...r, name: r.name || TEAM_NAMES[i] }));
@@ -50,6 +65,9 @@ export class Engine {
     this.party = controlMode === 'arcade';
     this.gameMode = gameMode === 'gunGame' ? 'gunGame' : 'classic';
     this.gun = this.gameMode === 'gunGame';
+    this.teams = !!teams && !this.gun && this.roster.some((r) => r.team === 0) && this.roster.some((r) => r.team === 1);
+    if (this.teams) for (const r of this.roster) r.team = r.team === 1 ? 1 : 0;
+    this.colors = rosterColors(this.roster, this.teams);
     this.endHold = endHold;
     this.finished = false;
     this.gunWinner = null;
@@ -90,10 +108,12 @@ export class Engine {
     const n = this.roster.length;
     const pool = this.arena.spawnPoints.slice(0, n <= 2 ? 2 : this.arena.spawnPoints.length);
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    // Teams: each side starts together, left or right (sides swap at random each round).
+    const spot = this.teams ? this.teamSpots(pool) : (id) => pool[id % pool.length];
     this.players = this.roster.map((r, id) => {
-      const s = pool[id % pool.length];
+      const s = spot(id);
       return new Stickman(this.world, {
-        id, name: r.name, x: s.x, groundY: s.y, color: COLORS[id], weaponKey: r.weapon, isBot: !!r.bot,
+        id, name: r.name, x: s.x, groundY: s.y, color: this.colors[id], weaponKey: r.weapon, isBot: !!r.bot,
         facing: s.x <= 0 ? 1 : -1, looks: r.looks,
       });
     });
@@ -115,8 +135,21 @@ export class Engine {
     this.world.on('begin-contact', (c) => this.onContact(c, true));
     this.world.on('pre-solve', (c) => this.onContact(c, false));
     this.world.on('end-contact', (c) => this.onContactEnd(c));
-    this.onEvent({ type: 'round', score: [...this.score], arena: this.arena.key, arenaName: this.arena.name, players: this.playerInfo(), gameMode: this.gameMode, goal: this.goal });
+    this.onEvent({ type: 'round', score: [...this.score], arena: this.arena.key, arenaName: this.arena.name, players: this.playerInfo(), gameMode: this.gameMode, goal: this.goal, teams: this.teams });
   }
+
+  // Teams: spawn spots by side. Returns id → spot.
+  teamSpots(pool) {
+    const all = [...this.arena.spawnPoints].sort((a, b) => a.x - b.x);
+    const flip = Math.random() < 0.5;
+    const half = Math.ceil(all.length / 2);
+    const sides = [all.slice(0, half), all.slice(half).reverse()];
+    if (flip) sides.reverse();
+    const used = [0, 0];
+    return (id) => { const t = this.roster[id].team; const list = sides[t].length ? sides[t] : pool; return list[used[t]++ % list.length]; };
+  }
+
+  teamOf(p) { return this.teams ? this.roster[(p.owner ?? p).id]?.team ?? null : null; }
 
   // policy: arcade bot policy override (bot training); default: the weapon's trained policy.
   makeBot(p, level, policy) {
@@ -138,6 +171,7 @@ export class Engine {
   playerInfo() {
     return this.players.map((p, i) => ({
       id: i, name: p.name, color: p.color, weapon: p.weapon.name, weaponKey: p.weaponKey, bot: !!this.roster[i].bot, looks: p.looks,
+      ...(this.teams ? { team: this.roster[i].team } : {}),
     }));
   }
 
@@ -149,8 +183,11 @@ export class Engine {
   // Everyone fighting: the players plus their clones.
   get fighters() { return this.minions.length ? [...this.players, ...this.minions] : this.players; }
 
-  // Same side: a fighter and its clones.
-  allied(a, b) { return a === b || (a.owner ?? a) === (b.owner ?? b); }
+  // Same side: a fighter and its clones (v31: and teammates).
+  allied(a, b) {
+    if (a === b || (a.owner ?? a) === (b.owner ?? b)) return true;
+    return this.teams && this.teamOf(a) === this.teamOf(b);
+  }
 
   // Nearest living opponent (to `from`, default the user). Falls back to any opponent.
   foeOf(user, from = user.center) {
@@ -243,7 +280,7 @@ export class Engine {
         this.deferred.push(() => { u.setWeaponGhost(true); this.timer(d, () => u.setWeaponGhost(false)); });
         continue;
       }
-      if (w.owner.isClone && v.owner && this.allied(w.owner, v.owner)) continue;
+      if (v.owner && (w.owner.isClone || this.teams) && this.allied(w.owner, v.owner)) continue; // no friendly fire
       this.meleeContact(w, v, fw, fv, point);
     }
   }
@@ -341,6 +378,7 @@ export class Engine {
   // the target's size still apply). label: text shown instead of the damage number.
   damage(target, amount, { attacker, point, dir, push = 0, body, zone, src, exact, label } = {}) {
     if (!target?.alive) return;
+    if (this.teams && attacker && attacker !== target && this.allied(attacker, target)) return; // v31: no friendly fire
     const p = point ?? target.center;
     if (target.has('invuln')) { this.spark(p, '#ffffff', 4); return; }
     if (zone && this.parried(target, attacker, p)) return; // melee hits only
@@ -401,6 +439,7 @@ export class Engine {
   // whether it happened (not on an invulnerable or already-K.O.'d fighter).
   execute(target, attacker, text, fill = '#ff3b4f') {
     if (!target?.alive || target.has('invuln')) return false;
+    if (this.teams && attacker && attacker !== target && this.allied(attacker, target)) return false;
     const p = target.center;
     target.hp = 0;
     if (attacker && attacker !== target) target.lastHit = { by: attacker, t: this.time };
@@ -527,6 +566,7 @@ export class Engine {
     this.stepArena();
 
     this.players.forEach((p, i) => {
+      if (ins[i].emote) this.emote(p);
       const res = p.control(ins[i], this.settings, FIXED_DT, p.weapon.passive, this.controlMode);
       if (!p.alive) return;
       const foe = this.foeOf(p);
@@ -586,12 +626,20 @@ export class Engine {
 
     if (this.readyTime <= 0 && !this.roundOver) for (const p of this.players) if (p.alive) this.stats.survived[p.id] += FIXED_DT;
     const alive = this.players.filter((p) => p.alive);
-    if ((this.gun ? this.gunWinner !== null : alive.length < 2) && !this.roundOver) {
+    const sides = this.teams ? new Set(alive.map((p) => this.teamOf(p))).size : alive.length;
+    if ((this.gun ? this.gunWinner !== null : sides < 2) && !this.roundOver) {
       this.roundOver = 75; // ~1.5 s slow ragdoll before reset (StickmanManag POLISH_TIME_*)
-      if (alive.length === 1 && !this.gun) this.score[alive[0].id]++;
+      const team = this.teams && alive.length ? this.teamOf(alive[0]) : null;
+      if (this.teams) { if (team !== null) this.roster.forEach((r, i) => { if (r.team === team) this.score[i]++; }); }
+      else if (alive.length === 1 && !this.gun) this.score[alive[0].id]++;
       const winner = this.gun ? this.gunWinner ?? -1 : this.score.findIndex((s) => s >= this.settings.winScore);
       const roundWinner = this.gun ? this.gunWinner ?? alive[0]?.id ?? null : alive[0]?.id ?? null;
-      this.onEvent({ type: 'ko', score: [...this.score], winner: roundWinner, matchWinner: winner >= 0 ? winner : null });
+      // flawless (v31): the round's winners took no damage at all
+      const flawless = !this.gun && alive.length > 0 && alive.every((p) => p.hp >= 0.999) ? alive.map((p) => p.id) : [];
+      this.onEvent({
+        type: 'ko', score: [...this.score], winner: roundWinner, matchWinner: winner >= 0 ? winner : null, flawless,
+        ...(this.teams ? { team, matchTeam: winner >= 0 ? this.roster[winner].team : null } : {}),
+      });
     }
     if (this.roundOver && --this.roundOver === 0) {
       const matchDone = this.gun ? this.gunWinner !== null : this.score.some((s) => s >= this.settings.winScore);
@@ -648,6 +696,7 @@ export class Engine {
     let by = attacker && attacker !== target ? attacker : null;
     if (!by && target.lastHit && this.time - target.lastHit.t < CREDIT_WINDOW && target.lastHit.by !== target) by = target.lastHit.by;
     if (by && !this.roundOver) this.stats.kills[by.id]++;
+    if (by && !ringOut) this.finisher(by.owner ?? by, target.center);
     this.onEvent({ type: 'elim', player: target.id, by: by?.id ?? null, ringOut });
     if (!this.gun || this.gunWinner !== null) return;
     this.respawns.push({ id: target.id, at: this.time + RESPAWN_TIME });
@@ -672,7 +721,7 @@ export class Engine {
     const s = [...this.arena.spawnPoints].sort((a, b) => far(b) - far(a))[0];
     const r = this.roster[id];
     const p = new Stickman(this.world, {
-      id, name: r.name, x: s.x, groundY: s.y, color: COLORS[id], weaponKey: r.weapon, isBot: !!r.bot, facing: s.x <= 0 ? 1 : -1, looks: r.looks,
+      id, name: r.name, x: s.x, groundY: s.y, color: this.colors[id], weaponKey: r.weapon, isBot: !!r.bot, facing: s.x <= 0 ? 1 : -1, looks: r.looks,
     });
     initAbilities(p, this.party);
     p.charge = 0;
@@ -684,6 +733,45 @@ export class Engine {
     this.addEffect({ kind: 'ring', x: c.x, y: c.y, r: 3, color: p.color, life: 0.5, max: 0.5 });
     this.spark(c, '#ffffff', 16, { speed: 6, shape: 'star', life: 0.6 });
     this.onEvent({ type: 'spawn', player: id, info: this.playerInfo()[id] });
+  }
+
+  // Emote (v31): the fighter's equipped emote over their head for a moment.
+  emote(p) {
+    const key = p.looks?.emote;
+    if (!p.alive || !COSMETIC[key] || (p.emoteAt ?? -99) + EMOTE_GAP > this.time) return;
+    p.emoteAt = this.time;
+    p.emote = { icon: COSMETIC[key].look.emote, t: this.time };
+    this.onEvent({ type: 'emote', player: p.id, key });
+  }
+
+  // Finisher (v31): the K.O.-scorer's burst where the fighter fell.
+  finisher(by, c) {
+    const look = COSMETIC[by.looks?.finisher]?.look;
+    if (!look) return;
+    const [a, b, d] = look.colors;
+    const p = { x: c.x, y: c.y };
+    if (look.finisher === 'confetti') {
+      for (const col of look.colors) this.spark(p, col, 10, { speed: 11, life: 1.3, shape: 'star', dir: 'up', gravity: 0.6 });
+    } else if (look.finisher === 'hearts') {
+      this.spark(p, a, 18, { speed: 8, life: 1.1, shape: 'star', dir: 'up', gravity: -0.2 });
+      this.spark(p, b, 12, { speed: 5, life: 1.2, shape: 'dot', gravity: -0.3 });
+      this.addEffect({ kind: 'text', x: c.x, y: c.y + 1.4, text: '♥', color: a, life: 1, max: 1 });
+      this.addEffect({ kind: 'ring', x: c.x, y: c.y, r: 4, color: a, life: 0.5, max: 0.5 });
+    } else if (look.finisher === 'flames') {
+      this.spark(p, a, 26, { speed: 9, life: 1, shape: 'dot', dir: 'up', gravity: -0.6 });
+      this.spark(p, b, 18, { speed: 12, life: 0.7, shape: 'streak', dir: 'up' });
+      this.spark(p, '#3a3238', 10, { speed: 3, life: 1.4, shape: 'smoke', gravity: -0.4 });
+    } else if (look.finisher === 'lightning') {
+      this.flash(d);
+      this.spark(p, a, 30, { speed: 15, life: 0.6, shape: 'streak' });
+      this.spark(p, b, 14, { speed: 7, life: 0.8, shape: 'star' });
+      this.addEffect({ kind: 'ring', x: c.x, y: c.y, r: 6, color: a, life: 0.4, max: 0.4 });
+    } else if (look.finisher === 'void') {
+      this.addEffect({ kind: 'ring', x: c.x, y: c.y, r: 5, color: a, life: 0.6, max: 0.6 });
+      this.addEffect({ kind: 'blast', x: c.x, y: c.y, r: 2.4, color: b, life: 0.5, max: 0.5 });
+      this.spark(p, a, 24, { speed: 4, life: 1.2, shape: 'dot', gravity: -0.5 });
+      this.spark(p, d, 10, { speed: 9, life: 0.7, shape: 'star' });
+    }
   }
 
   swapWeapon(p, key) {

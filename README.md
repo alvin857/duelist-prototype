@@ -255,6 +255,43 @@ Because trained bots kite well with ranged weapons, a per-weapon damage multipli
 - API: `GET /api/friends`, `POST /api/friends/{add,accept,decline,cancel,remove,invite,dismiss}`
   `{ name }` (invite also takes `{ all: true }`).
 
+## Party & Seasons (v31)
+- **Teams 2v2** (online mode `teams`; `Engine({ teams: true })`, roster `team` 0 / 1): two sides of
+  up to two, coloured by side (`TEAM_COLORS`). Teammates can't damage each other (`allied()` covers
+  teammates; `damage` / `execute` / melee contacts skip allies), bots target only foes, each side
+  spawns together. A round ends when one side is left and every member of it scores; the `ko` event
+  carries `team` / `matchTeam`. Teammates show an **ALLY** chip over their heads.
+- **Parties:** in a Teams room the host's **Find opponents** (`{ t: 'queue' }`) puts the party (up
+  to 2) on one side and either moves it into a waiting 2v2 room with a free side or opens the room
+  to **2v2 Quick match** (`{ t: 'quick', teams: true }`). 2v2 quick rooms start once full, or 25 s
+  after two players are in, with CPUs filling the gaps. Wins pay every member of the winning side.
+- **Ranked seasons** (`src/game/seasons.js`): 8-week seasons from 1 Nov 2026. Online matches with
+  at least two human players (one per side in Teams), not Instant KO, change RP: +20 a win (+5 per
+  extra human beaten), −5 / −12 / −18 a loss by tier. Tiers Bronze 0, Silver 300, Gold 700,
+  Platinum 1200, Diamond 1800, Champion 2600. Reaching Silver / Gold gives that season's Medal charm
+  / Cape (only during the season). RP resets each season; past peaks are kept on the profile. The
+  leaderboard has a Ranked board; players get `{ t: 'ranked' }` after a rated match.
+- **Spectating:** friends in a match get a **Watch** button (`{ t: 'watch', code }`); watchers get
+  the snapshots without a slot (`you: -1`) and take free places when the room returns to its lobby.
+- **Quick-chat** (`src/game/quickchat.js`): 12 preset phrases (`{ t: 'chat', i }`, one per 1.2 s) in
+  lobbies (with bubbles by the sender), in matches (💬 button, feed on the left) and on the results.
+- **Block / report:** profile buttons. Blocked players can't friend, invite, join, watch or
+  quick-chat you (`blocks()`); reports go to `REPORTS_FILE` (default `reports.jsonl` next to the
+  accounts file), one per player per day, 10 a day. Friends → Blocked lists and unblocks.
+- **Gifts:** a shop cosmetic's details have **Gift to a friend** (`/api/gift/check`, `/api/gift`);
+  the friend gets a gift card on the menus (`friendsView().gifts`, cleared by `/api/gift/seen`).
+- **New cosmetic slots:** `emote` (T in a match, or the 💬 touch button; a bubble over your head,
+  sent online as the `ec` press counter), `pose` (the winners strike it on the results screen;
+  `LookPreview` poses), `finisher` (a burst where your K.O.s land, from engine effects so it shows
+  online too). Plus charms: Lucky Star, Skull, Lucky Dice, Tiny Sword, Bell, Four-Leaf Clover and
+  the Streak Flame. The GG emote is free for every account.
+- **Achievements** (`src/game/achievements.js`): 19 badges on the profile, worked out from the
+  account (new tracking: flawless rounds, Teams wins, gifts, weapons won with).
+- **Login streak:** Quests → Daily: claim once a day (`/api/streak/claim`) for 50 → 500 coins over a
+  week; the first 7-day streak gives the Streak Flame charm.
+- **Friend quests:** daily "Invite a friend into your online room", weekly "Win 3 online Teams
+  matches with a friend on your team".
+
 ## Phone menu (v30, experimental)
 - On screens at least 901 × 600, the main menu's Menus panel is a phone: bezel, side buttons,
   status bar (live clock, signal, wifi, battery, a camera island) and a home bar. A stickman holds

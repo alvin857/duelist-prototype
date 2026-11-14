@@ -2,6 +2,7 @@ import { ARENAS } from '../game/arenas.js';
 import { updateCamera } from '../game/camera.js';
 import { spawnSparks, stepParticle } from '../game/engine.js';
 import { wsUrl } from '../account/api.js';
+import { COSMETIC } from '../game/cosmetics/catalog.js';
 import { PlayerView, TICK, syncEntities } from './protocol.js';
 
 // Browser side of online play: one WebSocket to the server (/ws, see account/api.js), lobby state, and a
@@ -15,8 +16,9 @@ const PING_EVERY = 2000; // ms
 export const serverUrl = wsUrl;
 
 export class NetClient {
-  constructor({ onRoom, onError, onStart, onEvent, onClose, onPing }) {
-    this.handlers = { onRoom, onError, onStart, onEvent, onClose, onPing };
+  // v31: onChat (quick-chat), onRanked (RP after a rated match), onClosed (the room you watched closed)
+  constructor({ onRoom, onError, onStart, onEvent, onClose, onPing, onChat, onRanked, onClosed }) {
+    this.handlers = { onRoom, onError, onStart, onEvent, onClose, onPing, onChat, onRanked, onClosed };
     this.ws = new WebSocket(serverUrl());
     this.queue = [];
     this.world = null;
@@ -46,6 +48,9 @@ export class NetClient {
     switch (m.t) {
       case 'room': this.room = m; this.handlers.onRoom?.(m); break;
       case 'error': this.handlers.onError?.(m.msg); break;
+      case 'chat': this.handlers.onChat?.(m); break;
+      case 'ranked': this.handlers.onRanked?.(m); break;
+      case 'closed': this.handlers.onClosed?.(m.msg); break;
       case 'start':
         this.world = new RemoteWorld(m, (e) => this.handlers.onEvent?.(e));
         this.handlers.onStart?.(m);
@@ -154,6 +159,8 @@ export class RemoteWorld {
       this.cutTick = s.k;
     }
     if (e.type === 'ko' || e.type === 'gun') this.score = e.score;
+    // v31: an emote bubble over that fighter
+    if (e.type === 'emote' && this.players[e.player]) this.players[e.player].emote = { icon: COSMETIC[e.key]?.look.emote, t: this.time };
     // Gun Game respawn: a fresh view for that fighter (no sliding over from where they fell).
     if (e.type === 'spawn' && this.players[e.player]) this.players[e.player] = new PlayerView(e.info, this.arcade);
     this.onEvent(e);

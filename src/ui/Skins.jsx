@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
-import { equip, useAccount } from '../account/account.js';
-import { COSMETICS, HALLOWEEN_KOS, RARITIES, RARITY_ORDER, SLOTS, SLOT_NAMES, forSale, howToGet } from '../game/cosmetics/catalog.js';
+import { equip, giftCheck, sendGift, useAccount } from '../account/account.js';
+import { COSMETICS, HALLOWEEN_KOS, RARITIES, RARITY_ORDER, SLOTS, SLOT_NAMES, SLOT_SINGULAR, forSale, howToGet, released } from '../game/cosmetics/catalog.js';
+import { Avatar } from './Profile.jsx';
+import { CoinGlyph } from './sleek.jsx';
 import LookPreview from './LookPreview.jsx';
 import { Modal, ScreenHeader } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
@@ -9,10 +11,10 @@ import StageMount from './stage/StageMount.jsx';
 // colour; the ones you don't own are blacked out. A card opens its details: how to get it, and
 // Equip / Take off for the ones you own. The outfit you wear is shown on the left.
 
-const SLOT_SINGULAR = { hat: 'Hat', cape: 'Cape', gloves: 'Gloves', trail: 'Trail', charm: 'Charm' };
-const USED_SLOTS = SLOTS.filter((s) => COSMETICS.some((c) => c.slot === s));
+const SHOWN = COSMETICS.filter((c) => released(c)); // v31: future seasons' rewards stay hidden
+const USED_SLOTS = SLOTS.filter((s) => SHOWN.some((c) => c.slot === s));
 const OWN = ['owned', 'locked'];
-const sorted = [...COSMETICS].sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || RARITY_ORDER.indexOf(b.rarity) - RARITY_ORDER.indexOf(a.rarity) || a.name.localeCompare(b.name));
+const sorted = [...SHOWN].sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || RARITY_ORDER.indexOf(b.rarity) - RARITY_ORDER.indexOf(a.rarity) || a.name.localeCompare(b.name));
 
 export function RarityTag({ rarity }) {
   const r = RARITIES[rarity];
@@ -59,6 +61,7 @@ export function CosmeticDetail({ c, onClose, onShop, action, blackout = true }) 
           </div>
         )}
       </div>
+      {forSale(c) && a.status === 'signed-in' && <GiftBox c={c} />}
       <div className="shop-actions">
         {action}
         {!action && canEquip && (
@@ -67,6 +70,43 @@ export function CosmeticDetail({ c, onClose, onShop, action, blackout = true }) 
         {!action && !owned && forSale(c) && onShop && <button className="sl-btn primary" onClick={onShop}>Go to the shop</button>}
       </div>
     </Modal>
+  );
+}
+
+// v31: buy this cosmetic for a friend (shop items only).
+function GiftBox({ c }) {
+  const a = useAccount();
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const show = async () => {
+    setOpen(true); setMsg(null);
+    try { setData(await giftCheck(c.key)); } catch (e) { setMsg({ ok: false, text: e.message }); }
+  };
+  const gift = async (name) => {
+    setBusy(true); setMsg(null);
+    try { await sendGift(name, c.key); setMsg({ ok: true, text: `Sent ${c.name} to ${name}! 🎁` }); setData(await giftCheck(c.key)); } catch (e) { setMsg({ ok: false, text: e.message }); }
+    setBusy(false);
+  };
+  if (!open) return <div className="gift-box"><button className="sl-btn small" onClick={show}>🎁 Gift to a friend</button></div>;
+  return (
+    <div className="gift-box open">
+      <span className="sl-label">Gift {c.name} · <CoinGlyph size={14} />{data?.price ?? '…'} <small>(you have {a.coins ?? 0})</small></span>
+      {data && !data.friends.length && <p className="sl-note">Add friends first (main menu → Friends).</p>}
+      {data?.friends.length > 0 && (
+        <ul className="gift-friends">
+          {data.friends.map((f) => (
+            <li key={f.name}>
+              <Avatar avatar={f.avatar} size={28} /><b>{f.name}</b>
+              <button className="sl-btn small primary" disabled={busy || f.owns || (a.coins ?? 0) < data.price} onClick={() => gift(f.name)}>{f.owns ? 'Has it' : 'Send'}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {msg && <p className={`sl-note ${msg.ok ? 'fr-ok' : 'warn'}`}>{msg.text}</p>}
+      <button className="sl-textbtn" onClick={() => setOpen(false)}>Close</button>
+    </div>
   );
 }
 
@@ -93,7 +133,7 @@ export default function Skins({ onBack, onShop }) {
   const group = (title, children) => <div className="sl-fgroup"><span className="sl-label">{title}</span><div className="sl-fchips">{children}</div></div>;
   const nFilters = slots.length + rarities.length + own.length;
   const clear = () => { setQuery(''); setSlots([]); setRarities([]); setOwn([]); };
-  const ownedCount = COSMETICS.filter((c) => a.cosmetics.has(c.key)).length;
+  const ownedCount = SHOWN.filter((c) => a.cosmetics.has(c.key)).length;
   const signedIn = a.status === 'signed-in' || a.status === 'playtest';
 
   return (
@@ -101,7 +141,7 @@ export default function Skins({ onBack, onShop }) {
       <StageMount />
       <div className="sl-bg" aria-hidden="true" />
       <ScreenHeader onBack={onBack} kicker="Wardrobe" title="Skins"
-        right={<span className="sl-count"><b>{ownedCount}</b>/{COSMETICS.length} owned</span>} />
+        right={<span className="sl-count"><b>{ownedCount}</b>/{SHOWN.length} owned</span>} />
       <div className="sk-layout">
         <aside className="sk-side">
           <div className="sl-panel sk-outfit">

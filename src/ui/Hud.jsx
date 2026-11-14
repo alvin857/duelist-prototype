@@ -4,7 +4,8 @@ import { uiBurst, uiConfetti, uiParticlesActive } from './uiParticles.js';
 import { setResults, stageAnnounce } from './stage/stage.js';
 import { useStageReady } from './stage/StageMount.jsx';
 import { WeaponPreview } from './Previews.jsx';
-import { LevelBadge } from './Profile.jsx';
+import { LevelBadge, RankedLine } from './Profile.jsx';
+import LookPreview from './LookPreview.jsx';
 import { levelColor, levelInfo } from '../game/levels.js';
 
 const HomeGlyph = () => (
@@ -159,7 +160,8 @@ export default function Hud({ hud, paused, onPause, onControls, onHome, onRestar
   const stage = useStageReady();
   const ggOpen = useStageCalls(hud, stage);
   useHudBursts(hud, centerRef, bannerRef, ggRef, ggOpen);
-  const verdict = !gg ? '' : you === null || gg.winner === you ? 'Victory' : 'Defeat';
+  // v31: Teams: every member of the winning side; spectators (you -1) just see who won
+  const verdict = !gg ? '' : you === -1 ? 'GG' : you === null || (gg.winners ?? [gg.winner]).includes(you) ? 'Victory' : 'Defeat';
   // Gun Game: each score sits over that fighter's current ladder weapon and progress.
   const scoreEl = (s, i) => (hud.gunGame ? (
     <span key={i} className="hud-gun" title={`${players[i]?.name}: ${players[i]?.weapon}`}>
@@ -186,13 +188,19 @@ export default function Hud({ hud, paused, onPause, onControls, onHome, onRestar
       {gg && ggOpen && (
         <div className={`sl-overlay sl-results ${stage ? 'on-stage' : ''}`} style={{ '--win': gg.color }}>
           <span className="sl-kicker">Match over</span>
+          {gg.figures?.length > 0 && (
+            <div className="sl-results-figures" aria-hidden="true">
+              {gg.figures.map((f, i) => <LookPreview key={i} looks={f.looks} color={f.color} animate className="sl-results-figure" />)}
+            </div>
+          )}
           <div ref={ggRef} className={`sl-verdict ${verdict.toLowerCase()}`}>{verdict}</div>
           <div className="sl-verdict-sub"><i style={{ background: gg.color }} />{gg.text}</div>
           <RewardLine reward={reward} />
+          {online?.ranked && <RankedLine ranked={online.ranked} />}
           <div className="sl-results-actions">
             {online ? (
               <>
-                <button className="sl-btn primary" disabled={voted || !online.vote} onClick={online.onRematch}>
+                <button className="sl-btn primary" disabled={voted || !online.vote || online.watching} onClick={online.onRematch}>
                   {voted ? 'Voted' : 'Rematch'}{online.vote ? ` ${online.vote.yes.length}/${online.vote.need}` : ''}
                 </button>
                 {online.isHost && <button className="sl-btn" onClick={online.onLobby}>Lobby</button>}
@@ -206,6 +214,7 @@ export default function Hud({ hud, paused, onPause, onControls, onHome, onRestar
             )}
           </div>
           {online && <p className="sl-note">{online.vote ? `Rematch when everyone votes · back to the lobby in ${voteLeft ?? '…'} s` : 'Waiting for the server…'}</p>}
+          {online?.chat}
         </div>
       )}
 

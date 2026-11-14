@@ -6,6 +6,15 @@
 // scrolling news bar after that day. Leave it empty and the News tab says there's nothing yet.
 export const NEWS = [
   {
+    date: '2026-11-14',
+    title: 'Ranked Season 1 Is Here!',
+    body: [
+      'Online matches against other players now count for ranked! Win to earn RP and climb from Bronze through Silver, Gold, Platinum and Diamond up to Champion. Your rank shows on your profile, and there’s a new Ranked board on the leaderboard.',
+      'Season 1 runs for 8 weeks. Reach Silver to earn the Season 1 Medal charm, and Gold for the Season 1 Cape. They can only be earned this season, so get climbing!',
+      'Bring a friend: the new Teams 2v2 mode lets you party up and play as one side. Create a room, pick Teams 2v2 and hit Find opponents, or jump into 2v2 Quick match.',
+    ],
+  },
+  {
     date: '2026-11-13',
     title: 'Invite A Friend Program!',
     body: [
@@ -24,6 +33,7 @@ export const NEWS = [
 
 // CHANGES: newest first, [version, what changed].
 export const CHANGES = [
+  ['v31', 'The party & seasons update! Teams 2v2 online: party up with a friend and Find opponents, or try 2v2 Quick match. Teammates can’t hurt each other, get an ALLY marker, and the whole winning side shares the rewards. Ranked Season 1: win online matches against other players to earn RP and climb from Bronze to Champion, with a season Medal charm at Silver and a season Cape at Gold. Watch your friends’ online matches, send quick-chat messages in lobbies and matches, gift shop cosmetics to friends, and block or report players. New cosmetics: six more charms, emotes (press T in a match), victory poses for the results screen, and finishers that burst where your K.O.s land. Plus achievements on your profile, a daily login streak, and two new friend quests.'],
   ['v30', 'The friends update! Add friends by name or from the leaderboard, accept their requests, and see who’s online, waiting in a lobby or in a match. Friends waiting in an online lobby get a Join button that takes you straight into their room, and players who join with your invite code become your friends. Invite friends into your online room from the lobby and they get a “Join me!” card wherever they are in the game. Lobbies can now be Public, Friends or Private, the lobby browser lists your friends’ lobbies first, and the leaderboard can rank just you and your friends. Profiles show each player’s friends too. The main menu’s Menus panel is now a phone, held by a stickman (try it out, or turn it off in Settings). Plus a smoother light burst behind GO!.'],
   ['v29', 'The community update! A Discord server, linked on the main menu under stickmen.party and itch.io. The Invite A Friend program: every account has an invite code (Account tab), and when you and a friend you invited both reach level 10 you each get 1,000 coins and the Friendship Charm, the first of a new kind of cosmetic that hangs off the hip and swings as you move. Plus the Server Booster Cape for everyone boosting the Discord server.'],
   ['v28', 'Levels! Earn XP from K.O.s, wins and matches to level up, each level a little harder than the last. A new full-screen account page with a Profile tab: your level, upcoming level rewards, lifetime stats, favourite weapon and event K.O.s. Pick a profile picture: it shows in online lobbies and on your plate in matches, with your weapon’s name under your name. Tap anyone on the leaderboard to see their profile, and there’s a new Level board. Names are now up to 15 characters.'],

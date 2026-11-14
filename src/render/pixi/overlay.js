@@ -1,9 +1,10 @@
 import { hatTop } from '../../game/cosmetics/draw.js';
 import { hpBarParts } from '../hpBar.js';
-import { drawAbilityPanels, drawStickman, screenFlashes, tagLabel, worldToScreen } from '../../game/render.js';
+import { drawAbilityPanels, drawStickman, emoteState, screenFlashes, tagLabel, worldToScreen } from '../../game/render.js';
 
 // Native screen-space overlay (CSS pixels), drawn like render.js drawScreenOverlay:
-//   tags      overhead HP / special / charge bars, name, and your bobbing YOU / P1 marker
+//   tags      overhead HP / special / charge bars, name, your bobbing YOU / P1 marker (v31: ALLY
+//             over teammates) and emote bubbles
 //   koblast   Smash-style K.O. beam shooting in from the nearest screen edge
 //   bubbles   off-screen fighters magnified in a bubble at the edge (the fighter itself is the
 //             Canvas 2D stickman drawn into a small canvas)
@@ -66,9 +67,9 @@ export class OverlayLayer {
     const seen = new Set();
     engine.players.forEach((p, i) => {
       let L = this.labels.get(p);
-      if (!L) { L = { name: this.text(13, 4), label: this.text(14, 3) }; this.labels.set(p, L); }
+      if (!L) { L = { name: this.text(13, 4), label: this.text(14, 3), emote: this.text(26, 0) }; this.labels.set(p, L); }
       seen.add(p);
-      L.name.visible = L.label.visible = false;
+      L.name.visible = L.label.visible = L.emote.visible = false;
       if (!show || !p.alive) return;
       const hd = p.headPos;
       const s = worldToScreen(engine, { x: hd.x, y: hd.y + p.parts.head.def.radius * hatTop(p) * (p.drawScale ?? 1) });
@@ -87,7 +88,7 @@ export class OverlayLayer {
       if (p.jumpCharge > 0) g.rect(x, y - 6, w * p.jumpChargeRatio, 3).fill('#ffffff');
       if (p.shieldCharge > 0) g.rect(x, y - 6, w * p.shieldCharge, 3).fill('#7fe8ff');
       let top = y - (p.jumpCharge > 0 || p.shieldCharge > 0 ? 9 : 5);
-      const label = tagLabel(i, opts.local);
+      const label = tagLabel(i, opts.local, opts.allies);
       // (skip the name when the marker already says it, e.g. "You" / "P1")
       if (names && p.name && p.name.toUpperCase() !== label) {
         const t = L.name;
@@ -112,11 +113,26 @@ export class OverlayLayer {
         g.rect(s.x - 5, cy + 5, 10, 3).fill(p.color); // hide the seam between chip and pointer
         t.position.set(s.x, cy + 3 - t.baseline);
         t.visible = true;
+        top -= 30;
+      }
+      // v31: emote bubble (pops in, floats up a little, fades)
+      const em = emoteState(p, engine.time);
+      if (em) {
+        const t = L.emote;
+        if (t.text !== em.icon) { t.text = em.icon; t.style.fontSize = em.icon.length > 2 ? 20 : 26; t.style.fill = em.icon === 'GG' ? '#38f2ff' : '#ffffff'; t.style.stroke = { color: OUTLINE, width: em.icon === 'GG' ? 4 : 0, join: 'round' }; }
+        const bw = Math.max(44, t.width + 18) * em.scale, bh = 40 * em.scale;
+        const cy = top - 24 - em.rise;
+        g.roundRect(s.x - bw / 2, cy - bh / 2, bw, bh, 14 * em.scale).poly([s.x - 7, cy + bh / 2 - 1, s.x, cy + bh / 2 + 9, s.x + 7, cy + bh / 2 - 1])
+          .fill({ color: 0xffffff, alpha: em.alpha }).stroke({ color: OUTLINE, width: 3, alpha: em.alpha, join: 'round' });
+        t.scale.set(em.scale);
+        t.alpha = em.alpha;
+        t.position.set(s.x, cy - (t.height) / 2);
+        t.visible = true;
       }
     });
     for (const [p, L] of this.labels) {
       if (seen.has(p)) continue;
-      for (const t of [L.name, L.label]) { t.parent?.removeChild(t); this.retire(() => t.destroy()); }
+      for (const t of [L.name, L.label, L.emote]) { t.parent?.removeChild(t); this.retire(() => t.destroy()); }
       this.labels.delete(p);
     }
   }

@@ -70,7 +70,8 @@ function HoldButton({ className, label, onChange, aria }) {
 // releasing it fires the ability. Writes touchRef.current[player].
 // Settings → Controls: size and opacity (CSS --touch-scale / --touch-opacity) and left-handed
 // (html.lefty swaps the arcade sticks).
-export default function TouchControls({ player = 0, color, mode = 'arcade', side = 'left', touchRef }) {
+// v31: emote, the equipped emote's icon: a small button that shows it over your head.
+export default function TouchControls({ player = 0, color, mode = 'arcade', side = 'left', touchRef, emote = null }) {
   const slot = () => (touchRef.current[player] ??= {});
   // Taken away mid-press (pausing with a thumb on a stick): nothing stays held down.
   useEffect(() => () => { touchRef.current[player] = {}; }, [touchRef, player]);
@@ -102,6 +103,7 @@ export default function TouchControls({ player = 0, color, mode = 'arcade', side
           onRelease={(v) => { const s = slot(); s.aim = { ...v, active: false }; s.pulse = Math.hypot(v.x, v.y) < 0.35; }}
         />
         <HoldButton className="ability-btn" label="★" aria="Special" onChange={(on) => { slot().special = on; }} />
+        {emote && <button className="emote-btn" onPointerDown={(e) => { e.preventDefault(); slot().emote = true; }} aria-label="Emote">💬</button>}
       </div>
     </>
   );

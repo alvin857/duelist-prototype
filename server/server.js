@@ -18,6 +18,19 @@
 //   Friends (v30): a room's lobby is public (listed for everyone), friends (listed for the friends
 //   of anyone in it, and joinable from their friends list) or private (code only). GET /api/lobbies
 //   with a sign-in token also returns `friends`: lobbies a friend of yours is in.
+//   v31 Party & Seasons:
+//   Teams: a room's mode can be 'teams' (classic rules, two sides of up to two, slot.team). Players
+//   switch sides with { t: 'team' }; the host moves CPUs. 2v2 quick match ({ t: 'quick', teams })
+//   and "Find opponents" ({ t: 'queue' }: the host's party joins a waiting 2v2 room as one side,
+//   or opens their room to the 2v2 queue). A 2v2 quick room starts once full, or TEAM_WAIT after
+//   two players are in, filling empty places with CPUs. A won match pays every member of the side.
+//   Spectating: { t: 'watch', code } joins a room as a watcher (no slot; gets the snapshots). Back in
+//   the lobby, watchers take free places. Friends see a Watch button (setRoomLookup's watch).
+//   Quick-chat: { t: 'chat', i } (src/game/quickchat.js), sent to the room, not to anyone who
+//   blocked the sender. Blocked players can't join or watch a room the other is in.
+//   Ranked: when a match with 2+ humans is won (not Instant KO) the accounts get RP
+//   (creditRanked); each player gets { t: 'ranked', delta, rp, tier, items }.
+//   Emotes: inputs carry an emote press counter (ec), like the attack buttons.
 //   Prediction: inputs carry the client's step number (sq); snapshots echo, per player, the last
 //   sq applied and how many ticks ago, so the client can reconcile its predicted fighter.
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
@@ -26,10 +39,11 @@ import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { donePage } from './payments.js';
-import { PLAYTEST, accountFor, accountLevel, creditKill, creditOnlineMatch, creditWin, handleApi, friendsOf, isAdminPlayer, looksFor, ownedFor, setRoomLookup } from './accounts.js';
+import { PLAYTEST, accountFor, accountLevel, blocks, creditFlawless, creditKill, creditOnlineMatch, creditRanked, creditWin, handleApi, friendsOf, isAdminPlayer, looksFor, ownedFor, setRoomLookup } from './accounts.js';
 import { ARENAS } from '../src/game/arenas.js';
 import { DEFAULT_SETTINGS } from '../src/game/constants.js';
-import { COLORS, Engine, MAX_PLAYERS } from '../src/game/engine.js';
+import { Engine, MAX_PLAYERS, rosterColors } from '../src/game/engine.js';
+import { CHAT_GAP, QUICK_CHAT } from '../src/game/quickchat.js';
 import { WEAPONS, WEAPON_KEYS } from '../src/game/weapons/index.js';
 import { SNAPSHOT_EVERY, TICK, cleanName, encodeSnapshot } from '../src/net/protocol.js';
 import { isProfane } from '../src/game/profanity.js';
@@ -43,6 +57,9 @@ const MAX_ROOMS = 50;
 const MSG_PER_SEC = 90; // inputs arrive at ~30 Hz; leave headroom for lobby clicks
 const QUICK_START = 5000; // ms after a quick-match room has 2+ players
 const VOTE_TIME = 30000; // ms to vote for a rematch
+const TEAM_WAIT = 25000; // ms a 2v2 quick room waits for more players before CPUs fill in
+const MAX_WATCHERS = 8;
+const TEAM_SIZE = MAX_PLAYERS / 2;
 
 // ---- Static files ------------------------------------------------------------------------------
 // The game's own website (v17: stickmen.party): Vite's hashed files under /assets never change, so
@@ -167,13 +184,13 @@ const randomOf = (list) => list[Math.floor(Math.random() * list.length)];
 function createRoom(host, quick = false) {
   const room = {
     code: newCode(),
-    quick,
-    public: quick,
+    quick: !!quick,
+    public: !!quick,
     friends: false, // v30: listed for friends of the players in it
     hostId: host.id,
     clients: new Map(),
     slots: [], // { name, weapon, random, clientId | null, bot, level }
-    config: { arena: 'dojo', randomArena: quick, controlMode: 'arcade', gameMode: 'classic', allWeapons: false, settings: { ...DEFAULT_SETTINGS } },
+    config: { arena: 'dojo', randomArena: quick, controlMode: 'arcade', gameMode: quick === 'teams' ? 'teams' : 'classic', allWeapons: false, settings: { ...DEFAULT_SETTINGS } },
     state: 'lobby',
     engine: null,
     events: [],
@@ -185,13 +202,43 @@ function createRoom(host, quick = false) {
 
 const humansOf = (room) => room.slots.filter((s) => s.clientId !== null);
 const pingOf = (room, s) => (s.clientId !== null ? room.clients.get(s.clientId)?.rtt ?? null : null);
+const isTeams = (room) => room.config.gameMode === 'teams';
+const watchersOf = (room) => [...room.clients.values()].filter((c) => c.spectator);
+
+// Teams (v31): the side with fewer fighters (ties: blue).
+const teamCount = (room, t) => room.slots.filter((s) => s.team === t).length;
+const teamFor = (room) => (teamCount(room, 0) <= teamCount(room, 1) ? 0 : 1);
+// Nobody on a side of more than TEAM_SIZE.
+function balanceTeams(room) {
+  for (const t of [0, 1]) {
+    while (teamCount(room, t) > TEAM_SIZE) {
+      const s = [...room.slots].reverse().find((x) => x.team === t && x.bot) ?? [...room.slots].reverse().find((x) => x.team === t);
+      s.team = 1 - t;
+    }
+  }
+}
+// 2v2 quick rooms: CPUs fill the empty places.
+function fillTeams(room) {
+  balanceTeams(room);
+  for (const t of [0, 1]) {
+    while (teamCount(room, t) < TEAM_SIZE && room.slots.length < MAX_PLAYERS) {
+      room.slots.push({ name: `CPU ${room.slots.filter((s) => s.bot).length + 1}`, weapon: WEAPON_KEYS[0], random: true, clientId: null, bot: true, level: 2, team: t });
+    }
+  }
+}
+
+// v31: someone in the room blocked this player, or the other way round.
+const blockedIn = (room, c) => !!c.account && [...room.clients.values()].some((o) => o !== c && blocks(o.account, c.account));
 
 function roomInfo(room, c) {
+  const colors = rosterColors(room.slots, isTeams(room));
   return {
-    t: 'room', code: room.code, you: c.slot, admin: !!c.admin, host: room.hostId, state: room.state, config: room.config, quick: room.quick, public: room.public, friends: !!room.friends,
+    t: 'room', code: room.code, you: c.spectator ? -1 : c.slot, admin: !!c.admin, host: room.hostId, state: room.state, config: room.config, quick: room.quick, public: room.public, friends: !!room.friends,
+    queue: room.quick && isTeams(room),
     countdown: room.autoAt ? Math.max(0, room.autoAt - Date.now()) : null,
     vote: room.vote ? { yes: room.slots.map((s, i) => (room.vote.yes.has(s.clientId) ? i : -1)).filter((i) => i >= 0), need: humansOf(room).length, left: Math.max(0, room.vote.deadline - Date.now()) } : null,
-    players: room.slots.map((s, i) => ({ slot: i, name: s.name, ...slotProfile(room, s), weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, human: s.clientId !== null, color: COLORS[i], host: s.clientId === room.hostId, ping: pingOf(room, s) })),
+    players: room.slots.map((s, i) => ({ slot: i, name: s.name, ...slotProfile(room, s), weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, human: s.clientId !== null, color: colors[i], team: s.team ?? 0, host: s.clientId === room.hostId, ping: pingOf(room, s) })),
+    watchers: watchersOf(room).map((w) => w.name ?? 'Player'),
   };
 }
 
@@ -203,16 +250,22 @@ function slotProfile(room, s) {
 }
 
 // Quick-match rooms start by themselves a few seconds after a second player shows up.
+// v31: a 2v2 quick room waits TEAM_WAIT for a full room first (then CPUs fill in).
 function scheduleAutoStart(room) {
-  const ready = room.quick && room.state === 'lobby' && humansOf(room).length >= 2;
+  const humans = humansOf(room).length;
+  const ready = room.quick && room.state === 'lobby' && humans >= 2;
   if (!ready) { clearTimeout(room.autoTimer); room.autoTimer = null; room.autoAt = null; return; }
-  if (room.autoTimer) return;
-  room.autoAt = Date.now() + QUICK_START;
+  const delay = isTeams(room) && humans < MAX_PLAYERS ? TEAM_WAIT : QUICK_START;
+  if (room.autoTimer && room.autoAt <= Date.now() + delay) return;
+  clearTimeout(room.autoTimer);
+  room.autoAt = Date.now() + delay;
   room.autoTimer = setTimeout(() => {
     room.autoTimer = null; room.autoAt = null;
-    if (room.quick && room.state === 'lobby' && humansOf(room).length >= 2) startMatch(room);
-    else broadcastRoom(room);
-  }, QUICK_START);
+    if (room.quick && room.state === 'lobby' && humansOf(room).length >= 2) {
+      if (isTeams(room)) fillTeams(room);
+      startMatch(room);
+    } else broadcastRoom(room);
+  }, delay);
 }
 
 // Rematch vote: opens when a match is won; every player in a slot must vote yes.
@@ -238,7 +291,10 @@ function send(c, msg) {
   if (c.ws.readyState === 1) c.ws.send(JSON.stringify(msg));
 }
 
-function joinRoom(room, c, name, weapon) {
+function joinRoom(room, c, name, weapon, team = null) {
+  if (blockedIn(room, c)) return send(c, { t: 'error', msg: 'You can’t join this room.' });
+  c.name = name;
+  c.spectator = false;
   if (room.slots.length >= MAX_PLAYERS) {
     // Replace a bot if the room is full of them.
     const bot = room.slots.findIndex((s) => s.bot);
@@ -263,7 +319,7 @@ function joinRoom(room, c, name, weapon) {
     }
     return send(c, { t: 'error', msg: 'A match is in progress. Ask the host to return to the lobby.' });
   }
-  room.slots.push({ name, weapon: weapon ?? randomOf(poolOf(room, c) ? [...poolOf(room, c)] : WEAPON_KEYS), random: false, clientId: c.id, bot: false, level: 2 });
+  room.slots.push({ name, weapon: weapon ?? randomOf(poolOf(room, c) ? [...poolOf(room, c)] : WEAPON_KEYS), random: false, clientId: c.id, bot: false, level: 2, team: team ?? teamFor(room) });
   c.room = room;
   room.clients.set(c.id, c);
   reindex(room);
@@ -279,6 +335,7 @@ function leave(c) {
   if (!room) return;
   room.clients.delete(c.id);
   c.room = null;
+  if (c.spectator) { c.spectator = false; broadcastRoom(room); return; }
   const i = room.slots.findIndex((s) => s.clientId === c.id);
   if (i >= 0) {
     if (room.state === 'game') {
@@ -290,7 +347,11 @@ function leave(c) {
     }
   }
   const humans = room.slots.filter((s) => s.clientId !== null);
-  if (!humans.length) { stopMatch(room); clearTimeout(room.autoTimer); rooms.delete(room.code); return; }
+  if (!humans.length) {
+    stopMatch(room); clearTimeout(room.autoTimer); rooms.delete(room.code);
+    for (const w of room.clients.values()) { w.room = null; w.spectator = false; send(w, { t: 'closed', msg: 'Everyone left that room.' }); }
+    return;
+  }
   if (room.hostId === c.id) room.hostId = humans[0].clientId;
   scheduleAutoStart(room);
   if (room.vote) checkVote(room);
@@ -303,6 +364,10 @@ function startMsg(room, you) {
 
 function startMatch(room) {
   if (room.slots.length < 2) return false;
+  if (isTeams(room)) {
+    balanceTeams(room);
+    if (!teamCount(room, 0) || !teamCount(room, 1)) return false;
+  }
   clearTimeout(room.autoTimer); room.autoTimer = null; room.autoAt = null;
   room.state = 'game';
   room.events = [];
@@ -310,19 +375,19 @@ function startMatch(room) {
     roster: room.slots.map((s) => {
       const c = s.clientId !== null ? room.clients.get(s.clientId) : null;
       const pool = c ? poolOf(room, c) : null;
-      return { name: s.name, weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, pool: pool ? [...pool] : undefined, looks: c?.looks };
+      return { name: s.name, weapon: s.weapon, random: s.random, bot: s.bot, level: s.level, pool: pool ? [...pool] : undefined, looks: c?.looks, team: s.team ?? 0 };
     }),
     arena: room.config.arena, randomArena: room.config.randomArena, controlMode: room.config.controlMode,
-    gameMode: room.config.gameMode, endHold: true,
+    gameMode: isTeams(room) ? 'classic' : room.config.gameMode, teams: isTeams(room), endHold: true,
     settings: room.config.settings, record: true,
     onEvent: (e) => room.events.push(e),
   });
   for (const c of room.clients.values()) {
     c.input = {};
-    c.press = { primary: 0, special: 0, jump: 0 };
+    c.press = { primary: 0, special: 0, jump: 0, emote: 0 };
     c.pulse = {};
     c.sq = undefined;
-    send(c, startMsg(room, c.slot));
+    send(c, startMsg(room, c.spectator ? -1 : c.slot));
   }
   broadcastRoom(room);
   // Fixed-step loop that catches up if the timer fires late.
@@ -353,6 +418,15 @@ function stopMatch(room, rematch = false) {
   // Bots that replaced disconnected players leave with them.
   if (!rematch) room.slots = room.slots.filter((s) => !s.wasHuman);
   reindex(room);
+  // v31: watchers take any free places back in the lobby.
+  if (!rematch) {
+    for (const w of watchersOf(room)) {
+      if (room.slots.length >= MAX_PLAYERS) break;
+      w.spectator = false;
+      room.slots.push({ name: w.name ?? 'Player', weapon: randomOf(poolOf(room, w) ? [...poolOf(room, w)] : WEAPON_KEYS), random: false, clientId: w.id, bot: false, level: 2, team: teamFor(room) });
+      reindex(room);
+    }
+  }
 }
 
 function tick(room, step) {
@@ -362,7 +436,7 @@ function tick(room, step) {
     if (c.slot === undefined || room.slots[c.slot]?.clientId !== c.id) continue;
     const i = { ...c.input };
     // A press seen since the last step counts for one step even if already released.
-    for (const k of ['primary', 'special', 'jump']) if (c.pulse[k]) { i[k] = true; c.pulse[k] = false; }
+    for (const k of ['primary', 'special', 'jump', 'emote']) if (c.pulse[k]) { i[k] = true; c.pulse[k] = false; }
     inputs[c.slot] = i;
     if (c.sq !== undefined && c.sqStep === null) c.sqStep = step;
     own.push(c);
@@ -377,10 +451,19 @@ function tick(room, step) {
     const rules = room.config.settings;
     for (const e of events) {
       if (e.type === 'elim' && e.by !== null && e.by !== e.player) creditKill(accountOf(e.by), { instantKO: !!rules.InstantKO, weapon: engine.players[e.by]?.weaponKey });
+      if (e.type === 'ko' && !rules.InstantKO) for (const i of e.flawless ?? []) creditFlawless(accountOf(i));
       if (e.type === 'ko' && e.matchWinner !== null && !rules.InstantKO) {
         // v27: the win (XP, lifetime stats; quests only for classic) and a finished match for everyone
-        creditWin(accountOf(e.matchWinner), room.config.gameMode === 'classic' ? rules.winScore : 0, { online: true });
+        // v31: in Teams, the whole winning side
+        const teams = engine.teams;
+        const side = (i) => (teams ? engine.roster[i].team : i);
+        const winSide = side(e.matchWinner);
+        const winners = room.slots.map((_, i) => i).filter((i) => side(i) === winSide);
+        const mates = teams ? winners.map(accountOf).filter(Boolean) : null;
+        const rounds = room.config.gameMode === 'gunGame' ? 0 : rules.winScore;
+        for (const i of winners) creditWin(accountOf(i), rounds, { online: true, weapon: engine.players[i]?.weaponKey, teammates: mates });
         room.slots.forEach((_, i) => creditOnlineMatch(accountOf(i), engine.time));
+        rankMatch(room, winners, side);
       }
     }
     const msg = encodeSnapshot(engine, step, events);
@@ -388,6 +471,23 @@ function tick(room, step) {
     const snap = JSON.stringify(msg);
     for (const c of room.clients.values()) if (c.ws.readyState === 1) c.ws.send(snap);
     if (!room.vote && events.some((e) => e.type === 'ko' && e.matchWinner !== null)) openVote(room);
+  }
+}
+
+// Ranked (v31): a match with at least two humans (in Teams, one on each side) is rated.
+function rankMatch(room, winners, side) {
+  const humans = room.slots.map((s, i) => i).filter((i) => room.slots[i].clientId !== null);
+  if (humans.length < 2 || new Set(humans.map(side)).size < 2) return;
+  const clientOf = (i) => room.clients.get(room.slots[i].clientId);
+  const list = humans.map((i) => ({
+    i, u: clientOf(i)?.account ?? null, won: winners.includes(i),
+    opponents: humans.filter((j) => side(j) !== side(i)).length,
+  }));
+  const out = creditRanked(list);
+  for (const r of list) {
+    const res = r.u && out.get(r.u);
+    const c = clientOf(r.i);
+    if (res && c) send(c, { t: 'ranked', ...res });
   }
 }
 
@@ -416,13 +516,94 @@ function onMessage(c, m) {
     }
     case 'quick': {
       if (room) leave(c);
-      const open = [...rooms.values()].find((r) => r.quick && r.state === 'lobby' && humansOf(r).length < MAX_PLAYERS);
-      if (!open && rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'Server is full.' });
-      const r = open ?? createRoom(c, true);
       identify(c, m);
+      const teams = m.teams === true; // v31: 2v2 quick match
+      const open = [...rooms.values()].find((r) => r.quick && r.state === 'lobby' && isTeams(r) === teams && humansOf(r).length < MAX_PLAYERS && !blockedIn(r, c));
+      if (!open && rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'Server is full.' });
+      const r = open ?? createRoom(c, teams ? 'teams' : true);
+      if (r.slots.length >= MAX_PLAYERS) { const b = r.slots.findIndex((s) => s.bot); if (b >= 0) { r.slots.splice(b, 1); reindex(r); } }
       joinRoom(r, c, safeName(m.name), ownWeapon(c, m.weapon, r));
       scheduleAutoStart(r);
       broadcastRoom(r);
+      return;
+    }
+    // v31: the host's party (everyone in the room) looks for a 2v2 match as one side.
+    case 'queue': {
+      if (!isHost || room.state !== 'lobby' || room.quick) return;
+      const party = humansOf(room);
+      if (party.length > TEAM_SIZE) return send(c, { t: 'error', msg: `A party can have up to ${TEAM_SIZE} players for 2v2.` });
+      room.slots = party;
+      room.config.gameMode = 'teams';
+      for (const s of room.slots) s.team = 0;
+      reindex(room);
+      const members = room.slots.map((s) => room.clients.get(s.clientId)).filter(Boolean);
+      const target = [...rooms.values()].find((r) => r !== room && r.quick && isTeams(r) && r.state === 'lobby'
+        && members.every((x) => !blockedIn(r, x))
+        && [0, 1].some((t) => r.slots.filter((s) => s.team === t && !s.bot).length === 0 && TEAM_SIZE >= party.length));
+      if (target) {
+        const side = [0, 1].find((t) => target.slots.filter((s) => s.team === t && !s.bot).length === 0);
+        target.slots = target.slots.filter((s) => !(s.bot && s.team === side));
+        reindex(target);
+        const moving = members.map((x) => ({ x, slot: room.slots.find((s) => s.clientId === x.id) }));
+        for (const w of watchersOf(room)) { leave(w); send(w, { t: 'closed', msg: 'The players went to find opponents.' }); }
+        for (const { x, slot } of moving) { leave(x); joinRoom(target, x, slot.name, slot.weapon, side); }
+        scheduleAutoStart(target);
+        broadcastRoom(target);
+        return;
+      }
+      room.quick = true;
+      room.public = true;
+      room.friends = false;
+      room.config.randomArena = true;
+      scheduleAutoStart(room);
+      broadcastRoom(room);
+      return;
+    }
+    // v31: switch sides in a Teams lobby.
+    case 'team': {
+      if (!room || room.state !== 'lobby' || !isTeams(room)) return;
+      const s = room.slots[c.slot];
+      const t = m.team === 1 ? 1 : 0;
+      if (!s || s.clientId !== c.id || s.team === t) return;
+      if (teamCount(room, t) >= TEAM_SIZE) {
+        const bot = room.slots.find((x) => x.bot && x.team === t);
+        if (!bot) return send(c, { t: 'error', msg: 'That team is full.' });
+        bot.team = s.team; // swap places with a CPU
+      }
+      s.team = t;
+      broadcastRoom(room);
+      return;
+    }
+    // v31: watch a room's match.
+    case 'watch': {
+      if (room) leave(c);
+      const r = rooms.get(String(m.code ?? '').toUpperCase().trim());
+      if (!r) return send(c, { t: 'error', msg: 'That match has ended.' });
+      identify(c, m);
+      if (blockedIn(r, c)) return send(c, { t: 'error', msg: 'You can’t watch this match.' });
+      if (r.state === 'lobby') { joinRoom(r, c, safeName(m.name), ownWeapon(c, m.weapon, r)); scheduleAutoStart(r); broadcastRoom(r); return; }
+      if (watchersOf(r).length >= MAX_WATCHERS) return send(c, { t: 'error', msg: 'Too many people are watching that match.' });
+      c.name = safeName(m.name);
+      c.spectator = true;
+      c.slot = undefined;
+      c.room = r;
+      r.clients.set(c.id, c);
+      broadcastRoom(r);
+      if (r.engine) send(c, startMsg(r, -1));
+      return;
+    }
+    // v31: quick-chat.
+    case 'chat': {
+      const i = Number(m.i);
+      if (!room || !Number.isInteger(i) || !QUICK_CHAT[i]) return;
+      const now = Date.now();
+      if (now - (c.chatAt ?? 0) < CHAT_GAP) return;
+      c.chatAt = now;
+      const slot = c.spectator ? -1 : c.slot;
+      const s = room.slots[slot];
+      const colors = rosterColors(room.slots, isTeams(room));
+      const msg = { t: 'chat', slot, name: s?.name ?? c.name ?? 'Player', color: colors[slot] ?? '#c9d3e0', i, at: now };
+      for (const o of room.clients.values()) if (!blocks(o.account, c.account)) send(o, msg);
       return;
     }
     case 'rematch':
@@ -456,7 +637,10 @@ function onMessage(c, m) {
       if (ARENAS[m.arena]) room.config.arena = m.arena;
       if (typeof m.randomArena === 'boolean') room.config.randomArena = m.randomArena;
       if (m.controlMode === 'arcade' || m.controlMode === 'classic') room.config.controlMode = m.controlMode;
-      if (m.gameMode === 'classic' || m.gameMode === 'gunGame') room.config.gameMode = m.gameMode;
+      if (['classic', 'gunGame', 'teams'].includes(m.gameMode) && !room.quick) {
+        room.config.gameMode = m.gameMode;
+        if (m.gameMode === 'teams') balanceTeams(room);
+      }
       if (typeof m.public === 'boolean' && !room.quick) { room.public = m.public; if (m.public) room.friends = false; }
       if (['public', 'friends', 'private'].includes(m.visibility) && !room.quick) { room.public = m.visibility === 'public'; room.friends = m.visibility === 'friends'; }
       // All weapons: only an admin player can turn it on; any host can turn it off, which puts
@@ -483,13 +667,14 @@ function onMessage(c, m) {
     case 'bot': {
       if (!isHost || room.state !== 'lobby') return;
       if (m.add && room.slots.length < MAX_PLAYERS) {
-        room.slots.push({ name: `CPU ${room.slots.filter((s) => s.bot).length + 1}`, weapon: validWeapon(m.weapon) ?? WEAPON_KEYS[0], random: !validWeapon(m.weapon), clientId: null, bot: true, level: clampNum(m.level, 1, 3, 2) });
+        room.slots.push({ name: `CPU ${room.slots.filter((s) => s.bot).length + 1}`, weapon: validWeapon(m.weapon) ?? WEAPON_KEYS[0], random: !validWeapon(m.weapon), clientId: null, bot: true, level: clampNum(m.level, 1, 3, 2), team: teamFor(room) });
       } else if (Number.isInteger(m.remove) && room.slots[m.remove]?.bot) {
         room.slots.splice(m.remove, 1);
         reindex(room);
       } else if (Number.isInteger(m.slot) && room.slots[m.slot]?.bot) {
         const s = room.slots[m.slot];
         if (m.level) s.level = clampNum(m.level, 1, 3, s.level);
+        if ((m.team === 0 || m.team === 1) && m.team !== s.team && teamCount(room, m.team) < TEAM_SIZE) s.team = m.team;
         if (m.random) s.random = true;
         else if (validWeapon(m.weapon)) { s.weapon = m.weapon; s.random = false; }
       }
@@ -497,7 +682,9 @@ function onMessage(c, m) {
       return;
     }
     case 'start':
-      if (isHost && room.state === 'lobby' && !startMatch(room)) send(c, { t: 'error', msg: 'Need at least 2 fighters (add a bot or wait for a friend).' });
+      if (isHost && room.state === 'lobby' && !startMatch(room)) {
+        send(c, { t: 'error', msg: isTeams(room) && room.slots.length >= 2 ? 'Each team needs at least one fighter.' : 'Need at least 2 fighters (add a bot or wait for a friend).' });
+      }
       return;
     case 'lobby':
       if (isHost && room.state === 'game') { stopMatch(room); broadcastRoom(room); }
@@ -512,7 +699,7 @@ function onMessage(c, m) {
       };
       c.input.ability = c.input.primary || c.input.special;
       if (Number.isInteger(m.sq) && m.sq !== c.sq) { c.sq = m.sq; c.sqStep = null; }
-      for (const [k, key] of [['primary', 'pc'], ['special', 'sc'], ['jump', 'jc']]) {
+      for (const [k, key] of [['primary', 'pc'], ['special', 'sc'], ['jump', 'jc'], ['emote', 'ec']]) {
         const n = Number(m[key]) || 0;
         if (n > c.press[k]) { c.pulse[k] = true; c.press[k] = n; }
       }
@@ -526,7 +713,7 @@ function onMessage(c, m) {
 setRoomLookup((key) => {
   for (const r of rooms.values()) {
     for (const c of r.clients.values()) {
-      if (c.account?.name.toLowerCase() === key) return { code: r.code, state: r.state, open: openTo(r) && (r.public || r.friends) };
+      if (c.account?.name.toLowerCase() === key) return { code: r.code, state: r.state, open: openTo(r) && (r.public || r.friends), watch: r.state === 'game' && !c.spectator };
     }
   }
   return null;
@@ -536,7 +723,7 @@ setRoomLookup((key) => {
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096, perMessageDeflate: { threshold: 1024 } });
 
 wss.on('connection', (ws) => {
-  const c = { id: nextClientId++, ws, room: null, slot: undefined, input: {}, press: { primary: 0, special: 0, jump: 0 }, pulse: {}, budget: MSG_PER_SEC, last: Date.now() };
+  const c = { id: nextClientId++, ws, room: null, slot: undefined, input: {}, press: { primary: 0, special: 0, jump: 0, emote: 0 }, pulse: {}, budget: MSG_PER_SEC, last: Date.now() };
   ws.on('message', (data) => {
     // Token bucket: refill MSG_PER_SEC per second; drop floods, disconnect abusive clients.
     const now = Date.now();

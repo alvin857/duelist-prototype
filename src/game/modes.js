@@ -10,6 +10,8 @@ export const GAME_MODES = {
   gunGame: { name: 'Gun Game' },
 };
 export const GAME_MODE_KEYS = Object.keys(GAME_MODES);
+// Online rooms also have Teams (v31): classic rules, two sides of up to two, no friendly fire.
+export const ONLINE_MODES = { ...GAME_MODES, teams: { name: 'Teams 2v2' } };
 
 // From long range to close quarters, ending on the Dagger like the knife in the classic mode.
 export const GUN_LADDER = ['gun', 'bazooka', 'crossbow', 'bow', 'plasmaGuns', 'kunai', 'boomerang', 'spear', 'katana', 'dagger'];

@@ -7,6 +7,7 @@ import { keyBindings } from './keys.js';
 //       and ↑ / ↓ tilt it.
 // Classic mode uses the same keys: the stick drags the weapon hand and either attack button fires
 // the weapon's ability (the game's joystick release).
+// v31: T shows your emote (P1; touch: the 💬 button sets emote).
 // Touch (touchRef.current[i]): { move: {x, y}, aim: {x, y, active}, special, jump, pulse } written
 // by the on-screen controls; the aim stick fires the primary while held, and a tap on it attacks
 // the nearest foe.
@@ -61,6 +62,7 @@ export function createInput({ touch, screenPos, target = window } = {}) {
     const out = {
       x, y, jump: any(k.jump), down: held(k.down),
       primary: any(k.primary), special: any(k.special), autoAim: true,
+      emote: i === 0 && tapped.has('KeyT'),
     };
     if (i === 0 && mouse.seen) {
       const p = screenPos?.(0);
@@ -76,6 +78,7 @@ export function createInput({ touch, screenPos, target = window } = {}) {
     }
     out.ability = out.primary || out.special; // classic trigger
     for (const c of [...k.jump, ...k.primary, ...k.special]) tapped.delete(c);
+    if (i === 0) tapped.delete('KeyT');
     return out;
   };
 
@@ -94,6 +97,14 @@ export function createInput({ touch, screenPos, target = window } = {}) {
 }
 
 function readTouch(t) {
+  const emote = !!t.emote;
+  t.emote = false;
+  const out = readTouchPad(t);
+  out.emote = emote;
+  return out;
+}
+
+function readTouchPad(t) {
   if (t.legacy) {
     // Classic joystick: the stick drags the hand; releasing it (or ★) fires the ability.
     const pulse = !!t.pulse;

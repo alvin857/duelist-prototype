@@ -4,12 +4,13 @@ import { accountNow, authToken, useAccount } from './account.js';
 
 // Friends (v30): the signed-in player's friends list, from GET /api/friends.
 //   { friends: [{ name, avatar, level, status: 'lobby' | 'playing' | 'online' | 'offline', room, seen }],
-//     incoming: [{ name, avatar, level }], outgoing: [...], invites: [{ name, avatar, level, code, at }], max }
+//     incoming: [{ name, avatar, level }], outgoing: [...], invites: [{ name, avatar, level, code, at }], max,
+//     v31: blocked: [{ name, avatar, level }], gifts: [{ from, key, at }] (unseen), friends[].watch (a match to watch) }
 // Polled every POLL ms while anything uses it (the main menu does), which also keeps this player
 // showing as online to their friends.
 
 const POLL = 20e3; // v30: quick enough for "join me" invites to show up
-const EMPTY = { friends: [], incoming: [], outgoing: [], invites: [], max: 100, loaded: false };
+const EMPTY = { friends: [], incoming: [], outgoing: [], invites: [], blocked: [], gifts: [], max: 100, loaded: false };
 let state = EMPTY;
 const listeners = new Set();
 function set(next) {
@@ -21,13 +22,24 @@ const signedIn = () => accountNow().status === 'signed-in' && !accountNow().offl
 
 export async function loadFriends() {
   if (!signedIn()) { if (state.loaded) set(EMPTY); return state; }
-  try { set({ ...(await api('friends', { token: authToken() })), loaded: true }); } catch { /* keep the last list */ }
+  try { set({ ...EMPTY, ...(await api('friends', { token: authToken() })), loaded: true }); } catch { /* keep the last list */ }
   return state;
 }
 
-// action: add | accept | decline | cancel | remove. Throws with the server's message.
+// action: add | accept | decline | cancel | remove | block | unblock. Throws with the server's message.
 export async function friendAction(action, name) {
-  set({ ...(await api(`friends/${action}`, { token: authToken(), body: { name } })), loaded: true });
+  set({ ...EMPTY, ...(await api(`friends/${action}`, { token: authToken(), body: { name } })), loaded: true });
+}
+
+// v31: gifts you've been sent were seen.
+export async function giftsSeen() {
+  set({ ...EMPTY, ...(await api('gift/seen', { token: authToken(), body: {} })), loaded: true });
+}
+
+// v31: report a player. reason: name | cheating | harassment | other.
+export const REPORT_REASONS = [['name', 'Offensive name'], ['cheating', 'Cheating'], ['harassment', 'Harassment'], ['other', 'Something else']];
+export async function reportPlayer(name, reason, note) {
+  await api('report', { token: authToken(), body: { name, reason, note } });
 }
 
 // Invite friends into the online room you're in: one by name, or every online friend (all).
@@ -57,7 +69,7 @@ export function relation(s, name, me) {
   const k = name.toLowerCase();
   if (me && k === me.toLowerCase()) return 'you';
   const has = (list) => list.some((p) => p.name.toLowerCase() === k);
-  return has(s.friends) ? 'friend' : has(s.incoming) ? 'incoming' : has(s.outgoing) ? 'outgoing' : 'none';
+  return has(s.blocked ?? []) ? 'blocked' : has(s.friends) ? 'friend' : has(s.incoming) ? 'incoming' : has(s.outgoing) ? 'outgoing' : 'none';
 }
 
 export function statusText(f) {

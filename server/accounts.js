@@ -51,19 +51,34 @@
 //   friends are in (friendsOf, used by the game server).
 //   Discord boosters (v29): account names listed in boosters.json wear the Server Booster Cape;
 //   it's taken back when the name leaves the list. Re-read at most every 30 s.
+//   v31 Party & Seasons:
+//   Block and report: POST /api/friends/{block,unblock} { name }. A blocked player can't friend
+//   you, invite you, join or watch your rooms, and their quick-chat doesn't reach you (the game
+//   server asks blocks()). POST /api/report { name, reason, note } appends to REPORTS_FILE
+//   (default reports.jsonl next to the accounts file), a few per day per account.
+//   Gifts: POST /api/gift/check { key } (which friends already own it), /api/gift { name, key }
+//   buys a shop cosmetic for a friend; they see it in friendsView().gifts until /api/gift/seen.
+//   Ranked seasons (src/game/seasons.js): u.ranked = { season, rp, peak, games, wins }, reset when
+//   a new season starts (the old one goes to u.seasonHistory). creditRanked() is called by the
+//   game server after rated online matches; season rewards are granted on reaching their tier.
+//   Achievements (src/game/achievements.js) are worked out from the account in profileOf.
+//   Login streak: POST /api/streak/claim once a UTC day (questsView().streak).
+//   Friend quests: invites (friendAction invite) and partyWins (creditWin with a friend teammate).
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { BOX_COST, COIN_PACKS, STARTER_WEAPONS, boxPool, matchCoins } from '../src/game/economy.js';
 import { createCheckout, paymentsOn, verifyWebhook } from './payments.js';
 import { WEAPONS, WEAPON_KEYS } from '../src/game/weapons/index.js';
-import { COSMETIC, COSMETIC_KEYS, HALLOWEEN_KOS, SLOTS, WEAPON_PRICE, basePrice, cleanLooks, dealOffers, forSale, nextOfferReset, offerDay, offerPrice, priceOf } from '../src/game/cosmetics/catalog.js';
+import { COSMETIC, COSMETICS, COSMETIC_KEYS, HALLOWEEN_KOS, SLOTS, WEAPON_PRICE, basePrice, cleanLooks, dealOffers, forSale, nextOfferReset, offerDay, offerPrice, priceOf } from '../src/game/cosmetics/catalog.js';
 import { GOOGLE_CLIENT_ID, verifyGoogleToken } from './google.js';
-import { QUESTS, QUEST_BY_ID, WIN_ROUNDS, questPeriod } from '../src/game/quests.js';
+import { QUESTS, QUEST_BY_ID, QUEST_KINDS, STREAK_CHARM, STREAK_REWARDS, WIN_ROUNDS, questPeriod, streakReward } from '../src/game/quests.js';
+import { SEASON_REWARDS, TIER, TIERS, rpChange, seasonAt, tierOf } from '../src/game/seasons.js';
+import { ACHIEVEMENTS, unlocked } from '../src/game/achievements.js';
 import { XP, levelInfo, matchXp } from '../src/game/levels.js';
 import { AVATAR } from '../src/game/avatars.js';
 import { PROFANE_NAME, isProfane } from '../src/game/profanity.js';
@@ -76,6 +91,8 @@ const MAX_SESSIONS = 10;
 const MATCH_TTL = 3 * 3600e3;
 const ADMIN_PLAYERS = join(dirname(fileURLToPath(import.meta.url)), 'adminplayers.json');
 const BOOSTERS = process.env.BOOSTERS_FILE || join(dirname(fileURLToPath(import.meta.url)), 'boosters.json');
+const REPORTS = process.env.REPORTS_FILE || join(dirname(FILE), 'reports.jsonl');
+const FREE_ITEMS = COSMETICS.filter((c) => c.source === 'free').map((c) => c.key);
 const NAME_RE = /^[A-Za-z0-9_]{3,15}$/;
 const NAME_RULE = 'Name: 3–15 letters, digits or _';
 
@@ -144,6 +161,8 @@ function grant(u) {
     persist();
   }
   checkInvites(u);
+  for (const k of FREE_ITEMS) if (!u.cosmetics.includes(k)) { u.cosmetics.push(k); persist(); }
+  seasonRewards(u);
 }
 
 // Discord server boosters (boosters.json: account names), cached for 30 s.
@@ -172,10 +191,15 @@ export function friendsOf(token) {
   const u = accountFor(token);
   return new Set(u?.friends ?? []);
 }
+// v31: whether either account has blocked the other.
+export function blocks(a, b) {
+  if (!a || !b || a === b) return false;
+  return (a.blocked ?? []).includes(keyOf(b)) || (b.blocked ?? []).includes(keyOf(a));
+}
 function invitesFor(u) {
   const k = keyOf(u);
   const now = Date.now();
-  const list = (roomInvites.get(k) ?? []).filter((i) => now - i.at < INVITE_TTL && roomOf(i.from)?.code === i.code && db.users[i.from] && (u.friends ?? []).includes(i.from));
+  const list = (roomInvites.get(k) ?? []).filter((i) => now - i.at < INVITE_TTL && roomOf(i.from)?.code === i.code && db.users[i.from] && (u.friends ?? []).includes(i.from) && !blocks(u, db.users[i.from]));
   if (list.length) roomInvites.set(k, list); else roomInvites.delete(k);
   return list.map((i) => ({ ...person(db.users[i.from]), code: i.code, at: i.at }));
 }
@@ -198,7 +222,7 @@ function befriend(a, b) {
 function presence(f) {
   const k = keyOf(f);
   const r = roomOf(k);
-  if (r) return { status: r.state === 'game' ? 'playing' : 'lobby', room: r.open ? r.code : null };
+  if (r) return { status: r.state === 'game' ? 'playing' : 'lobby', room: r.open ? r.code : null, watch: r.watch ? r.code : null };
   const t = seen.get(k);
   return { status: t && Date.now() - t < ONLINE_FOR ? 'online' : 'offline', seen: t ?? null };
 }
@@ -211,6 +235,8 @@ function friendsView(u) {
     incoming: list('friendIn').map(person),
     outgoing: list('friendOut').map(person),
     invites: invitesFor(u),
+    blocked: list('blocked').map(person),
+    gifts: (u.giftsIn ?? []).filter((g) => !g.seen && COSMETIC[g.key]).map((g) => ({ from: db.users[g.from]?.name ?? g.fromName ?? 'A friend', key: g.key, at: g.at })),
     max: MAX_FRIENDS,
   };
 }
@@ -221,6 +247,21 @@ function friendAction(u, action, name) {
   if (t === u) return 'That’s you!';
   const me = keyOf(u), them = keyOf(t);
   const friends = (u.friends ?? []).includes(them);
+  if (action === 'block') {
+    unlink(u, t);
+    u.blocked = [...without(u.blocked, them), them].slice(-500);
+    roomInvites.set(me, (roomInvites.get(me) ?? []).filter((i) => i.from !== them));
+    roomInvites.set(them, (roomInvites.get(them) ?? []).filter((i) => i.from !== me));
+    persist();
+    return null;
+  }
+  if (action === 'unblock') {
+    u.blocked = without(u.blocked, them);
+    persist();
+    return null;
+  }
+  if ((u.blocked ?? []).includes(them) && ['add', 'accept', 'invite'].includes(action)) return `You blocked ${t.name}: unblock them first`;
+  if ((t.blocked ?? []).includes(me) && ['add', 'accept', 'invite'].includes(action)) return `You can’t ${action === 'invite' ? 'invite' : 'add'} ${t.name}`;
   if (action === 'add') {
     if (friends) return `You’re already friends with ${t.name}`;
     if ((u.friendIn ?? []).includes(them)) action = 'accept'; // they asked first
@@ -248,6 +289,7 @@ function friendAction(u, action, name) {
     if (!r || r.state !== 'lobby') return 'Join or create an online room first';
     const list = (roomInvites.get(them) ?? []).filter((i) => i.from !== me);
     roomInvites.set(them, [...list, { from: me, code: r.code, at: Date.now() }].slice(-5));
+    questProgress(u, { invites: 1 }); // v31 friend quest
     return null;
   }
   if (action === 'dismiss') {
@@ -338,7 +380,7 @@ function addKos(u, n, { online = false, weapon = null, quests = true } = {}) {
 // ---- Levels and lifetime stats (v27) -----------------------------------------------------------
 function statsOf(u) {
   u.stats ??= {};
-  for (const k of ['matches', 'wins', 'onlineMatches', 'onlineWins', 'botKos', 'onlineKos', 'seconds', 'coinsEarned', 'quests', 'bestKos']) u.stats[k] ??= 0;
+  for (const k of ['matches', 'wins', 'onlineMatches', 'onlineWins', 'botKos', 'onlineKos', 'seconds', 'coinsEarned', 'quests', 'bestKos', 'flawless', 'teamWins', 'gifts']) u.stats[k] ??= 0;
   return u.stats;
 }
 function addXp(u, n) {
@@ -374,7 +416,11 @@ function profileOf(u) {
     stats: { ...st },
     events,
     favorite: favoriteWeapon(u),
-    ranks: { kills: rank('kills'), level: rank('level'), weapons: rank('weapons') },
+    ranks: { kills: rank('kills'), level: rank('level'), weapons: rank('weapons'), ranked: rank('ranked') },
+    // v31: ranked season, past seasons and achievements
+    ranked: rankedView(u),
+    seasons: (u.seasonHistory ?? []).map((h) => ({ season: h.season, rp: h.rp, peak: h.peak, tier: tierOf(h.peak).key })).reverse(),
+    achievements: unlocked(achievementFacts(u)),
     // v30: friends, highest level first (the first PROFILE_FRIENDS shown)
     friendCount: (u.friends ?? []).filter((k) => db.users[k]).length,
     friends: (u.friends ?? []).map((k) => db.users[k]).filter(Boolean)
@@ -388,24 +434,111 @@ function profileOf(u) {
 function questState(u, kind) {
   const period = questPeriod(kind).id;
   u.quests ??= {};
-  if (u.quests[kind]?.period !== period) u.quests[kind] = { period, kos: 0, wins: 0, claimed: [] };
+  if (u.quests[kind]?.period !== period) u.quests[kind] = { period, claimed: [] };
+  for (const k of QUEST_KINDS) u.quests[kind][k] ??= 0;
   return u.quests[kind];
 }
-function questProgress(u, { kos = 0, wins = 0 }) {
+// add: { kos, wins, invites, partyWins } counts to add
+function questProgress(u, add) {
   for (const kind of Object.keys(QUESTS)) {
     const q = questState(u, kind);
-    q.kos += kos;
-    q.wins += wins;
+    for (const k of QUEST_KINDS) q[k] += add[k] ?? 0;
   }
   persist();
 }
 // A won game counts for the win quests when it was played to WIN_ROUNDS or more.
 // online: an online match (v27: counts its win and pays the win XP here; a 1-player match does
 // that in match/end).
-export function creditWin(u, rounds, { online = false } = {}) {
+// v31: weapon (the one it was won with: Weapon Master), teammates (accounts on the winning side
+// in Teams: a friend among them counts for the party quest).
+export function creditWin(u, rounds, { online = false, weapon = null, teammates = null } = {}) {
   if (!u) return;
   if (online) { statsOf(u).onlineWins++; addXp(u, XP.win); boardCache = null; persist(); }
+  if (typeof weapon === 'string' && WEAPONS[weapon] && !(u.winWeapons ?? []).includes(weapon)) u.winWeapons = [...(u.winWeapons ?? []), weapon];
+  if (teammates) {
+    statsOf(u).teamWins++;
+    if (teammates.some((t) => t && t !== u && (u.friends ?? []).includes(keyOf(t)))) questProgress(u, { partyWins: 1 });
+  }
   if (rounds >= WIN_ROUNDS) questProgress(u, { wins: 1 });
+  persist();
+}
+
+// v31: a round won without taking damage (Flawless achievement).
+export function creditFlawless(u) {
+  if (!u) return;
+  statsOf(u).flawless++;
+  persist();
+}
+
+// ---- Ranked seasons (v31) ----------------------------------------------------------------------
+function rankedOf(u) {
+  const n = seasonAt().n;
+  if (u.ranked?.season !== n) {
+    if (u.ranked?.games) u.seasonHistory = [...(u.seasonHistory ?? []), { season: u.ranked.season, rp: u.ranked.rp, peak: u.ranked.peak }].slice(-50);
+    u.ranked = { season: n, rp: 0, peak: 0, games: 0, wins: 0 };
+  }
+  return u.ranked;
+}
+function rankedView(u) {
+  const r = rankedOf(u);
+  const s = seasonAt();
+  return { season: s.n, ends: s.end, rp: r.rp, peak: r.peak, games: r.games, wins: r.wins, tier: tierOf(r.rp).key, peakTier: tierOf(r.peak).key };
+}
+// This season's rewards for the tiers reached. Returns the keys newly given.
+function seasonRewards(u) {
+  const r = rankedOf(u);
+  const peak = tierOf(r.peak).index;
+  const got = [];
+  for (const rw of SEASON_REWARDS) {
+    const k = rw.key(r.season);
+    if (COSMETIC[k] && peak >= TIER[rw.tier].index && !u.cosmetics.includes(k)) { u.cosmetics.push(k); got.push(k); }
+  }
+  if (got.length) persist();
+  return got;
+}
+// A rated online match: list of { u, won, opponents (humans on the other side) }. Returns a Map
+// account → { delta, rp, tier, items (season rewards just earned) }.
+export function creditRanked(list) {
+  const out = new Map();
+  for (const { u, won, opponents } of list) {
+    if (!u) continue;
+    const r = rankedOf(u);
+    const delta = Math.max(-r.rp, rpChange(won, r.rp, opponents));
+    r.rp += delta;
+    r.games++;
+    if (won) r.wins++;
+    r.peak = Math.max(r.peak, r.rp);
+    u.cosmetics ??= [];
+    out.set(u, { delta, rp: r.rp, tier: tierOf(r.rp).key, items: seasonRewards(u) });
+  }
+  boardCache = null;
+  persist();
+  return out;
+}
+
+// ---- Achievements (v31) -------------------------------------------------------------------------
+function achievementFacts(u) {
+  const st = statsOf(u);
+  const peaks = [...(u.seasonHistory ?? []).map((h) => h.peak), u.ranked?.peak ?? 0];
+  return {
+    kos: u.kills ?? 0, wins: st.wins + st.onlineWins, onlineMatches: st.onlineMatches, weapons: u.owned.length,
+    cosmetics: (u.cosmetics ?? []).length, level: levelOf(u), friends: (u.friends ?? []).length, winWeapons: (u.winWeapons ?? []).length,
+    flawless: st.flawless, teamWins: st.teamWins, bestStreak: u.streak?.best ?? 0, gifts: st.gifts,
+    peakTier: Math.max(-1, ...peaks.filter((p) => p > 0 || (u.ranked?.games ?? 0) > 0).map((p) => tierOf(p).index)),
+  };
+}
+
+// ---- Login streak (v31) -------------------------------------------------------------------------
+const dayOf = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
+const dayBefore = (d) => dayOf(Date.parse(`${d}T00:00:00Z`) - 864e5);
+function streakView(u) {
+  const s = u.streak ?? {};
+  const today = dayOf();
+  const alive = s.last === today || s.last === dayBefore(today);
+  const days = alive ? s.days ?? 0 : 0;
+  const claimed = s.last === today;
+  const nextDay = days + 1; // the next claim (today's, or tomorrow's once claimed)
+  return { days, claimed, best: s.best ?? 0, nextDay, next: streakReward(nextDay), rewards: STREAK_REWARDS, charm: (u.cosmetics ?? []).includes(STREAK_CHARM), resetsAt: Date.parse(`${today}T00:00:00Z`) + 864e5 };
 }
 
 // An account's level (online lobbies).
@@ -427,10 +560,11 @@ function questsView(u) {
     const q = questState(u, kind);
     out[kind] = {
       resetsAt: questPeriod(kind).resetsAt,
-      items: list.map((d) => ({ id: d.id, progress: Math.min(d.goal, q[d.kind]), claimed: q.claimed.includes(d.id) })),
+      items: list.map((d) => ({ id: d.id, progress: Math.min(d.goal, q[d.kind] ?? 0), claimed: q.claimed.includes(d.id) })),
     };
   }
-  out.special = { halloweenKos: halloweenKos(u), october: new Date().getUTCMonth() === 9, google: !!u.google };
+  out.special = { halloweenKos: halloweenKos(u), october: new Date().getUTCMonth() === 9, google: !!u.google, ranked: rankedView(u) };
+  out.streak = streakView(u);
   return out;
 }
 const publicView = (u) => {
@@ -523,7 +657,11 @@ export function creditKill(u, { instantKO = false, weapon = null } = {}) {
 
 // ---- Leaderboard -------------------------------------------------------------------------------
 const BOARD_SIZE = 25;
-const STATS = { kills: (u) => u.kills ?? 0, level: (u) => u.xp ?? 0, weapons: (u) => u.owned.length, coins: (u) => u.coins };
+const rpNow = (u) => (u.ranked?.season === seasonAt().n ? u.ranked.rp : 0);
+const playedNow = (u) => u.ranked?.season === seasonAt().n && u.ranked.games > 0;
+const STATS = { kills: (u) => u.kills ?? 0, level: (u) => u.xp ?? 0, weapons: (u) => u.owned.length, coins: (u) => u.coins, ranked: rpNow };
+// Boards that only list some accounts (ranked: those who played rated games this season).
+const ON_BOARD = { ranked: playedNow };
 // What a board row shows (level: the level, ranked by XP underneath).
 const SHOWN = { level: (u) => levelInfo(u.xp ?? 0).level };
 let boardCache = null; // { at, ranked: { stat: [user…] } }
@@ -531,7 +669,7 @@ function ranked() {
   if (boardCache && Date.now() - boardCache.at < 10e3) return boardCache.ranked;
   const users = Object.values(db.users);
   const out = {};
-  for (const [k, f] of Object.entries(STATS)) out[k] = [...users].sort((a, b) => f(b) - f(a) || a.name.localeCompare(b.name));
+  for (const [k, f] of Object.entries(STATS)) out[k] = users.filter(ON_BOARD[k] ?? (() => true)).sort((a, b) => f(b) - f(a) || a.name.localeCompare(b.name));
   boardCache = { at: Date.now(), ranked: out };
   return out;
 }
@@ -540,7 +678,7 @@ function leaderboard(me) {
   const boards = {};
   for (const [k, f] of Object.entries(STATS)) {
     const list = all[k];
-    const row = (u, i) => ({ rank: i + 1, name: u.name, value: (SHOWN[k] ?? f)(u), avatar: u.equipped?.avatar ?? null });
+    const row = (u, i) => ({ rank: i + 1, name: u.name, value: (SHOWN[k] ?? f)(u), avatar: u.equipped?.avatar ?? null, ...(k === 'ranked' ? { tier: tierOf(rpNow(u)).key } : {}) });
     const i = me ? list.indexOf(me) : -1;
     boards[k] = { top: list.slice(0, BOARD_SIZE).map(row), you: i >= 0 ? row(me, i) : null };
   }
@@ -551,12 +689,15 @@ function leaderboard(me) {
     friendBoards = {};
     for (const [k, f] of Object.entries(STATS)) {
       const list = all[k].filter((u) => circle.has(u));
-      const row = (u, i) => ({ rank: i + 1, name: u.name, value: (SHOWN[k] ?? f)(u), avatar: u.equipped?.avatar ?? null });
+      const row = (u, i) => ({ rank: i + 1, name: u.name, value: (SHOWN[k] ?? f)(u), avatar: u.equipped?.avatar ?? null, ...(k === 'ranked' ? { tier: tierOf(rpNow(u)).key } : {}) });
       friendBoards[k] = { top: list.map(row), you: null };
     }
   }
-  return { players: Object.keys(db.users).length, boards, friendBoards };
+  const s = seasonAt();
+  return { players: Object.keys(db.users).length, boards, friendBoards, season: { n: s.n, ends: s.end } };
 }
+
+const REPORT_REASONS = ['name', 'cheating', 'harassment', 'other'];
 
 // ---- Rate limiting (sign-in attempts per address) ----------------------------------------------
 const attempts = new Map();
@@ -781,7 +922,8 @@ async function route(req, res, path) {
       // Instant KO: on the leaderboard, but no quest progress
       addKos(u, kills, { weapon: body.weapon, quests: !m.instantKO });
       // a win needs time for its rounds (a few seconds each at the very least)
-      if (!m.instantKO && won && m.gameMode === 'classic' && elapsed >= m.rounds * 4) creditWin(u, m.rounds);
+      if (!m.instantKO && won && m.gameMode === 'classic' && elapsed >= m.rounds * 4) creditWin(u, m.rounds, { weapon: body.weapon });
+      if (!m.instantKO && body.flawless === true && kills >= 1) statsOf(u).flawless++;
       addXp(u, xp.xp);
       const after = levelInfo(u.xp).level;
       if (after > before) levelUp = after;
@@ -837,6 +979,71 @@ async function route(req, res, path) {
     if ((u.friends ?? []).length < MAX_FRIENDS && (by.friends ?? []).length < MAX_FRIENDS) befriend(u, by);
     persist();
     return send(res, 200, { account: acct(), friend: by.name });
+  }
+
+  // ---- v31: login streak, gifts, reports ----
+  if (path === 'streak/claim') {
+    if (!u) return send(res, 400, { error: 'The playtest admin has nothing to claim' });
+    const sv = streakView(u);
+    if (sv.claimed) return send(res, 400, { error: 'Already claimed today: come back tomorrow!' });
+    const days = sv.days + 1;
+    const coins = streakReward(days);
+    u.coins += coins;
+    statsOf(u).coinsEarned += coins;
+    u.streak = { last: dayOf(), days, best: Math.max(u.streak?.best ?? 0, days) };
+    let charm = null;
+    if (days >= 7 && !u.cosmetics.includes(STREAK_CHARM)) { u.cosmetics.push(STREAK_CHARM); charm = STREAK_CHARM; }
+    boardCache = null;
+    persist();
+    return send(res, 200, { ...questsView(u), account: acct(), coins, charm });
+  }
+
+  if (path === 'gift/check' || path === 'gift') {
+    if (!u) return send(res, 400, { error: 'The playtest admin can’t send gifts' });
+    const c = COSMETIC[body.key];
+    if (!c || !forSale(c)) return send(res, 400, { error: 'Only items in the shop can be gifted' });
+    const price = priceOf(c);
+    if (path === 'gift/check') {
+      const friends = (u.friends ?? []).map((k) => db.users[k]).filter(Boolean).map((f) => ({ ...person(f), owns: (f.cosmetics ?? []).includes(c.key) }));
+      return send(res, 200, { price, friends });
+    }
+    const t = db.users[String(body.name ?? '').toLowerCase()];
+    if (!t || !(u.friends ?? []).includes(keyOf(t))) return send(res, 400, { error: 'You can only send gifts to friends' });
+    if (blocks(u, t)) return send(res, 400, { error: `You can’t send ${t.name} a gift` });
+    t.cosmetics ??= [];
+    if (t.cosmetics.includes(c.key)) return send(res, 400, { error: `${t.name} already has ${c.name}` });
+    if (u.coins < price) return send(res, 400, { error: `That costs ${price} coins` });
+    u.coins -= price;
+    t.cosmetics.push(c.key);
+    t.giftsIn = [...(t.giftsIn ?? []), { from: keyOf(u), fromName: u.name, key: c.key, at: Date.now() }].slice(-20);
+    statsOf(u).gifts++;
+    boardCache = null;
+    persist();
+    return send(res, 200, { account: acct(), to: t.name });
+  }
+  if (path === 'gift/seen') {
+    if (u) { u.giftsIn = (u.giftsIn ?? []).map((g) => ({ ...g, seen: true })); persist(); }
+    return send(res, 200, u ? friendsView(u) : {});
+  }
+
+  if (path === 'report') {
+    if (!u) return send(res, 400, { error: 'The playtest admin can’t send reports' });
+    const t = db.users[String(body.name ?? '').toLowerCase()];
+    if (!t || t === u) return send(res, 400, { error: 'No player with that name' });
+    const reason = REPORT_REASONS.includes(body.reason) ? body.reason : null;
+    if (!reason) return send(res, 400, { error: 'Pick a reason' });
+    const now = Date.now();
+    u.reportsSent = (u.reportsSent ?? []).filter((r) => now - r.at < 864e5);
+    if (u.reportsSent.some((r) => r.to === keyOf(t))) return send(res, 400, { error: `You’ve already reported ${t.name} today` });
+    if (u.reportsSent.length >= 10) return send(res, 429, { error: 'That’s enough reports for today' });
+    u.reportsSent.push({ to: keyOf(t), at: now });
+    const note = String(body.note ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 300);
+    try {
+      mkdirSync(dirname(REPORTS), { recursive: true });
+      appendFileSync(REPORTS, `${JSON.stringify({ at: new Date(now).toISOString(), from: u.name, about: t.name, reason, note })}\n`);
+    } catch (e) { console.error('report', e.message); return send(res, 500, { error: 'Couldn’t save the report, try again' }); }
+    persist();
+    return send(res, 200, { ok: true });
   }
 
   if (path === 'quests/claim') {

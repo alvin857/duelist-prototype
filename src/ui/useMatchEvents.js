@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { playMusic, ui } from '../audio/sound.js';
+import { SIDE_NAMES } from '../game/engine.js';
 
 const EMPTY_HUD = { score: [], players: [], banner: '', gg: null, arena: '' };
 
@@ -67,7 +68,9 @@ export default function useMatchEvents({ onMatchEnd, you } = {}) {
     }
     if (e.type === 'ko') {
       const name = (i) => players.current[i]?.name ?? `Player ${i + 1}`;
-      const text = e.winner === null ? 'DRAW' : name(e.winner) === 'You' ? 'You win!' : `${name(e.winner)} wins!`;
+      const teams = e.team !== undefined; // v31: Teams rounds are won by a side
+      const text = teams ? (e.team === null ? 'DRAW' : `${SIDE_NAMES[e.team]} wins!`)
+        : e.winner === null ? 'DRAW' : name(e.winner) === 'You' ? 'You win!' : `${name(e.winner)} wins!`;
       if (e.matchWinner === null) {
         ui('round');
         setHud((h) => ({ ...h, score: e.score, banner: text, bannerColor: e.winner === null ? '#6c7585' : players.current[e.winner]?.color }));
@@ -75,9 +78,15 @@ export default function useMatchEvents({ onMatchEnd, you } = {}) {
       }
       // The fanfare is for winners: no one to cheer for when the CPU or another player beats you.
       const me = youRef.current ?? players.current.findIndex((p) => p.name === 'You');
+      // the winning side: the winner, or everyone on their team
+      const winners = teams ? players.current.map((p, i) => (p.team === e.matchTeam ? i : -1)).filter((i) => i >= 0) : [e.matchWinner];
       playMusic('menu');
-      if (!(me >= 0 && e.matchWinner !== me)) ui('win');
-      setHud((h) => ({ ...h, score: e.score, gg: { winner: e.matchWinner, color: players.current[e.matchWinner]?.color, text: name(e.matchWinner) === 'You' ? 'You win the match' : `${name(e.matchWinner)} wins the match` } }));
+      if (!(me >= 0 && !winners.includes(me))) ui('win');
+      const text2 = teams ? `${SIDE_NAMES[e.matchTeam]} wins the match` : name(e.matchWinner) === 'You' ? 'You win the match' : `${name(e.matchWinner)} wins the match`;
+      setHud((h) => ({
+        ...h, score: e.score,
+        gg: { winner: e.matchWinner, winners, color: players.current[e.matchWinner]?.color, text: text2, figures: winners.map((i) => ({ looks: players.current[i]?.looks ?? {}, color: players.current[i]?.color, name: name(i) })) },
+      }));
       endRef.current?.(e);
     }
   }, [announce]);
@@ -88,5 +97,12 @@ export default function useMatchEvents({ onMatchEnd, you } = {}) {
     setFeed([]);
   }, []);
 
-  return { hud, setHud, moves, feed, onEvent, reset };
+  // v31: joining mid-round (watching a match): the fighters from the start message, since that
+  // round's event has already gone by.
+  const seed = useCallback((list, score) => {
+    players.current = list;
+    setHud((h) => ({ ...h, players: list, score: score ?? list.map(() => 0) }));
+  }, []);
+
+  return { hud, setHud, moves, feed, onEvent, reset, seed };
 }

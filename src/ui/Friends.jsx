@@ -1,23 +1,28 @@
 import { useState } from 'react';
-import { loadProfile, useAccount } from '../account/account.js';
-import { friendAction, relation, statusText, useFriends } from '../account/friends.js';
+import { equip, loadProfile, useAccount } from '../account/account.js';
+import { REPORT_REASONS, friendAction, giftsSeen, relation, reportPlayer, statusText, useFriends } from '../account/friends.js';
+import { COSMETIC } from '../game/cosmetics/catalog.js';
 import { Avatar, LevelBadge, ProfileView, useProfile } from './Profile.jsx';
-import { Modal, ModalHead } from './sleek.jsx';
+import { Modal, ModalHead, Seg } from './sleek.jsx';
+import LookPreview from './LookPreview.jsx';
 
 // Friends (v30): the friends list (with who's online and a Join button for friends waiting in an
 // online lobby), friend requests both ways, and adding someone by name. A friend's row opens their
 // profile. FriendButton is the add / accept / remove button on anyone's profile (leaderboard).
+// v31: Block / Report on profiles, a Blocked tab, Watch for friends in a match, and gift cards.
 
 export function FriendButton({ name }) {
   const a = useAccount();
   const s = useFriends();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [sure, setSure] = useState(false); // confirming a block
+  const [reporting, setReporting] = useState(false);
   if (a.status !== 'signed-in' || !s.loaded) return null;
   const rel = relation(s, name, a.name);
   if (rel === 'you') return null;
   const act = async (action) => {
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setSure(false);
     try { await friendAction(action, name); } catch (e) { setError(e.message); }
     setBusy(false);
   };
@@ -26,12 +31,51 @@ export function FriendButton({ name }) {
     incoming: ['Accept friend request', 'accept', 'primary'],
     outgoing: ['Request sent · Cancel', 'cancel', ''],
     friend: ['Friends ✓ · Remove', 'remove', ''],
+    blocked: ['Blocked · Unblock', 'unblock', ''],
   }[rel];
   return (
     <div className="fr-btn">
       <button className={`sl-btn small ${cls}`} disabled={busy} onClick={() => act(action)}>{label}</button>
+      {rel !== 'blocked' && (sure
+        ? <><button className="sl-btn small danger" disabled={busy} onClick={() => act('block')}>Block {name}?</button><button className="sl-btn small" onClick={() => setSure(false)}>No</button></>
+        : <button className="sl-btn small" onClick={() => setSure(true)}>Block</button>)}
+      <button className="sl-btn small" onClick={() => setReporting(true)}>Report</button>
       {error && <span className="sl-note warn">{error}</span>}
+      {reporting && <ReportForm name={name} onClose={() => setReporting(false)} />}
     </div>
+  );
+}
+
+// v31: report a player to the developer.
+function ReportForm({ name, onClose }) {
+  const [reason, setReason] = useState('name');
+  const [note, setNote] = useState('');
+  const [state, setState] = useState(null); // null | 'busy' | 'sent' | error message
+  const submit = async (e) => {
+    e.preventDefault();
+    setState('busy');
+    try { await reportPlayer(name, reason, note.trim()); setState('sent'); } catch (err) { setState(err.message); }
+  };
+  return (
+    <form className="fr-report" onSubmit={submit}>
+      <span className="sl-label">Report {name}</span>
+      {state === 'sent' ? (
+        <>
+          <p className="sl-note fr-ok">Thanks: the report was sent. You can also block {name} so they can’t contact you.</p>
+          <button type="button" className="sl-btn small" onClick={onClose}>Done</button>
+        </>
+      ) : (
+        <>
+          <Seg label="Reason" value={reason} onChange={setReason} options={REPORT_REASONS} />
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} rows={2} placeholder="What happened? (optional)" aria-label="Details" />
+          <div className="fr-report-row">
+            <button className="sl-btn small primary" disabled={state === 'busy'}>Send report</button>
+            <button type="button" className="sl-btn small" onClick={onClose}>Cancel</button>
+          </div>
+          {state && state !== 'busy' && <p className="sl-note warn">{state}</p>}
+        </>
+      )}
+    </form>
   );
 }
 
@@ -71,7 +115,7 @@ function AddFriend() {
   );
 }
 
-export default function Friends({ onClose, onJoin, onAccount }) {
+export default function Friends({ onClose, onJoin, onAccount, onWatch }) {
   const a = useAccount();
   const s = useFriends();
   const [tab, setTab] = useState('friends');
@@ -107,6 +151,7 @@ export default function Friends({ onClose, onJoin, onAccount }) {
             <button role="tab" aria-selected={tab === 'requests'} className={tab === 'requests' ? 'on' : ''} onClick={() => setTab('requests')}>
               Requests {s.incoming.length > 0 && <i className="fr-count">{s.incoming.length}</i>}
             </button>
+            <button role="tab" aria-selected={tab === 'blocked'} className={tab === 'blocked' ? 'on' : ''} onClick={() => setTab('blocked')}>Blocked</button>
           </div>
           <AddFriend />
           {error && <p className="sl-note warn">{error}</p>}
@@ -118,11 +163,25 @@ export default function Friends({ onClose, onJoin, onAccount }) {
                   {s.friends.map((f) => (
                     <Person key={f.name} p={f} status={f.status} onOpen={() => setViewing(f.name)}>
                       {f.room && <button className="sl-btn small primary" onClick={() => onJoin(f.room)}>Join</button>}
+                      {!f.room && f.watch && onWatch && <button className="sl-btn small" onClick={() => onWatch(f.watch)}>Watch</button>}
                     </Person>
                   ))}
                 </ul>
               </>
             ) : <p className="sl-note fr-empty">{s.loaded ? 'No friends yet. Add someone by name, or tap a player on the leaderboard.' : 'Loading…'}</p>
+          ) : tab === 'blocked' ? (
+            <>
+              <p className="sl-note">Blocked players can’t add you, invite you, join or watch your rooms, and you won’t see their quick-chat.</p>
+              {s.blocked?.length ? (
+                <ul className="fr-list">
+                  {s.blocked.map((p) => (
+                    <Person key={p.name} p={p} onOpen={() => setViewing(p.name)}>
+                      <button className="sl-btn small" onClick={() => act('unblock', p.name)}>Unblock</button>
+                    </Person>
+                  ))}
+                </ul>
+              ) : <p className="sl-note fr-empty">Nobody blocked. Block someone from their profile.</p>}
+            </>
           ) : (
             <>
               <h3 className="fr-h">Received</h3>
@@ -187,6 +246,32 @@ export function JoinMe({ onJoin }) {
           <button className="sl-x" onClick={() => dismiss(i.name)} aria-label="Dismiss">✕</button>
         </div>
       ))}
+    </div>
+  );
+}
+
+// Gifts (v31): a friend bought you a cosmetic. Shown over the menus until dismissed.
+export function Gifts({ onSkins }) {
+  const s = useFriends();
+  const [busy, setBusy] = useState(false);
+  const list = (s.gifts ?? []).filter((g) => COSMETIC[g.key]);
+  if (!list.length) return null;
+  const g = list[list.length - 1];
+  const c = COSMETIC[g.key];
+  const done = async (then) => { setBusy(true); try { await giftsSeen(); } catch { /* try again next poll */ } setBusy(false); then?.(); };
+  return (
+    <div className="joinme-stack gift-stack" role="status" aria-live="polite">
+      <div className="joinme gift-card">
+        <div className="gift-art"><LookPreview looks={{ [c.slot]: c.key }} focus={c.slot === 'trail' ? 'full' : c.slot} /></div>
+        <div className="joinme-text">
+          <span className="sl-kicker">🎁 A gift!{list.length > 1 ? ` (+${list.length - 1} more)` : ''}</span>
+          <b>{g.from} sent you {c.name}</b>
+          <small>It’s in your skins now.</small>
+        </div>
+        <button className="sl-btn small primary" disabled={busy} onClick={() => done(() => { equip(c.slot, c.key).catch(() => {}); })}>Wear it</button>
+        {onSkins && <button className="sl-btn small" disabled={busy} onClick={() => done(onSkins)}>Skins</button>}
+        <button className="sl-x" disabled={busy} onClick={() => done()} aria-label="Dismiss">✕</button>
+      </div>
     </div>
   );
 }

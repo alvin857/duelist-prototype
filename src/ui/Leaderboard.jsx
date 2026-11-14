@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../account/api.js';
 import { authToken, loadProfile, useAccount } from '../account/account.js';
-import { Avatar, LevelBadge, ProfileView, useProfile } from './Profile.jsx';
+import { Avatar, LevelBadge, ProfileView, RankBadge, useProfile } from './Profile.jsx';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
 import { Modal, ModalHead } from './sleek.jsx';
 import { FriendButton } from './Friends.jsx';
@@ -9,7 +9,9 @@ import { FriendButton } from './Friends.jsx';
 // Leaderboard (v12): accounts ranked by K.O.s, weapons owned and coins (top 25 each, plus your
 // own rank when you're further down). Ranks come from the account server.
 // v27: a Level board, profile pictures on the rows, and a click on a player opens their profile.
+// v31: Ranked: this season's RP (only players with rated games this season).
 const TABS = [
+  { key: 'ranked', label: 'Ranked', unit: (v, r) => <span className="lb-rank-val"><RankBadge tier={r.tier} size={24} />{v} RP</span> },
   { key: 'kills', label: 'K.O.s', unit: (v) => `${v}` },
   { key: 'level', label: 'Level', unit: (v) => <LevelBadge level={v} size={30} /> },
   { key: 'weapons', label: 'Weapons', unit: (v) => `${v}/${WEAPON_KEYS.length}` },
@@ -36,7 +38,7 @@ export default function Leaderboard({ onClose }) {
       <button className="lb-row-btn" onClick={() => setViewing(r.name)} aria-label={`${r.name}'s profile`}>
         <span className="lb-rank">{r.rank}</span>
         <span className="lb-name"><Avatar avatar={r.avatar} size={30} />{r.name}{mine(r) && <i>you</i>}</span>
-        <span className="lb-value">{t.unit(r.value)}</span>
+        <span className="lb-value">{t.unit(r.value, r)}</span>
       </button>
     </li>
   );
@@ -63,14 +65,15 @@ export default function Leaderboard({ onClose }) {
       {board && (
         <>
           <ol className="lb-list">
-            {board.top.length ? board.top.map(row) : <li className="sl-note">No players yet. Be the first!</li>}
-            {friendsOn && board.top.length < 2 && <li className="sl-note">Add friends (main menu → Friends) to rank against them here.</li>}
+            {board.top.length ? board.top.map(row) : <li className="sl-note">{tab === 'ranked' ? 'Nobody has played a rated match this season yet. Win online against other players to get on the board!' : 'No players yet. Be the first!'}</li>}
+            {friendsOn && board.top.length < 2 && tab !== 'ranked' && <li className="sl-note">Add friends (main menu → Friends) to rank against them here.</li>}
           </ol>
           {board.you && board.you.rank > board.top.length && <ol className="lb-list lb-you">{row(board.you)}</ol>}
           <p className="sl-note">
             {friendsOn ? `You and ${board.top.length - 1} friend${board.top.length === 2 ? '' : 's'}` : `${data.players} player${data.players === 1 ? '' : 's'}`}
             {account.status !== 'signed-in' ? ' · sign in to get on the board' : ''}
             {tab === 'kills' ? ' · K.O.s from 1-player and online matches' : ''}
+            {tab === 'ranked' && data.season ? ` · Season ${data.season.n}, ${Math.max(0, Math.ceil((data.season.ends - Date.now()) / 864e5))} days left · online matches with other players` : ''}
             {' · tap a player to see their profile'}
           </p>
         </>

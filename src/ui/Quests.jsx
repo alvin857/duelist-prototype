@@ -1,7 +1,8 @@
 import { INVITE_COINS, INVITE_LEVEL } from '../game/invites.js';
 import { useEffect, useRef, useState } from 'react';
 import { ui } from '../audio/sound.js';
-import { canEarn, claimQuest, loadQuests, useAccount } from '../account/account.js';
+import { canEarn, claimQuest, claimStreak, loadQuests, useAccount } from '../account/account.js';
+import { TIER, seasonAt } from '../game/seasons.js';
 import { COSMETIC, HALLOWEEN_KOS, RARITIES } from '../game/cosmetics/catalog.js';
 import { QUESTS, QUEST_BY_ID, WIN_ROUNDS, questText } from '../game/quests.js';
 import LookPreview from './LookPreview.jsx';
@@ -49,7 +50,26 @@ function Quest({ item, onClaim }) {
 }
 
 // Special events and what they give.
+const season = seasonAt().n;
 const EVENTS = [
+  {
+    key: `season${season}Charm`, title: `Ranked Season ${season}`,
+    task: `Reach ${TIER.silver.name} in ranked online matches this season (win against other players to earn RP).`,
+    progress: (s) => (s.ranked ? { value: Math.min(s.ranked.peak, TIER.silver.min), goal: TIER.silver.min, unit: 'RP' } : null),
+    status: (s) => (s.ranked ? `${Math.max(0, Math.ceil((s.ranked.ends - Date.now()) / 864e5))} days left this season` : 'This season'),
+  },
+  {
+    key: `season${season}Cape`, title: `Ranked Season ${season}`,
+    task: `Reach ${TIER.gold.name} in ranked online matches this season.`,
+    progress: (s) => (s.ranked ? { value: Math.min(s.ranked.peak, TIER.gold.min), goal: TIER.gold.min, unit: 'RP' } : null),
+    status: (s) => (s.ranked ? `${Math.max(0, Math.ceil((s.ranked.ends - Date.now()) / 864e5))} days left this season` : 'This season'),
+  },
+  {
+    key: 'streakCharm', title: 'Login streak',
+    task: 'Claim your daily login reward (Daily tab) 7 days in a row.',
+    progress: (s, all) => (all?.streak ? { value: Math.min(7, all.streak.best), goal: 7, unit: 'days' } : null),
+    status: () => 'Always on',
+  },
   {
     key: 'ghostCape', title: 'Halloween',
     task: `Score ${HALLOWEEN_KOS.toLocaleString('en-US')} K.O.s during October (1-player and online games both count).`,
@@ -76,13 +96,13 @@ const EVENTS = [
   },
 ];
 
-function Special({ data, a }) {
+function Special({ data, all, a }) {
   return (
     <div className="quest-events">
-      {EVENTS.map((ev) => {
+      {EVENTS.filter((ev) => COSMETIC[ev.key]).map((ev) => {
         const c = COSMETIC[ev.key];
         const owned = a.cosmetics.has(ev.key);
-        const p = owned ? null : ev.progress(data);
+        const p = owned ? null : ev.progress(data, all);
         return (
           <article key={ev.key} className="sl-panel quest-event" style={{ '--rar': RARITIES[c.rarity].color }}>
             <div className="quest-event-art"><LookPreview looks={{ [c.slot]: c.key }} focus={c.slot} /></div>
@@ -94,7 +114,7 @@ function Special({ data, a }) {
               {p && (
                 <div className="shop-progress">
                   <div className="shop-bar"><i style={{ width: `${Math.min(100, (p.value / p.goal) * 100)}%` }} /></div>
-                  <span>{p.value.toLocaleString('en-US')} / {p.goal.toLocaleString('en-US')}</span>
+                  <span>{p.value.toLocaleString('en-US')} / {p.goal.toLocaleString('en-US')}{p.unit ? ` ${p.unit}` : ''}</span>
                 </div>
               )}
               {owned && <span className="quest-claimed">Earned ✓</span>}
@@ -103,6 +123,50 @@ function Special({ data, a }) {
         );
       })}
     </div>
+  );
+}
+
+// v31: the daily login reward and the streak it builds.
+function Streak({ streak, onClaim }) {
+  const [busy, setBusy] = useState(false);
+  const ref = useRef(null);
+  const claim = async () => {
+    setBusy(true);
+    try {
+      await onClaim(); ui('go');
+      const r = ref.current?.getBoundingClientRect();
+      if (r) uiBurst(r.left + r.width / 2, r.top + r.height / 2, { colors: ['#ff8a3d', '#ffd23f', '#ffffff'], n: 44, speed: 720, stars: 0.5 });
+    } finally { setBusy(false); }
+  };
+  // the week the streak is in: days 1–7, 8–14, …
+  const shown = streak.claimed ? streak.days : streak.days + 1;
+  const base = Math.floor((Math.max(1, shown) - 1) / 7) * 7;
+  return (
+    <section className="sl-panel streak">
+      <div className="streak-head">
+        <div>
+          <h2>🔥 Login streak <b>{streak.days} day{streak.days === 1 ? '' : 's'}</b></h2>
+          <p className="sl-note">Claim once a day; miss a day and it starts again. Day 7 pays the most{streak.charm ? '' : ', and your first 7-day streak gives the Streak Flame charm'}. Best: {streak.best}.</p>
+        </div>
+        <button ref={ref} className="sl-btn primary" disabled={busy || streak.claimed} onClick={claim}>
+          {streak.claimed ? 'Claimed today ✓' : <>Claim <CoinGlyph size={16} />{streak.next}</>}
+        </button>
+      </div>
+      <ol className="streak-days">
+        {streak.rewards.map((c, i) => {
+          const day = base + i + 1;
+          const done = day <= streak.days;
+          const next = day === streak.nextDay && !streak.claimed;
+          return (
+            <li key={day} className={`${done ? 'done' : ''} ${next ? 'next' : ''} ${i === 6 ? 'big' : ''}`}>
+              <span>Day {day}</span>
+              <b><CoinGlyph size={14} />{c}</b>
+              {i === 6 && !streak.charm && <small>+ charm</small>}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
@@ -126,12 +190,15 @@ export default function Quests({ onBack }) {
   const claim = async (id) => {
     try { setData(await claimQuest(id)); } catch (e) { setError(e.message); }
   };
+  const claimDay = async () => {
+    try { setData(await claimStreak()); } catch (e) { setError(e.message); }
+  };
 
   let body;
   if (a.status === 'playtest') body = <p className="sl-note shop-empty">Playtest server: quests are off (the admin has everything).</p>;
   else if (!signedIn) body = <p className="sl-note shop-empty">{a.offline ? 'Can’t reach the game server right now.' : 'Sign in to do quests: every day and every week they pay coins for K.O.s and wins.'}</p>;
   else if (!data) body = <p className="sl-note shop-empty">{error || 'Loading quests…'}</p>;
-  else if (tab === 'special') body = <Special data={data.special} a={a} />;
+  else if (tab === 'special') body = <Special data={data.special} all={data} a={a} />;
   else {
     const q = data[tab];
     body = (
@@ -143,6 +210,7 @@ export default function Quests({ onBack }) {
           </div>
           <span className="offers-timer">New quests in <b>{countdown(q.resetsAt - now)}</b></span>
         </div>
+        {tab === 'daily' && data.streak && <Streak streak={data.streak} onClaim={claimDay} />}
         <div className="quest-list">{q.items.map((item) => <Quest key={item.id} item={item} onClaim={claim} />)}</div>
         {error && <p className="sl-note warn">{error}</p>}
       </section>
@@ -157,7 +225,7 @@ export default function Quests({ onBack }) {
         right={<span className="sl-wallet"><CoinGlyph size={20} />{a.status === 'playtest' ? '∞' : a.coins ?? '–'}</span>} />
       <nav className="shop-tabs" role="tablist">
         {TABS.map(([k, label]) => {
-          const ready = data && k !== 'special' && data[k].items.some((it) => !it.claimed && it.progress >= QUEST_BY_ID[it.id].goal);
+          const ready = data && k !== 'special' && (data[k].items.some((it) => !it.claimed && it.progress >= QUEST_BY_ID[it.id].goal) || (k === 'daily' && data.streak && !data.streak.claimed));
           return (
             <button key={k} role="tab" aria-selected={tab === k} className={`shop-tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>
               {label}{ready && <i className="tab-dot" aria-label="ready to claim" />}

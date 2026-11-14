@@ -219,6 +219,22 @@ export async function claimQuest(id) {
   return res;
 }
 
+// v31: the daily login reward (builds the streak).
+export async function claimStreak() {
+  const res = await api('streak/claim', { token, body: {} });
+  set(fromServer(res.account));
+  return res;
+}
+
+// v31: gifts. giftCheck(key) → { price, friends: [{ name, avatar, level, owns }] }; sendGift buys
+// it for a friend.
+export const giftCheck = (key) => api('gift/check', { token, body: { key } });
+export async function sendGift(name, key) {
+  const res = await api('gift', { token, body: { name, key } });
+  set(fromServer(res.account));
+  return res;
+}
+
 export const authToken = () => token;
 export const accountNow = () => state;
 

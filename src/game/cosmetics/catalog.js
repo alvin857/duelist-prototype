@@ -8,15 +8,26 @@
 //             halloweenKos  special: given for HALLOWEEN_KOS K.O.s scored during one October
 //             invite   special (v29): Invite a Friend reward (src/game/invites.js)
 //             discordBoost  special (v29): worn while boosting the Discord server (server/boosters.json)
+//             free     (v31) every account has it
+//             season   (v31) ranked season reward (src/game/seasons.js), only during its season
+//             streak   (v31) the first 7-day login streak (src/game/quests.js)
+//   v31 slots that aren't drawn on the body:
+//             emote     a bubble over your head on the emote key (T, or the 💬 touch button)
+//             pose      your victory pose on the results screen
+//             finisher  a burst where your K.O.s land
 //   look      what the drawing code (draw.js) needs
 
 import { AVATAR } from '../avatars.js';
 import { INVITE_COINS, INVITE_LEVEL } from '../invites.js';
+import { SEASON_COLORS, SEASON_COUNT, SEASON_DAYS, TIER, seasonAt } from '../seasons.js';
 
-export const SLOTS = ['hat', 'cape', 'gloves', 'trail', 'charm'];
+export const SLOTS = ['hat', 'cape', 'gloves', 'trail', 'charm', 'emote', 'pose', 'finisher'];
+// Slots drawn on the fighter itself (the rest show elsewhere: over the head, results, K.O.s).
+export const BODY_SLOTS = ['hat', 'cape', 'gloves', 'trail', 'charm'];
 // The profile picture (v27, src/game/avatars.js) rides along in the outfit as looks.avatar.
 export const AVATAR_SLOT = 'avatar';
-export const SLOT_NAMES = { hat: 'Hats', cape: 'Capes', gloves: 'Gloves', trail: 'Trails', charm: 'Charms' };
+export const SLOT_NAMES = { hat: 'Hats', cape: 'Capes', gloves: 'Gloves', trail: 'Trails', charm: 'Charms', emote: 'Emotes', pose: 'Victory poses', finisher: 'Finishers' };
+export const SLOT_SINGULAR = { hat: 'Hat', cape: 'Cape', gloves: 'Gloves', trail: 'Trail', charm: 'Charm', emote: 'Emote', pose: 'Victory pose', finisher: 'Finisher' };
 
 // price: coins in the shop (special: not sold).
 export const RARITIES = {
@@ -34,6 +45,19 @@ export const RARITY_ORDER = Object.keys(RARITIES);
 export const WEAPON_PRICE = 1000;
 
 const glove = (key, name, color) => ({ key, name, slot: 'gloves', rarity: 'common', source: 'shop', look: { color } });
+const charm = (key, name, rarity, kind, desc, source = 'shop') => ({ key, name, slot: 'charm', rarity, source, look: { charm: kind }, desc });
+const emote = (key, name, rarity, icon, source = 'shop') => ({ key, name, slot: 'emote', rarity, source, look: { emote: icon }, desc: 'Press T in a match (or the 💬 button on touch) to show it over your head.' });
+const pose = (key, name, rarity, kind, desc) => ({ key, name, slot: 'pose', rarity, source: 'shop', look: { pose: kind }, desc });
+const finisher = (key, name, rarity, kind, colors, desc) => ({ key, name, slot: 'finisher', rarity, source: 'shop', look: { finisher: kind, colors }, desc });
+
+// Ranked season rewards (v31): a medal charm (Silver) and a cape (Gold) for each season.
+const seasonItems = Array.from({ length: SEASON_COUNT }, (_, i) => {
+  const n = i + 1, color = SEASON_COLORS[i % SEASON_COLORS.length];
+  return [
+    { key: `season${n}Charm`, name: `Season ${n} Medal`, slot: 'charm', rarity: 'special', source: 'season', season: n, tier: 'silver', look: { charm: 'medal', color, n }, desc: `Reach Silver in ranked Season ${n}.` },
+    { key: `season${n}Cape`, name: `Season ${n} Cape`, slot: 'cape', rarity: 'special', source: 'season', season: n, tier: 'gold', look: { cape: 'season', color, n }, desc: `Reach Gold in ranked Season ${n}.` },
+  ];
+}).flat();
 
 // K.O.s (1-player and online) to score during one October for the Ghost Cape.
 export const HALLOWEEN_KOS = 1000;
@@ -73,6 +97,37 @@ export const COSMETICS = [
   glove('pinkGloves', 'Pink Gloves', '#ff7ac0'),
   glove('purpleGloves', 'Purple Gloves', '#9a4dff'),
   glove('yellowGloves', 'Yellow Gloves', '#ffd23f'),
+  // v31: more charms
+  charm('starCharm', 'Lucky Star', 'epic', 'star', 'A golden star that twinkles as it swings.'),
+  charm('skullCharm', 'Skull Charm', 'legendary', 'skull', 'Grins at whoever you’re fighting.'),
+  charm('diceCharm', 'Lucky Dice', 'rare', 'dice', 'Rolls a new number every time it swings.'),
+  charm('swordCharm', 'Tiny Sword', 'rare', 'sword', 'A sword small enough to hang off your hip.'),
+  charm('bellCharm', 'Bell Charm', 'uncommon', 'bell', 'It rings with every step.'),
+  charm('cloverCharm', 'Four-Leaf Clover', 'common', 'clover', 'For luck.'),
+  charm('streakCharm', 'Streak Flame', 'special', 'flame', 'A little flame that never goes out.', 'streak'),
+  ...seasonItems,
+  // v31: emotes
+  emote('ggEmote', 'GG', 'common', 'GG', 'free'),
+  emote('waveEmote', 'Wave', 'common', '👋'),
+  emote('thumbsEmote', 'Thumbs Up', 'common', '👍'),
+  emote('laughEmote', 'Laugh', 'uncommon', '😂'),
+  emote('heartEmote', 'Heart', 'uncommon', '❤️'),
+  emote('coolEmote', 'Cool', 'rare', '😎'),
+  emote('angryEmote', 'Steaming', 'rare', '😤'),
+  emote('skullEmote', 'Dead', 'epic', '💀'),
+  emote('crownEmote', 'Royalty', 'legendary', '👑'),
+  // v31: victory poses
+  pose('cheerPose', 'Cheer', 'common', 'cheer', 'Both arms up!'),
+  pose('flexPose', 'Flex', 'uncommon', 'flex', 'Show them the muscles.'),
+  pose('pointPose', 'Point', 'rare', 'point', 'Straight at the camera. Who’s next?'),
+  pose('bowPose', 'Take a Bow', 'rare', 'bow', 'A gracious winner.'),
+  pose('dabPose', 'Dab', 'epic', 'dab', 'You know the one.'),
+  // v31: finishers (a burst where your K.O.s land)
+  finisher('confettiFinish', 'Confetti', 'uncommon', 'confetti', ['#ff5d8f', '#ffd23f', '#38f2ff', '#8fe07c'], 'A party popper on every K.O.'),
+  finisher('heartsFinish', 'Heartbreaker', 'rare', 'hearts', ['#ff5d8f', '#ff9ac0', '#ffffff'], 'Hearts burst out where they fall.'),
+  finisher('flameFinish', 'Inferno', 'epic', 'flames', ['#ffb02e', '#ff5a1f', '#ffe066'], 'A column of fire and embers.'),
+  finisher('lightningFinish', 'Thunderclap', 'legendary', 'lightning', ['#fff27a', '#7fe8ff', '#ffffff'], 'Lightning and a white flash.'),
+  finisher('voidFinish', 'Void', 'mythic', 'void', ['#9a4dff', '#2a1050', '#e0c8ff'], 'They vanish into the dark.'),
 ];
 export const COSMETIC = Object.fromEntries(COSMETICS.map((c) => [c.key, c]));
 export const COSMETIC_KEYS = COSMETICS.map((c) => c.key);
@@ -81,6 +136,10 @@ export const priceOf = (c) => RARITIES[c.rarity].price;
 
 // Can it be bought (shop, daily offers) on this date?
 export const inSeason = (c, date = new Date()) => c.source === 'shop' || (c.source === 'october' && date.getUTCMonth() === 9);
+// Season rewards from seasons that haven't started yet stay hidden.
+export const released = (c, date = new Date()) => c.source !== 'season' || c.season <= seasonAt(date.getTime()).n;
+// Season rewards can only be earned during their own season.
+export const earnable = (c, date = new Date()) => c.source !== 'season' || c.season === seasonAt(date.getTime()).n;
 export const forSale = (c, date) => priceOf(c) != null && inSeason(c, date);
 
 // How it's obtained, for the skins screen.
@@ -88,13 +147,19 @@ export function howToGet(c) {
   if (c.source === 'google') return 'Special: given to everyone who connects a Google account (Settings → Account).';
   if (c.source === 'invite') return `Invite a Friend: give a friend your invite code (Account tab). When you both reach level ${INVITE_LEVEL}, you each get it plus ${INVITE_COINS.toLocaleString('en-US')} coins.`;
   if (c.source === 'discordBoost') return 'Special: boost the Stickmen Party Discord server and post your player name there. Yours while you boost.';
+  if (c.source === 'free') return 'Free: every signed-in account has it.';
+  if (c.source === 'streak') return 'Login streak: claim your daily login reward 7 days in a row (Quests).';
+  if (c.source === 'season') {
+    const on = earnable(c);
+    return `Ranked Season ${c.season}: reach ${TIER[c.tier].name} in online matches with other players${on ? ' before the season ends' : ''}. ${on ? `Only during Season ${c.season} (${SEASON_DAYS} days).` : 'That season is over; it can’t be earned any more.'}`;
+  }
   if (c.source === 'halloweenKos') return `Halloween special: score ${HALLOWEEN_KOS.toLocaleString('en-US')} K.O.s during October (1-player and online games both count).`;
   const coins = `${priceOf(c).toLocaleString('en-US')} coins in the Shop, or cheaper if it turns up in your daily offers`;
   if (c.source === 'october') return `Halloween special, only in October: ${coins}.`;
   return `${coins[0].toUpperCase()}${coins.slice(1)}.`;
 }
 
-// An outfit ({ hat, cape, gloves, trail, charm, avatar } of keys) with anything unknown, mis-slotted or not owned
+// An outfit ({ hat, cape, gloves, trail, charm, emote, pose, finisher, avatar } of keys) with anything unknown, mis-slotted or not owned
 // removed. owned: Set of keys, or null for "owns everything".
 export function cleanLooks(looks, owned = null) {
   const out = {};
