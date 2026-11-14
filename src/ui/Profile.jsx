@@ -204,15 +204,38 @@ export function ProfileView({ profile: p, you = false, onOpen = null }) {
 
 // ---- Ranked seasons and achievements (v31) ----------------------------------------------------
 
-// A tier's emblem: a shield in the tier colour (a crown on top for Champion).
+// A tier's emblem: a faceted shield in the tier colour with a gem; higher tiers grow wings, the
+// Champion a crown. Shading comes from a gradient per tier (ids are per tier, so many can share).
+const shade = (hex, k) => {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k);
+  return `rgb(${ch(n >> 16)}, ${ch((n >> 8) & 255)}, ${ch(n & 255)})`;
+};
 export function RankBadge({ tier = 'bronze', size = 32 }) {
   const t = TIER[tier] ?? TIER.bronze;
+  const id = `rb-${t.key}`;
+  const wings = t.index >= 3;
   return (
-    <svg className="rank-badge" viewBox="0 0 32 32" width={size} height={size} aria-label={t.name} role="img">
-      <path d="M16 2 L28 6 V15 C28 23 22 28 16 30 C10 28 4 23 4 15 V6 Z" fill={t.color} stroke="#141826" strokeWidth="2.4" strokeLinejoin="round" />
-      <path d="M16 6 L24 8.6 V15 C24 20.5 20 24 16 25.6 Z" fill="#ffffff" opacity="0.28" />
-      {Array.from({ length: Math.min(t.index + 1, 5) }, (_, i) => <circle key={i} cx={16 + (i - Math.min(t.index, 4) / 2) * 4.2} cy="17" r="1.7" fill="#141826" />)}
-      {tier === 'champion' && <path d="M9 3 L12 7 L16 2.5 L20 7 L23 3 L22 9 H10 Z" fill="#f5c518" stroke="#141826" strokeWidth="1.6" strokeLinejoin="round" />}
+    <svg className="rank-badge" viewBox="0 0 40 40" width={size} height={size} aria-label={t.name} role="img">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={shade(t.color, 0.35)} />
+          <stop offset="1" stopColor={shade(t.color, -0.35)} />
+        </linearGradient>
+      </defs>
+      {wings && (
+        <g fill={shade(t.color, 0.15)} stroke="#141826" strokeWidth="1.8" strokeLinejoin="round">
+          <path d="M8 13 L1.5 10 L3 17 L0.8 19 L5 23 L8 23 Z" />
+          <path d="M32 13 L38.5 10 L37 17 L39.2 19 L35 23 L32 23 Z" />
+        </g>
+      )}
+      <path d="M20 4 L33 8.5 V19 C33 28 26.5 33.5 20 36 C13.5 33.5 7 28 7 19 V8.5 Z" fill={`url(#${id})`} stroke="#141826" strokeWidth="2.4" strokeLinejoin="round" />
+      <path d="M20 8 L29.5 11.2 V19 C29.5 25.5 25 29.8 20 32 Z" fill="#000" opacity="0.14" />
+      <path d="M20 8 L10.5 11.2 V15 L20 12.5 Z" fill="#fff" opacity="0.35" />
+      <path d="M20 14 L26 20 L20 27 L14 20 Z" fill={shade(t.color, 0.7)} stroke="#141826" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M20 14 L26 20 H14 Z" fill="#fff" opacity="0.55" />
+      {t.index >= 1 && t.index < 5 && <path d={`M${20 - t.index * 2.2} 31 h${t.index * 4.4}`} stroke="#141826" strokeWidth="1.6" strokeDasharray="2.2 2.2" />}
+      {tier === 'champion' && <path d="M12 6 L15 1.5 L20 5 L25 1.5 L28 6 L26.5 9 H13.5 Z" fill="#f5c518" stroke="#141826" strokeWidth="1.6" strokeLinejoin="round" />}
     </svg>
   );
 }
