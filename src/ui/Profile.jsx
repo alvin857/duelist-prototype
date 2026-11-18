@@ -204,38 +204,82 @@ export function ProfileView({ profile: p, you = false, onOpen = null }) {
 
 // ---- Ranked seasons and achievements (v31) ----------------------------------------------------
 
-// A tier's emblem: a faceted shield in the tier colour with a gem; higher tiers grow wings, the
-// Champion a crown. Shading comes from a gradient per tier (ids are per tier, so many can share).
-const shade = (hex, k) => {
-  const n = parseInt(hex.slice(1), 16);
-  const ch = (v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k);
-  return `rgb(${ch(n >> 16)}, ${ch((n >> 8) & 255)}, ${ch(n & 255)})`;
+// A tier's emblem (v33), in the style of a ranked crest: a bevelled metal crest in the tier's
+// metal with a glowing gem, and wings that grow with the tier: Bronze small fins, Silver blades,
+// Gold a second pair and a spire, Platinum swept feathers, Diamond crystal wings, and Champion a
+// dark crimson crest with jagged black wings, horns and a burning red gem. Gradient ids are per
+// tier, so many badges can share them.
+const RANK_LOOK = {
+  bronze: { metal: ['#ffd1a6', '#c27c45', '#5a2c12'], gem: ['#fff0d8', '#ff9a4a'], wing: ['#e5a676', '#7a3f1c'] },
+  silver: { metal: ['#ffffff', '#aab6c8', '#4a5670'], gem: ['#ffffff', '#7cc8ff'], wing: ['#e8eef8', '#6d7a94'] },
+  gold: { metal: ['#fff6b8', '#e8b322', '#6e4a06'], gem: ['#e8ffff', '#38d6ff'], wing: ['#ffe680', '#a4720c'] },
+  platinum: { metal: ['#d4fff6', '#36c2aa', '#0f4d45'], gem: ['#ffffff', '#5cffd6'], wing: ['#9ff5e2', '#1f8574'] },
+  diamond: { metal: ['#e6f0ff', '#6f8fff', '#22307e'], gem: ['#ffffff', '#c58aff'], wing: ['#d8f0ff', '#5c9cff'] },
+  champion: { metal: ['#ff8f84', '#b3172b', '#33040c'], gem: ['#fff0e0', '#ff2a2a'], wing: ['#8a1426', '#1a0308'] },
 };
+const O = '#141826';
+const CREST = 'M24 6 L33 10.5 Q35.5 11.6 35.5 14.5 V25 Q35.5 32 24 42.5 Q12.5 32 12.5 25 V14.5 Q12.5 11.6 15 10.5 Z';
+const INNER = 'M24 10.5 L31 14 V25 Q31 30.5 24 37.5 Q17 30.5 17 25 V14 Z';
+// left-side wings per tier (mirrored for the right)
+const WINGS = [
+  ['M13 15 L8.5 13.5 L10 19.5 L13 21 Z'],
+  ['M13 13.5 L4 9 L7 16 L3.5 19.5 L13 23.5 Z'],
+  ['M13 13 L3 7.5 L6.5 15 L2.5 18.5 L13 22.5 Z', 'M13.5 25 L5 27 L9.5 31 L15.5 31.5 Z'],
+  ['M13 12.5 L1.5 4.5 L5 12 L0.5 14.5 L5 18 L1 22 L13 24.5 Z', 'M13.5 25.5 L3.5 29 L9 33 L16 32.5 Z'],
+  ['M13 12 L2 1.5 L6 10 Z', 'M13 15 L0 8 L4.5 15.5 Z', 'M13 18.5 L0 17 L5 21.5 Z', 'M13.5 22 L1.5 25.5 L7 27.5 Z', 'M14.5 26 L5 32 L11.5 32.5 Z'],
+  ['M13.5 11.5 L4 0.5 L6.5 8.5 L0 6.5 L4.5 13.5 L-0.5 14.5 L5 19 L0 22 L6 23.5 L2 29.5 L10 28 L11 34 L16 31 Z'],
+];
 export function RankBadge({ tier = 'bronze', size = 32 }) {
   const t = TIER[tier] ?? TIER.bronze;
+  const L = RANK_LOOK[t.key] ?? RANK_LOOK.bronze;
   const id = `rb-${t.key}`;
-  const wings = t.index >= 3;
+  const champ = t.key === 'champion';
+  const wing = (
+    <g strokeLinejoin="round">
+      <g fill={`url(#${id}-w)`} stroke={O} strokeWidth={champ ? 2 : 1.5}>{WINGS[t.index].map((d) => <path key={d} d={d} />)}</g>
+      {champ && <g fill="none" stroke="#ff4a4a" strokeWidth="0.7" opacity="0.9">{WINGS[t.index].map((d) => <path key={d} d={d} />)}</g>}
+    </g>
+  );
   return (
-    <svg className="rank-badge" viewBox="0 0 40 40" width={size} height={size} aria-label={t.name} role="img">
+    <svg className="rank-badge" viewBox="0 0 48 48" width={size} height={size} aria-label={t.name} role="img" overflow="visible">
       <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={shade(t.color, 0.35)} />
-          <stop offset="1" stopColor={shade(t.color, -0.35)} />
+        <linearGradient id={`${id}-m`} x1="0" y1="0" x2="0.35" y2="1">
+          <stop offset="0" stopColor={L.metal[0]} /><stop offset="0.45" stopColor={L.metal[1]} /><stop offset="1" stopColor={L.metal[2]} />
         </linearGradient>
+        <linearGradient id={`${id}-i`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={L.metal[2]} /><stop offset="1" stopColor={L.metal[1]} />
+        </linearGradient>
+        <linearGradient id={`${id}-w`} x1="1" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={L.wing[0]} /><stop offset="1" stopColor={L.wing[1]} />
+        </linearGradient>
+        <radialGradient id={`${id}-g`} cx="0.4" cy="0.35" r="0.75">
+          <stop offset="0" stopColor={L.gem[0]} /><stop offset="0.5" stopColor={L.gem[1]} /><stop offset="1" stopColor={L.metal[2]} />
+        </radialGradient>
+        <radialGradient id={`${id}-h`}>
+          <stop offset="0" stopColor={L.gem[1]} stopOpacity="0.85" /><stop offset="1" stopColor={L.gem[1]} stopOpacity="0" />
+        </radialGradient>
       </defs>
-      {wings && (
-        <g fill={shade(t.color, 0.15)} stroke="#141826" strokeWidth="1.8" strokeLinejoin="round">
-          <path d="M8 13 L1.5 10 L3 17 L0.8 19 L5 23 L8 23 Z" />
-          <path d="M32 13 L38.5 10 L37 17 L39.2 19 L35 23 L32 23 Z" />
+      {t.index >= 3 && <circle cx="24" cy="23" r={champ ? 22 : 18} fill={`url(#${id}-h)`} opacity={champ ? 0.7 : 0.4} />}
+      {wing}
+      <g transform="translate(48 0) scale(-1 1)">{wing}</g>
+      {/* spires and horns */}
+      {t.index >= 2 && !champ && <path d={t.index >= 4 ? 'M21 8.5 L24 -1 L27 8.5 Z' : 'M21.5 8 L24 1.5 L26.5 8 Z'} fill={`url(#${id}-m)`} stroke={O} strokeWidth="1.5" strokeLinejoin="round" />}
+      {t.index >= 3 && !champ && <path d="M17 10.5 L16 4.5 L20.5 8.5 Z M31 10.5 L32 4.5 L27.5 8.5 Z" fill={`url(#${id}-w)`} stroke={O} strokeWidth="1.3" strokeLinejoin="round" />}
+      {champ && (
+        <g stroke={O} strokeWidth="1.4" strokeLinejoin="round">
+          <path d="M16.5 11.5 Q10 6 11.5 -0.5 Q15 6 20 8.5 Z M31.5 11.5 Q38 6 36.5 -0.5 Q33 6 28 8.5 Z" fill="url(#rb-champion-m)" />
+          <path d="M19.5 9 L20 2.5 L22.5 6 L24 -1.5 L25.5 6 L28 2.5 L28.5 9 Z" fill="url(#rb-champion-m)" />
         </g>
       )}
-      <path d="M20 4 L33 8.5 V19 C33 28 26.5 33.5 20 36 C13.5 33.5 7 28 7 19 V8.5 Z" fill={`url(#${id})`} stroke="#141826" strokeWidth="2.4" strokeLinejoin="round" />
-      <path d="M20 8 L29.5 11.2 V19 C29.5 25.5 25 29.8 20 32 Z" fill="#000" opacity="0.14" />
-      <path d="M20 8 L10.5 11.2 V15 L20 12.5 Z" fill="#fff" opacity="0.35" />
-      <path d="M20 14 L26 20 L20 27 L14 20 Z" fill={shade(t.color, 0.7)} stroke="#141826" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M20 14 L26 20 H14 Z" fill="#fff" opacity="0.55" />
-      {t.index >= 1 && t.index < 5 && <path d={`M${20 - t.index * 2.2} 31 h${t.index * 4.4}`} stroke="#141826" strokeWidth="1.6" strokeDasharray="2.2 2.2" />}
-      {tier === 'champion' && <path d="M12 6 L15 1.5 L20 5 L25 1.5 L28 6 L26.5 9 H13.5 Z" fill="#f5c518" stroke="#141826" strokeWidth="1.6" strokeLinejoin="round" />}
+      {/* the crest: rim, inner panel, bevel light */}
+      <path d={CREST} fill={`url(#${id}-m)`} stroke={O} strokeWidth="2" strokeLinejoin="round" />
+      <path d={INNER} fill={`url(#${id}-i)`} stroke={L.metal[0]} strokeOpacity="0.6" strokeWidth="1" strokeLinejoin="round" />
+      <path d="M15 11.2 L24 6.8 L24 10.5 L17 14 V22 L13.6 24 V14.5 Q13.6 12.2 15 11.2 Z" fill="#fff" opacity="0.28" />
+      {/* the gem */}
+      <path d="M24 14 L30 21.5 L24 32 L18 21.5 Z" fill={`url(#${id}-g)`} stroke={O} strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M24 14 L30 21.5 H18 Z" fill="#fff" opacity="0.4" />
+      <path d="M24 14 L21 21.5 H18 Z" fill="#fff" opacity="0.35" />
+      {champ && <path d="M24 32 L22 38 L24 36.5 L26 38 Z" fill="#ff3b3b" />}
     </svg>
   );
 }

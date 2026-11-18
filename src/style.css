@@ -2285,7 +2285,7 @@ html:not(.calm) .season-rays { animation: season-spin 40s linear infinite; }
   box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.22), 0 0 14px rgba(181, 123, 255, 0.45);
 }
 .io-tile.io-poll:hover { background: linear-gradient(150deg, #c592ff, #8a52ee 60%, #d14a9e); }
-.io-poll svg { flex: none; }
+.poll-emoji { flex: none; display: inline-block; line-height: 1; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.3)); }
 .io-poll-text { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; line-height: 1.1; }
 .io-poll-text b { font: 800 16px var(--sl-display); }
 .io-poll-text small { font: 700 11px var(--sl-display); color: rgba(255, 255, 255, 0.88); white-space: nowrap; }
@@ -2295,7 +2295,7 @@ html:not(.calm) .season-rays { animation: season-spin 40s linear infinite; }
   @keyframes poll-ping { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  .io-poll svg { width: 22px; height: 22px; }
+  .io-poll .poll-emoji { font-size: 19px !important; }
   .io-poll-text b { font-size: 13px; }
   .io-poll-text small { font-size: 10px; }
   /* three columns here: no stretched last tile */

@@ -23,12 +23,7 @@ export const DiscordLogo = ({ size = 26 }) => (
 );
 
 
-// Polls (v32): a ballot card with result bars.
-export const PollIcon = ({ size = 28 }) => svg(size, (
-  <>
-    <rect x="8" y="8" width="48" height="48" rx="10" fill="#efe6ff" stroke={O} strokeWidth="3.5" />
-    <rect x="16" y="18" width="26" height="7" rx="3.5" fill="#b57bff" stroke={O} strokeWidth="2.5" />
-    <rect x="16" y="29" width="34" height="7" rx="3.5" fill="#ff7ac0" stroke={O} strokeWidth="2.5" />
-    <rect x="16" y="40" width="18" height="7" rx="3.5" fill="#38c8ff" stroke={O} strokeWidth="2.5" />
-  </>
-));
+// Polls (v32): the ballot box emoji.
+export const PollIcon = ({ size = 28 }) => (
+  <span className="poll-emoji" style={{ fontSize: Math.round(size * 0.86) }} aria-hidden="true">🗳️</span>
+);
