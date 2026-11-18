@@ -64,6 +64,10 @@
 //   Achievements (src/game/achievements.js) are worked out from the account in profileOf.
 //   Login streak: POST /api/streak/claim once a UTC day (questsView().streak).
 //   Friend quests: invites (friendAction invite) and partyWins (creditWin with a friend teammate).
+//   Polls (v32, src/game/polls.js): db.polls = { pollId: { accountKey: optionId } }. GET
+//   /api/polls lists the polls that have started (open ones and past ones), with your vote and,
+//   once you've voted or the poll has closed, the counts. POST /api/polls/vote { id, option }
+//   votes (or changes your vote) while the poll is open.
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -79,6 +83,7 @@ import { GOOGLE_CLIENT_ID, verifyGoogleToken } from './google.js';
 import { QUESTS, QUEST_BY_ID, QUEST_KINDS, STREAK_CHARM, STREAK_REWARDS, WIN_ROUNDS, questPeriod, streakReward } from '../src/game/quests.js';
 import { SEASON_REWARDS, TIER, TIERS, rpChange, seasonAt, tierOf } from '../src/game/seasons.js';
 import { ACHIEVEMENTS, unlocked } from '../src/game/achievements.js';
+import { POLL, POLLS, pollOpen } from '../src/game/polls.js';
 import { XP, levelInfo, matchXp } from '../src/game/levels.js';
 import { AVATAR } from '../src/game/avatars.js';
 import { PROFANE_NAME, isProfane } from '../src/game/profanity.js';
@@ -103,7 +108,7 @@ const ADMIN = { name: 'admin', admin: true, coins: null, owned: WEAPON_KEYS, cos
 // back after refunds / disputes), taken (coins actually removed) }
 let db = { users: {}, payments: {} };
 if (existsSync(FILE)) {
-  try { db = JSON.parse(readFileSync(FILE, 'utf8')); db.users ??= {}; db.payments ??= {}; } catch (e) { console.error(`accounts: could not read ${FILE}:`, e.message); process.exit(1); }
+  try { db = JSON.parse(readFileSync(FILE, 'utf8')); db.users ??= {}; db.payments ??= {}; db.polls ??= {}; } catch (e) { console.error(`accounts: could not read ${FILE}:`, e.message); process.exit(1); }
 }
 let saveTimer = null;
 function save() {
@@ -699,6 +704,25 @@ function leaderboard(me) {
 
 const REPORT_REASONS = ['name', 'cheating', 'harassment', 'other'];
 
+// ---- Polls (v32) -------------------------------------------------------------------------------
+function pollsView(u) {
+  db.polls ??= {};
+  const now = Date.now();
+  const me = u ? keyOf(u) : null;
+  return {
+    now,
+    polls: POLLS.filter((p) => now >= p.start).map((p) => {
+      const votes = db.polls[p.id] ?? {};
+      const yours = me ? votes[me] ?? null : null;
+      const open = pollOpen(p, now);
+      const total = Object.keys(votes).length;
+      const counts = Object.fromEntries(p.options.map((o) => [o.id, 0]));
+      for (const v of Object.values(votes)) if (v in counts) counts[v]++;
+      return { id: p.id, open, start: p.start, end: p.end, total, yours, counts: yours || !open ? counts : null };
+    }),
+  };
+}
+
 // ---- Rate limiting (sign-in attempts per address) ----------------------------------------------
 const attempts = new Map();
 function limited(ip) {
@@ -746,6 +770,7 @@ async function route(req, res, path) {
   const ip = req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress;
   if (path === 'config') return send(res, 200, { playtest: PLAYTEST, boxCost: BOX_COST, weaponPrice: WEAPON_PRICE, googleClientId: PLAYTEST ? null : GOOGLE_CLIENT_ID || null, payments: paymentsOn && !PLAYTEST });
   if (path === 'leaderboard') return send(res, 200, leaderboard(userFor(req)));
+  if (path === 'polls' && req.method === 'GET') return send(res, 200, pollsView(userFor(req)));
   if (path === 'profile') {
     const p = db.users[String(new URL(req.url, 'http://x').searchParams.get('name') ?? '').toLowerCase()];
     return p ? send(res, 200, { profile: profileOf(p) }) : send(res, 404, { error: 'No such player' });
@@ -979,6 +1004,18 @@ async function route(req, res, path) {
     if ((u.friends ?? []).length < MAX_FRIENDS && (by.friends ?? []).length < MAX_FRIENDS) befriend(u, by);
     persist();
     return send(res, 200, { account: acct(), friend: by.name });
+  }
+
+  if (path === 'polls/vote') {
+    if (!u) return send(res, 400, { error: 'The playtest admin can’t vote' });
+    const p = POLL[body.id];
+    if (!p) return send(res, 400, { error: 'No such poll' });
+    if (!pollOpen(p)) return send(res, 400, { error: 'This poll has closed' });
+    if (!p.options.some((o) => o.id === body.option)) return send(res, 400, { error: 'Pick one of the options' });
+    db.polls ??= {};
+    db.polls[p.id] = { ...(db.polls[p.id] ?? {}), [keyOf(u)]: body.option };
+    persist();
+    return send(res, 200, pollsView(u));
   }
 
   // ---- v31: login streak, gifts, reports ----

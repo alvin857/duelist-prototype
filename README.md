@@ -292,6 +292,18 @@ Because trained bots kite well with ranged weapons, a per-weapon damage multipli
 - **Friend quests:** daily "Invite a friend into your online room", weekly "Win 3 online Teams
   matches with a friend on your team".
 
+## Polls (v32)
+- **Polls** (`src/game/polls.js`, `src/ui/Polls.jsx`, `src/account/polls.js`): limited-time community
+  polls. While one is open, a purple **Limited time · Poll** button sits next to Play on the main
+  menu (with a ! until you've voted, and the time left); it disappears when no poll is open, and
+  comes back with the next one (add it to the top of `POLLS`).
+- The Polls screen: **Current** polls (time left, a vote on each option; results show once you've
+  voted, and you can change your vote until the poll ends) and **Past polls** (final results and the
+  winner), plus a Discord card ("Join the discord community to impact the game!").
+- Votes live in the accounts file (`db.polls[pollId][accountKey]`). API: `GET /api/polls`,
+  `POST /api/polls/vote { id, option }` (signed in, while the poll is open).
+- First poll: "What do you want to see next?" (17–24 November 2026).
+
 ## Phone menu (v30, experimental)
 - On screens at least 901 × 600, the main menu's Menus panel is a phone: bezel, side buttons,
   status bar (live clock, signal, wifi, battery, a camera island) and a home bar. A stickman holds

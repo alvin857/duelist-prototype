@@ -22,8 +22,8 @@ import Shop from './ui/Shop.jsx';
 import Skins from './ui/Skins.jsx';
 import Quests from './ui/Quests.jsx';
 import Season from './ui/Season.jsx';
+import Polls from './ui/Polls.jsx';
 import News from './ui/News.jsx';
-import NewsTicker from './ui/NewsTicker.jsx';
 import SettingsMenu, { MATCH_RULES } from './ui/Settings.jsx';
 import Leaderboard from './ui/Leaderboard.jsx';
 import Setup from './ui/Setup.jsx';
@@ -120,7 +120,7 @@ export default function App() {
   // Drifting UI motes on the menu screens (the Pixi overlay in uiParticles.js).
   useEffect(() => setMenuParticles(settings.MenuParticles !== false), [settings.MenuParticles]);
   useEffect(() => {
-    uiAmbient(screen === 'menu' || screen === 'setup' || screen === 'catalog' || screen === 'shop' || screen === 'skins' || screen === 'quests' || screen === 'news' || screen === 'season');
+    uiAmbient(screen === 'menu' || screen === 'setup' || screen === 'catalog' || screen === 'shop' || screen === 'skins' || screen === 'quests' || screen === 'news' || screen === 'season' || screen === 'polls');
   }, [screen]);
   useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(''), 3200); return () => clearTimeout(id); }, [toast]);
 
@@ -186,6 +186,7 @@ export default function App() {
   if (screen === 'catalog') return withInvites(<Catalog onBack={() => setScreen('menu')} />);
   if (screen === 'shop') return withInvites(<Shop onBack={() => setScreen('menu')} tab={shopTab} />);
   if (screen === 'quests') return withInvites(<Quests onBack={() => setScreen('menu')} />);
+  if (screen === 'polls') return withInvites(<Polls onBack={() => setScreen('menu')} onAccount={() => setScreen('menu', () => setPanel('account'))} />);
   if (screen === 'season') return withInvites(<Season onBack={() => setScreen('menu')} onPlay={() => { if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); }} />);
   if (screen === 'news') return withInvites(<News onBack={() => setScreen('menu')} tab={newsTab} />);
   if (screen === 'skins') return withInvites(<Skins onBack={() => setScreen('menu')} onShop={() => setScreen('shop', () => setShopTab('cosmetics'))} />);
@@ -235,7 +236,6 @@ export default function App() {
 
   return (
     <>
-      <NewsTicker />
       <MainMenu
         legacy={!!settings.LegacyMenu}
         phone={settings.PhoneMenu !== false}
@@ -247,6 +247,7 @@ export default function App() {
         onSkins={() => setScreen('skins')}
         onQuests={() => setScreen('quests')}
         onSeason={() => setScreen('season')}
+        onPolls={() => setScreen('polls')}
         onNews={(t) => setScreen('news', () => setNewsTab(t))}
         onLeaderboard={() => setPanel('leaderboard')}
         onFriends={() => setPanel('friends')}
