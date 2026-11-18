@@ -239,6 +239,7 @@ export default function App() {
       <MainMenu
         legacy={!!settings.LegacyMenu}
         phone={settings.PhoneMenu !== false}
+        apps={settings.PhoneApps !== false}
         onMode={(mode) => setScreen('setup', () => setSetup((s) => ({ ...s, mode })))}
         onOnline={() => { if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); }}
         onSettings={() => setPanel('settings')}

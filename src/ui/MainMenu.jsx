@@ -122,6 +122,85 @@ function PollTile({ onClick }) {
   );
 }
 
+// ---- Phone home screen (v34, experimental: Settings → Phone app icons) ---------------------------
+// The phone laid out like a home screen, so it reads at a glance: two widgets (the season and,
+// while one is open, the poll), the menus as app icons in rows of four, and the site links in a
+// dock. Only while the phone itself is drawn (big enough screens); elsewhere the tiles stay.
+const FRAMED = '(min-width: 901px) and (min-height: 600px)';
+function useFramed() {
+  const [on, setOn] = useState(() => window.matchMedia?.(FRAMED).matches ?? false);
+  useEffect(() => {
+    const m = window.matchMedia?.(FRAMED);
+    if (!m) return undefined;
+    const f = () => setOn(m.matches);
+    m.addEventListener('change', f);
+    return () => m.removeEventListener('change', f);
+  }, []);
+  return on;
+}
+
+function SeasonWidget({ onClick }) {
+  const a = useAccount();
+  const s = seasonAt();
+  const r = a.status === 'signed-in' ? a.profile?.ranked : null;
+  const t = tierOf(r?.rp ?? 0);
+  const days = Math.max(0, Math.ceil((s.end - Date.now()) / 864e5));
+  return (
+    <button className="ph-widget ph-season" onClick={onClick} style={{ '--lv': t.color }}>
+      <RankBadge tier={t.key} size={46} />
+      <b>Season {s.n}</b>
+      <span>{r ? <>{t.name} · {r.rp.toLocaleString()} RP</> : 'Ranked'}</span>
+      <small>{days} day{days === 1 ? '' : 's'} left</small>
+    </button>
+  );
+}
+
+function PollWidget({ onClick }) {
+  const s = usePolls();
+  const a = useAccount();
+  const open = s.polls.filter((p) => p.open);
+  if (!open.length) return null;
+  const unvoted = a.status === 'signed-in' ? open.filter((p) => !p.yours).length : 0;
+  const soonest = Math.min(...open.map((p) => p.end));
+  return (
+    <button className="ph-widget ph-poll" onClick={onClick} aria-label={`Poll${unvoted ? ': not voted yet' : ''}`}>
+      <PollIcon size={44} />
+      <b>Poll</b>
+      <span>{open[0].title}</span>
+      <small>{timeLeft(soonest - Date.now())} left</small>
+      {unvoted > 0 && <i className="io-tile-badge io-poll-dot" aria-hidden="true">{unvoted > 1 ? unvoted : '!'}</i>}
+    </button>
+  );
+}
+
+function AppIcon({ icon, label, colors, badge = 0, dot = false, onClick }) {
+  return (
+    <button className="ph-app" onClick={onClick}>
+      <span className="ph-app-icon" style={{ '--a': colors[0], '--b': colors[1] }}>
+        <Icon d={ICONS[icon]} />
+        {badge > 0 && <i className="io-tile-badge" aria-label={`${badge} new`}>{badge > 9 ? '9+' : badge}</i>}
+        {dot && <i className="ph-app-dot" aria-label="new" />}
+      </span>
+      <span className="ph-app-label">{label}</span>
+    </button>
+  );
+}
+
+function Dock() {
+  const link = (cls, href, label, art) => (
+    <a className="ph-app" href={href} target="_blank" rel="noopener noreferrer" aria-label={label} title={label}>
+      <span className={`ph-app-icon ${cls}`}>{art}</span>
+    </a>
+  );
+  return (
+    <nav className="ph-dock" aria-label="Links">
+      {link('ph-dock-web', SITE_URL, 'stickmen.party', <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />)}
+      {link('ph-dock-itch', ITCH_URL, 'itch.io: rate the game', <ItchLogo />)}
+      {link('ph-dock-discord', DISCORD_URL, 'Discord: join the community', <DiscordLogo />)}
+    </nav>
+  );
+}
+
 // Links between the two homes; the one you're on says so instead.
 function SiteLinks() {
   const itch = onItch();
@@ -240,9 +319,11 @@ function PhoneArms({ phone }) {
   );
 }
 
-export default function MainMenu({ legacy = false, phone: phoneOn = true, onMode, onOnline, onSettings, onCatalog, onSkins, onQuests, onNews, onAccount, onShop, onLeaderboard, onFriends, onSeason, onPolls }) {
+export default function MainMenu({ legacy = false, phone: phoneOn = true, apps: appsOn = true, onMode, onOnline, onSettings, onCatalog, onSkins, onQuests, onNews, onAccount, onShop, onLeaderboard, onFriends, onSeason, onPolls }) {
   const friends = useFriends();
   const phoneRef = useRef(null);
+  const framed = useFramed();
+  const apps = phoneOn && appsOn && framed;
   return (
     <div className="screen sl-screen io-menu">
       {legacy ? <div className="sl-bg" aria-hidden="true" /> : <MenuBattle />}
@@ -275,6 +356,26 @@ export default function MainMenu({ legacy = false, phone: phoneOn = true, onMode
             {phoneOn && <StatusBar />}
             <h2 className="io-head">Menus</h2>
             <div className="io-account"><AccountBox onAccount={onAccount} /></div>
+            {apps ? (
+              <>
+                <div className="ph-widgets">
+                  {onSeason && <SeasonWidget onClick={onSeason} />}
+                  {onPolls && <PollWidget onClick={onPolls} />}
+                </div>
+                <div className="ph-apps">
+                  <AppIcon icon="shop" label="Shop" colors={['#ffc04a', '#f0700f']} onClick={onShop} />
+                  <AppIcon icon="weapons" label="Weapons" colors={['#ff8080', '#d82a3c']} onClick={onCatalog} />
+                  <AppIcon icon="skins" label="Skins" colors={['#ff9ad0', '#d8408f']} onClick={onSkins} />
+                  <AppIcon icon="quests" label="Quests" colors={['#6fe39a', '#1f9e55']} onClick={onQuests} />
+                  <AppIcon icon="leaderboard" label="Ranks" colors={['#ffe066', '#e0a100']} onClick={onLeaderboard} />
+                  <AppIcon icon="friends" label="Friends" colors={['#6fd8ff', '#1a8fe0']} badge={friends.incoming.length} onClick={onFriends} />
+                  <AppIcon icon="news" label="News" colors={['#9aa8ff', '#5560e0']} dot={newsUnread()} onClick={() => onNews('news')} />
+                  <AppIcon icon="settings" label="Settings" colors={['#b4bfd0', '#5f6b82']} onClick={onSettings} />
+                </div>
+                <Dock />
+              </>
+            ) : (
+            <>
             <div className="io-tiles">
               {onSeason && <SeasonTile onClick={onSeason} />}
               {onPolls && <PollTile onClick={onPolls} />}
@@ -288,6 +389,8 @@ export default function MainMenu({ legacy = false, phone: phoneOn = true, onMode
               <Tile icon="settings" clip="settings" label="Settings" onClick={onSettings} />
             </div>
             <SiteLinks />
+            </>
+            )}
             {phoneOn && <i className="ph-home" aria-hidden="true" />}
           </div>
         </aside>

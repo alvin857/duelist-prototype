@@ -1930,7 +1930,7 @@ html.lefty .touch-controls.arcade.right { left: calc(24px + var(--sal)); right: 
   .ph-rig svg { position: absolute; inset: 0; overflow: visible; }
   /* a press: the phone and arm dip a little */
   .io-phone, .ph-rig { transition: translate 0.1s ease-out; }
-  .io-menu:has(.io-phone :is(.io-tile, .io-me, .io-site):active) :is(.io-phone, .ph-rig) { translate: 0 3px; }
+  .io-menu:has(.io-phone :is(.io-tile, .io-me, .io-site, .ph-app, .ph-widget):active) :is(.io-phone, .ph-rig) { translate: 0 3px; }
 }
 @media (min-width: 901px) and (min-height: 600px) and (prefers-reduced-motion: no-preference) {
   html:not(.calm) .io-phone, html:not(.calm) .ph-rig { animation: ph-up 0.7s cubic-bezier(.2, .9, .3, 1) both, ph-idle 9s ease-in-out 0.7s infinite; }
@@ -2384,3 +2384,47 @@ html:not(.calm) .season-rays { animation: season-spin 40s linear infinite; }
   .poll-discord-go { width: 100%; text-align: center; box-sizing: border-box; }
   .shop-tabs { padding-left: 14px; padding-right: 14px; }
 }
+
+/* ---- v34 Phone home screen (experimental, Settings → Phone app icons) ------------------------- */
+.ph-widgets { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 2px; }
+.ph-widgets > :only-child { grid-column: 1 / -1; }
+.ph-widgets:empty { display: none; }
+.ph-widget {
+  position: relative; min-width: 0; height: clamp(118px, 16vh, 140px); display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  padding: 10px 12px; border-radius: 22px; border: 1px solid rgba(255, 255, 255, 0.2); color: #fff; text-align: left; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 6px 16px rgba(0, 20, 60, 0.3); transition: transform 0.12s, filter 0.15s;
+}
+.ph-widget:hover { filter: brightness(1.08); transform: translateY(-2px); }
+.ph-widget:active { transform: scale(0.97); }
+.ph-widget > :first-child { margin-bottom: auto; }
+.ph-widget > * { flex-shrink: 0; }
+.ph-widget .rank-badge { width: clamp(36px, 5.2vh, 46px); height: auto; }
+.ph-widget .poll-emoji { font-size: clamp(30px, 4.6vh, 38px) !important; }
+.ph-widget b { font: 800 16px/1.1 var(--sl-display); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+.ph-widget span { max-width: 100%; font: 700 12px/1.2 var(--sl-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-widget small { font: 700 11px var(--sl-display); opacity: 0.8; }
+.ph-season { background: linear-gradient(150deg, color-mix(in srgb, var(--lv) 55%, #0b3a9a), #0a2a74 75%); }
+.ph-season span { color: color-mix(in srgb, var(--lv) 50%, white); }
+.ph-poll { background: linear-gradient(150deg, #b57bff, #7a3fe0 60%, #c2398f); }
+.ph-poll .io-poll-dot { top: 10px; right: 10px; }
+.ph-apps { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-content: start; gap: clamp(12px, 2.6vh, 24px) 4px; padding: clamp(14px, 3vh, 28px) 0 10px; }
+.ph-app { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; text-decoration: none; }
+.ph-app-icon {
+  position: relative; width: clamp(44px, 7vh, 62px); aspect-ratio: 1; display: grid; place-items: center; border-radius: 28%;
+  background: linear-gradient(160deg, var(--a), var(--b)); color: #fff;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 10px rgba(0, 20, 60, 0.3);
+  transition: transform 0.12s;
+}
+.ph-app:hover .ph-app-icon, .ph-app:focus-visible .ph-app-icon { transform: translateY(-2px) scale(1.06); }
+.ph-app:active .ph-app-icon { transform: scale(0.92); }
+.ph-app-icon svg { width: 54%; height: 54%; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.3)); }
+.ph-app-icon img { width: 62%; height: 62%; }
+.ph-app-label { max-width: 100%; font: 700 12px var(--sl-display); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-app .io-tile-badge { top: -6px; right: -6px; }
+.ph-app-dot { position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; border-radius: 50%; background: #ff3b5c; border: 2px solid #fff; }
+.ph-dock { display: flex; justify-content: space-around; padding: 10px 12px; border-radius: 28px; background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+.ph-dock .ph-app-icon { width: clamp(40px, 6.2vh, 54px); }
+.ph-dock-web { --a: #ffffff; --b: #dde8ff; }
+.ph-dock-itch { --a: #ff7a7a; --b: #e0393f; }
+.ph-dock-discord { --a: #7b86ff; --b: #4752e0; }
+.ph-dock-itch svg, .ph-dock-discord svg { width: 56%; height: 56%; }
