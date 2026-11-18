@@ -294,8 +294,8 @@ Because trained bots kite well with ranged weapons, a per-weapon damage multipli
 
 ## Polls (v32)
 - **Polls** (`src/game/polls.js`, `src/ui/Polls.jsx`, `src/account/polls.js`): limited-time community
-  polls. While one is open, a purple **Limited time · Poll** button sits next to Play on the main
-  menu (with a ! until you've voted, and the time left); it disappears when no poll is open, and
+  polls. While one is open, a purple **Poll** tile sits under the Season tile in the main menu's
+  phone (with a ! until you've voted, and the time left); it disappears when no poll is open, and
   comes back with the next one (add it to the top of `POLLS`).
 - The Polls screen: **Current** polls (time left, a vote on each option; results show once you've
   voted, and you can change your vote until the poll ends) and **Past polls** (final results and the

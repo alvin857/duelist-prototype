@@ -1,5 +1,5 @@
-// Polls (v32): limited-time community polls, shown in the Polls screen (main menu: the "Limited
-// time" button next to Play, while a poll is open). Shared by the account server (which keeps the
+// Polls (v32): limited-time community polls, shown in the Polls screen (main menu: the purple Poll
+// tile in the phone, while a poll is open). Shared by the account server (which keeps the
 // votes, server/accounts.js) and the client.
 //   POLLS  newest first: { id, title, desc?, options: [{ id, label, icon }], start, end } (ms, UTC).
 //   A poll is open from start until end. Signed-in players vote once per poll and can change their

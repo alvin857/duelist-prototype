@@ -2278,36 +2278,28 @@ html:not(.calm) .season-rays { animation: season-spin 40s linear infinite; }
 }
 
 /* ---- v32 Polls ------------------------------------------------------------------------------- */
-/* the limited-time button beside Play */
-.io-play-top { display: flex; gap: 8px; align-items: stretch; }
-.io-play-top .io-play-btn { flex: 1; min-width: 0; }
-.io-poll-btn {
-  position: relative; flex: none; width: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  padding: 24px 4px 8px; border-radius: 14px; color: #fff;
-  background: linear-gradient(160deg, #b57bff, #7a3fe0 60%, #c2398f); border: 2px solid #4e1fa8;
-  box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.22), 0 4px 0 rgba(0, 20, 60, 0.25), 0 0 22px rgba(181, 123, 255, 0.45);
-  transition: filter 0.15s, transform 0.1s;
+/* the poll tile in the phone (after the Season tile) */
+.io-tile.io-poll {
+  flex-direction: row; align-items: center; gap: 8px; padding: 6px 10px;
+  background: linear-gradient(150deg, #b57bff, #7a3fe0 60%, #c2398f); border-color: #4e1fa8;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.22), 0 0 14px rgba(181, 123, 255, 0.45);
 }
-.io-poll-btn:hover { filter: brightness(1.1); }
-.io-poll-btn:active { transform: translateY(3px); }
-.io-poll-btn b { font: 900 18px/1 var(--sl-display); text-shadow: 0 2px 0 rgba(40, 0, 80, 0.45); }
-.io-poll-btn small { font: 700 11px var(--sl-display); color: rgba(255, 255, 255, 0.88); }
-.io-poll-ribbon {
-  position: absolute; top: 5px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 1px 6px; border-radius: 99px;
-  background: #ffd23f; color: #3a2400; border: 2px solid #141826; font: 900 9px var(--sl-display); letter-spacing: 0.02em; text-transform: uppercase;
-}
-.io-poll-dot {
-  position: absolute; top: 26px; right: 6px; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 99px;
-  background: #ff3d5a; color: #fff; border: 2px solid #141826; font: 900 12px var(--sl-display); font-style: normal;
-}
+.io-tile.io-poll:hover { background: linear-gradient(150deg, #c592ff, #8a52ee 60%, #d14a9e); }
+.io-poll svg { flex: none; }
+.io-poll-text { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; line-height: 1.1; }
+.io-poll-text b { font: 800 16px var(--sl-display); }
+.io-poll-text small { font: 700 11px var(--sl-display); color: rgba(255, 255, 255, 0.88); white-space: nowrap; }
+.io-poll-dot { background: #ff3d5a; font-style: normal; }
 @media (prefers-reduced-motion: no-preference) {
   html:not(.calm) .io-poll-dot { animation: poll-ping 1.6s ease-in-out infinite; }
   @keyframes poll-ping { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
 }
-@media (max-width: 560px) {
-  .io-poll-btn { width: 82px; padding-top: 22px; }
-  .io-poll-btn svg { width: 30px; height: 30px; }
-  .io-poll-btn b { font-size: 15px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .io-poll svg { width: 22px; height: 22px; }
+  .io-poll-text b { font-size: 13px; }
+  .io-poll-text small { font-size: 10px; }
+  /* three columns here: no stretched last tile */
+  .io-season ~ .io-tile:last-child:nth-child(n) { grid-column: auto; }
 }
 
 /* the Polls screen */

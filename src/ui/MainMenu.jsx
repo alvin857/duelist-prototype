@@ -104,22 +104,20 @@ const ItchLogo = () => (
   </svg>
 );
 
-// v32: the limited-time poll button beside Play, while a poll is open. A dot when there's one you
-// haven't voted in.
-function PollButton({ onClick }) {
+// v32: the poll tile in the phone, beside the Season tile, while a poll is open: the poll icon,
+// time left, and a dot when there's one you haven't voted in.
+function PollTile({ onClick }) {
   const s = usePolls();
   const a = useAccount();
   const open = s.polls.filter((p) => p.open);
   if (!open.length) return null;
-  const unvoted = open.filter((p) => !p.yours).length;
+  const unvoted = a.status === 'signed-in' ? open.filter((p) => !p.yours).length : 0;
   const soonest = Math.min(...open.map((p) => p.end));
   return (
-    <button className="io-poll-btn" onClick={onClick} aria-label={`Limited time poll${unvoted && a.status === 'signed-in' ? ': not voted yet' : ''}`}>
-      <span className="io-poll-ribbon">Limited time</span>
-      <PollIcon size={40} />
-      <b>Poll</b>
-      <small>{timeLeft(soonest - Date.now())} left</small>
-      {unvoted > 0 && <i className="io-poll-dot" aria-hidden="true">{unvoted > 1 ? unvoted : '!'}</i>}
+    <button className="io-tile io-poll" onClick={onClick} aria-label={`Poll${unvoted ? ': not voted yet' : ''}`}>
+      <PollIcon size={30} />
+      <span className="io-poll-text"><b>Poll</b><small>{timeLeft(soonest - Date.now())} left</small></span>
+      {unvoted > 0 && <i className="io-tile-badge io-poll-dot" aria-hidden="true">{unvoted > 1 ? unvoted : '!'}</i>}
     </button>
   );
 }
@@ -255,12 +253,9 @@ export default function MainMenu({ legacy = false, phone: phoneOn = true, onMode
         <section className="io-left">
           <h1 className="io-logo">Stickmen<span>Party</span></h1>
           <div className="io-panel io-play">
-            <div className="io-play-top">
-              <button className="io-play-btn" onClick={() => onMode('bot')}>
-                <b>Play</b><small>1 player · duel the CPU</small>
-              </button>
-              {onPolls && <PollButton onClick={onPolls} />}
-            </div>
+            <button className="io-play-btn" onClick={() => onMode('bot')}>
+              <b>Play</b><small>1 player · duel the CPU</small>
+            </button>
             <div className="io-play-row">
               <button className="sl-btn" onClick={() => onMode('pvp')}>2 Player</button>
               <button className="sl-btn" onClick={onOnline}>Online</button>
@@ -282,6 +277,7 @@ export default function MainMenu({ legacy = false, phone: phoneOn = true, onMode
             <div className="io-account"><AccountBox onAccount={onAccount} /></div>
             <div className="io-tiles">
               {onSeason && <SeasonTile onClick={onSeason} />}
+              {onPolls && <PollTile onClick={onPolls} />}
               <Tile icon="shop" clip="shop" label="Shop" onClick={onShop} />
               <Tile icon="weapons" clip="weapons" label="Weapons" onClick={onCatalog} />
               <Tile icon="skins" clip="skins" label="Skins" onClick={onSkins} />
