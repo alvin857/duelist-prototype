@@ -1,19 +1,28 @@
 # On every push to main (or by hand from the Actions tab): build the website and test it against
-# the real server (tools/site-test.mjs), then, only if that passes, build the itch.io version and
-# upload it with butler. Needs, in the repo's Settings → Secrets and variables → Actions:
-#   secret   BUTLER_API_KEY   itch.io → Settings → API keys → Generate new API key
-#   variable ITCH_GAME        user/game, e.g. alvin857/stickman (from the game's itch.io URL)
-#   variable SERVER_URL       the game server the build talks to, e.g. https://stickmen.party
-name: Website test & itch.io
+# the real server (tools/site-test.mjs); only if that passes, update the game server (ssh to the VM,
+# which runs ./deploy.sh); and only once the server is updated, build the itch.io version and upload
+# it with butler, so itch.io never runs ahead of the server it talks to.
+# Needs, in the repo's Settings → Secrets and variables → Actions:
+#   secret   BUTLER_API_KEY      itch.io → Settings → API keys → Generate new API key
+#   variable ITCH_GAME           user/game, e.g. alvin857/stickman (from the game's itch.io URL)
+#   variable SERVER_URL          the game server the build talks to, e.g. https://stickmen.party
+#   secret   DEPLOY_KEY          private SSH key whose public half is in the VM's authorized_keys,
+#                                locked to `cd ~/duelist-prototype && ./deploy.sh` (command="…")
+#   secret   DEPLOY_HOST         the VM's external IP address
+#   secret   DEPLOY_USER         the VM user that owns ~/duelist-prototype
+#   secret   DEPLOY_KNOWN_HOSTS  `ssh-keyscan -t ed25519 <DEPLOY_HOST>` (proves it's really the VM)
+# Without DEPLOY_KEY the server step is skipped (deploy by hand) and itch.io still updates.
+name: Website test, server & itch.io
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+# Never cancel a run part-way (that could cut a server deploy off mid-swap): a newer push waits.
 concurrency:
   group: itch
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   site:
@@ -35,9 +44,28 @@ jobs:
       - name: Test it on the game server
         run: npm run test:site
 
-  deploy:
-    name: Deploy to itch.io
+  server:
+    name: Deploy stickmen.party
     needs: site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run deploy.sh on the VM
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then echo "No DEPLOY_KEY secret: skipping the server deploy (run ./deploy.sh on the VM)"; exit 0; fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The key may only run deploy.sh (its command="…" in authorized_keys), so no command here.
+          ssh -i ~/.ssh/deploy -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 "$DEPLOY_USER@$DEPLOY_HOST"
+
+  itch:
+    name: Deploy to itch.io
+    needs: [site, server]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
