@@ -1,7 +1,8 @@
-# On every push to main (or by hand from the Actions tab): update the game server (ssh to the VM,
-# which runs ./deploy.sh: it builds the website, tests it with tools/site-test.mjs and only then
-# swaps it in and restarts), and only once that succeeded, build the itch.io version and upload it
-# with butler, so itch.io never runs ahead of the server it talks to (and never ships untested).
+# On every push to main (or by hand from the Actions tab): build the website and the itch.io version
+# here (GitHub's machines build ~8× faster than the VM), stream the website to the VM over SSH,
+# where ./deploy.sh pulls the same commit, tests the build with tools/site-test.mjs and only then
+# swaps it in and restarts; and only once that succeeded, upload the itch.io version with butler,
+# so itch.io never runs ahead of the server it talks to (and never ships untested).
 # Needs, in the repo's Settings → Secrets and variables → Actions:
 #   secret   BUTLER_API_KEY      itch.io → Settings → API keys → Generate new API key
 #   variable ITCH_GAME           user/game, e.g. alvin857/stickman (from the game's itch.io URL)
@@ -11,7 +12,7 @@
 #   secret   DEPLOY_HOST         the VM's external IP address
 #   secret   DEPLOY_USER         the VM user that owns ~/duelist-prototype
 #   secret   DEPLOY_KNOWN_HOSTS  `ssh-keyscan -t ed25519 <DEPLOY_HOST>` (proves it's really the VM)
-# Without DEPLOY_KEY the server step fails (nothing would test the build), so itch.io isn't updated.
+# Without DEPLOY_KEY the deploy fails (nothing would test the build), so itch.io isn't updated.
 name: Deploy server & itch.io
 
 on:
@@ -25,11 +26,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  server:
-    name: Deploy stickmen.party
+  deploy:
+    name: Deploy stickmen.party & itch.io
     runs-on: ubuntu-latest
     steps:
-      - name: Run deploy.sh on the VM
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the website
+        run: npx vite build --outDir web --emptyOutDir
+
+      - name: Build for itch.io
+        run: |
+          npm run build:itch
+          test -f itch/index.html && grep -q '<title>Stickmen Party' itch/index.html
+        env:
+          VITE_SERVER_URL: ${{ vars.SERVER_URL }}
+
+      - name: Deploy stickmen.party (deploy.sh on the VM)
         env:
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -38,7 +58,7 @@ jobs:
         run: |
           if [ -z "$DEPLOY_KEY" ]; then echo "::error::No DEPLOY_KEY secret: can't deploy (or test) the build"; exit 1; fi
           # Pasted secrets often carry stray spaces or line breaks: strip them (host and user can't
-          # contain any; the known-hosts line keeps its inner spaces).
+          # contain any).
           DEPLOY_HOST=$(printf '%s' "$DEPLOY_HOST" | tr -d '[:space:]')
           DEPLOY_USER=$(printf '%s' "$DEPLOY_USER" | tr -d '[:space:]')
           # The VM's host key: the "ssh-ed25519 AAAA…" part of DEPLOY_KNOWN_HOSTS (with or without the
@@ -51,31 +71,13 @@ jobs:
           printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s %s\n' "$DEPLOY_HOST" "$HOSTKEY" > ~/.ssh/known_hosts
           echo "Expecting the VM's host key $(ssh-keygen -lf ~/.ssh/known_hosts | awk '{print $2}')"
-          # The key may only run deploy.sh (its command="…" in authorized_keys), so no command here.
-          ssh -i ~/.ssh/deploy -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 "$DEPLOY_USER@$DEPLOY_HOST"
+          # The key only ever runs deploy.sh (command="…" in authorized_keys); what we ask for arrives
+          # there as SSH_ORIGINAL_COMMAND ("prebuilt <commit>"), with the website build on stdin.
+          # (No pipefail: the step's result is ssh's, i.e. deploy.sh's. A transfer cut short can't slip
+          # through, since deploy.sh's tar -xz then fails.)
+          tar -C web -czf - . | ssh -i ~/.ssh/deploy -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 "$DEPLOY_USER@$DEPLOY_HOST" "prebuilt $GITHUB_SHA"
 
-  itch:
-    name: Deploy to itch.io
-    needs: server
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - run: npm ci
-
-      - name: Build for itch.io
-        run: |
-          npm run build:itch
-          test -f itch/index.html && grep -q '<title>Stickmen Party' itch/index.html
-        env:
-          VITE_SERVER_URL: ${{ vars.SERVER_URL }}
-
-      - name: Upload with butler
+      - name: Upload to itch.io with butler
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: |
