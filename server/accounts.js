@@ -588,6 +588,7 @@ function profileOf(u) {
     roles: roleTags(u),
     avatar: AVATAR[u.equipped?.avatar] ? u.equipped.avatar : null,
     level: levelInfo(u.xp ?? 0),
+    looks: cleanLooks(u.equipped, new Set(u.cosmetics ?? [])), // v36: what they're wearing
     created: u.created ?? null,
     google: !!u.google,
     kills: u.kills ?? 0,
@@ -892,17 +893,26 @@ function bye(id) {
   const t = typeof id === 'string' ? tabs.get(id) : null;
   if (t && Date.now() - t.at > 3e3) tabs.delete(id);
 }
+// Admins only: the counts, plus who's signed in (each account once, with the sites it's on).
 function onlineView() {
   const now = Date.now();
-  const out = { total: 0, web: 0, itch: 0, signedIn: 0 };
-  const users = new Set();
+  const out = { total: 0, web: 0, itch: 0, signedIn: 0, guests: 0, players: [] };
+  const users = new Map(); // account key → Set of sites
   for (const t of tabs.values()) {
     if (now - t.at > ONLINE_WINDOW) continue;
     out.total++;
     out[t.site]++;
-    if (t.user) users.add(t.user);
+    if (!t.user) { out.guests++; continue; }
+    if (!users.has(t.user)) users.set(t.user, new Set());
+    users.get(t.user).add(t.site);
   }
   out.signedIn = users.size;
+  for (const [k, sites] of users) {
+    const u = db.users[k];
+    if (!u) continue;
+    out.players.push({ name: u.name, level: levelOf(u), avatar: AVATAR[u.equipped?.avatar] ? u.equipped.avatar : null, roles: roleTags(u), sites: [...sites].sort().reverse() });
+  }
+  out.players.sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
   return out;
 }
 const REVIEW_STATUSES = ['open', 'resolved', 'dismissed'];

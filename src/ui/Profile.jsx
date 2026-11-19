@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { AVATARS, avatarKey, paintAvatar } from '../game/avatars.js';
+import { AVATAR, AVATARS, avatarKey, paintAvatar } from '../game/avatars.js';
 import { LEVEL_REWARDS, MAX_LEVEL, REWARD_EVERY, levelColor, levelInfo } from '../game/levels.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
-import { COSMETIC, COSMETICS, released } from '../game/cosmetics/catalog.js';
+import { COSMETIC, COSMETICS, RARITIES, SLOTS, SLOT_SINGULAR, released } from '../game/cosmetics/catalog.js';
+import LookPreview from './LookPreview.jsx';
 import { WeaponPreview } from './Previews.jsx';
 import { TIER, tierOf } from '../game/seasons.js';
 import { ACHIEVEMENTS } from '../game/achievements.js';
@@ -62,6 +63,31 @@ export function LevelCard({ level: lv }) {
 
 // The rewards track: the next milestones. Rewards aren't in the game yet, so each is "coming soon"
 // (LEVEL_REWARDS fills them in later, claimed here).
+// v36: what a player has equipped: their fighter dressed in it, then each slot by name.
+export function LoadoutCard({ looks = {}, avatar = null }) {
+  const pic = AVATAR[avatar];
+  return (
+    <section className="pf-section pf-loadout">
+      <header className="pf-section-head"><h3>Equipped</h3></header>
+      <div className="pf-loadout-body">
+        <div className="pf-loadout-figure"><LookPreview looks={looks} animate /></div>
+        <ul className="pf-loadout-list">
+          <li><span className="sl-label">Avatar</span><b className="pf-loadout-pic"><Avatar avatar={avatar} size={22} />{pic ? pic.name : 'None'}</b></li>
+          {SLOTS.map((slot) => {
+            const c = COSMETIC[looks[slot]];
+            return (
+              <li key={slot} className={c ? '' : 'empty'}>
+                <span className="sl-label">{SLOT_SINGULAR[slot]}</span>
+                <b style={c ? { color: RARITIES[c.rarity]?.color } : undefined}>{c ? c.name : 'None'}</b>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 export function RewardsTrack({ level }) {
   const first = Math.max(REWARD_EVERY, Math.floor(level / REWARD_EVERY) * REWARD_EVERY - REWARD_EVERY);
   const steps = [];
@@ -200,6 +226,7 @@ export function ProfileView({ profile: p, you = false, onOpen = null }) {
     <div className="pf-view">
       <ProfileHeader profile={p} you={you} />
       <LevelCard level={p.level ?? levelInfo(0)} />
+      <LoadoutCard looks={p.looks} avatar={p.avatar} />
       {p.ranked && <RankedSection profile={p} you={you} />}
       <StatGrid profile={p} />
       <Highlights profile={p} />

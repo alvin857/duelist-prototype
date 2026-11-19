@@ -10,7 +10,7 @@ import { INVITE_COINS, INVITE_LEVEL, inviteLink } from '../game/invites.js';
 import { SITE_URL } from '../site.js';
 import { PROFANE_NAME, isProfane } from '../game/profanity.js';
 import LookPreview from './LookPreview.jsx';
-import { Avatar, AvatarPicker, FriendsSection, Highlights, LevelCard, ProfileHeader, RewardsTrack, StatGrid } from './Profile.jsx';
+import { Avatar, AvatarPicker, FriendsSection, Highlights, LevelCard, LoadoutCard, ProfileHeader, RewardsTrack, StatGrid } from './Profile.jsx';
 
 // A first-time Google sign-in: pick the player name (Google's name suggested), then create.
 function GoogleName({ pending, onCancel }) {
@@ -355,6 +355,7 @@ function ProfileTab({ onTab }) {
       <div className="pf-col">
         <ProfileHeader profile={p} you />
         <LevelCard level={p.level} />
+        <LoadoutCard looks={a.looks} avatar={a.looks.avatar} />
         <RewardsTrack level={p.level.level} />
       </div>
       <div className="pf-col">

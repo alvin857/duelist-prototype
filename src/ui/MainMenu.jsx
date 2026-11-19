@@ -334,6 +334,7 @@ export default function MainMenu({ legacy = false, phone: phoneOn = true, apps: 
       <div className="io-wash" aria-hidden="true" />
       <StageMount />
       {phoneOn && <PhoneArms phone={phoneRef} />}
+      <OnlineCount className="io-online" />
       <main className="io-layout">
         <section className="io-left">
           <h1 className="io-logo">Stickmen<span>Party</span></h1>
@@ -359,7 +360,7 @@ export default function MainMenu({ legacy = false, phone: phoneOn = true, apps: 
           <div className={`io-panel io-menus ${phoneOn ? 'io-phone' : ''}`} onPointerEnter={preloadClips}>
             {phoneOn && <StatusBar />}
             <h2 className="io-head">Menus</h2>
-            <div className="io-account"><AccountBox onAccount={onAccount} /><OnlineCount /></div>
+            <div className="io-account"><AccountBox onAccount={onAccount} /></div>
             {apps ? (
               <>
                 <div className="ph-widgets">
