@@ -176,7 +176,8 @@ export function howToGet(c) {
   }
   if (c.source === 'halloweenKos') return `Halloween special: score ${HALLOWEEN_KOS.toLocaleString('en-US')} K.O.s during October (1-player and online games both count).`;
   const tiers = WHEEL_KEYS.filter((w) => WHEELS[w].odds.some(([r]) => r === c.rarity)).map((w) => WHEELS[w].name);
-  const wheel = tiers.length ? `win it from the ${tiers.join(' or ')} wheel in the Shop, buy it in the Market, or find it in your daily offers` : 'buy it in the Market, or find it in your daily offers';
+  const offers = SKIN_ODDS.some(([r]) => r === c.rarity) ? ', or find it in your daily offers' : ''; // (v35.8: no mythics)
+  const wheel = tiers.length ? `win it from the ${tiers.join(' or ')} wheel in the Shop or buy it in the Market${offers}` : `buy it in the Market${offers}`;
   if (c.source === 'october') return `Halloween special, only in October: ${wheel}.`;
   return `${wheel[0].toUpperCase()}${wheel.slice(1)}.`;
 }
@@ -202,7 +203,8 @@ export function cleanLooks(looks, owned = null) {
 // (SKIN_ODDS), then an item of that rarity. Rarities with nothing left to deal are skipped.
 export const OFFER_CARDS = 6;
 export const DISCOUNTS = [[0.1, 36], [0.2, 27], [0.3, 19], [0.4, 12], [0.5, 6]]; // [discount, weight]
-export const SKIN_ODDS = [['common', 35], ['uncommon', 27], ['rare', 19], ['epic', 12], ['legendary', 6], ['mythic', 1]];
+// v35.8: no mythics in daily offers (wheels and the Market only).
+export const SKIN_ODDS = [['common', 35], ['uncommon', 27], ['rare', 19], ['epic', 12], ['legendary', 6]];
 export const offerPrice = (base, off) => Math.round((base * (1 - off)) / 10) * 10;
 export const offerDay = (date = new Date()) => date.toISOString().slice(0, 10);
 export function nextOfferReset(date = new Date()) {
@@ -249,13 +251,14 @@ function weighted(rand, table) {
 //            price  common uncommon rare  epic legendary mythic   avg sell-back   price ÷ it
 //   Basic     100     70     25     4.5   0.5     –        –          71            1.41
 //   Elite     500      –     35     33    20     10        2         301            1.66
-//   Luxury   1500      –      –      –    45     40       15         800            1.88
-// (The old per-type wheels used SKIN_ODDS: 35 / 27 / 19 / 12 / 6 / 1.) Rarities with no items
+//   Luxury   1500      –      –     20    40     35        5         580            2.59
+// (The old per-type wheels used SKIN_ODDS: 35 / 27 / 19 / 12 / 6 / 1. v35.8: Luxury was epic 45 /
+// legendary 40 / mythic 15; now rare 20 and mythic 5, epic and legendary keeping their 45:40 ratio.) Rarities with no items
 // on sale right now drop off a wheel and the rest share their odds.
 export const WHEELS = {
   basic: { name: 'Basic', price: 100, color: '#9aa0a8', odds: [['common', 70], ['uncommon', 25], ['rare', 4.5], ['epic', 0.5]] },
   elite: { name: 'Elite', price: 500, color: '#f5c518', odds: [['uncommon', 35], ['rare', 33], ['epic', 20], ['legendary', 10], ['mythic', 2]] },
-  luxury: { name: 'Luxury', price: 1500, color: '#c8102e', odds: [['epic', 45], ['legendary', 40], ['mythic', 15]] },
+  luxury: { name: 'Luxury', price: 1500, color: '#c8102e', odds: [['rare', 20], ['epic', 40], ['legendary', 35], ['mythic', 5]] },
 };
 export const WHEEL_KEYS = Object.keys(WHEELS);
 // Every cosmetic a wheel can give (keys), optionally only those of the given rarities.

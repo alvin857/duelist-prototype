@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ui } from '../audio/sound.js';
 import { buy, buyCoins, buyOffer, canEarn, flipOffer, loadOffers, openBox, spinWheel, useAccount } from '../account/account.js';
-import { COSMETIC, RARITIES, WEAPON_PRICE, WHEELS, WHEEL_KEYS, wheelCount, wheelOdds, wheelPool } from '../game/cosmetics/catalog.js';
+import { COSMETIC, RARITIES, WEAPON_PRICE, WHEELS, WHEEL_KEYS, wheelOdds, wheelPool } from '../game/cosmetics/catalog.js';
 import { sellValue } from '../game/market.js';
 import { COLORS } from '../game/engine.js';
 import { COIN_PACKS, CRATES, cratePool, packBonus } from '../game/economy.js';
@@ -449,7 +449,6 @@ function WheelCard({ a, wheel, i }) {
   const [confirm, setConfirm] = useState(false); // v35.7: asked before a spin that can only give a duplicate
   const odds = wheelOdds(wheel);
   const fresh = wheelPool(wheel, a.cosmetics).length; // items you don't have yet
-  const total = wheelCount(wheel);
   const soldOut = !odds.length;
   const affordable = (a.coins ?? 0) >= info.price;
   const canSpin = canEarn(a) && a.status !== 'playtest' && !soldOut && affordable && !busy;
@@ -470,7 +469,6 @@ function WheelCard({ a, wheel, i }) {
         <ul className="wheel-odds">
           {slices(shown).map((p) => <li key={p.rarity} style={{ '--rar': RARITIES[p.rarity].color }}><i />{RARITIES[p.rarity].name}<b>{pctText(p.pct)}</b></li>)}
         </ul>
-        <span className="sl-note">{total} cosmetics · {fresh ? `${fresh} new for you` : 'you have them all'}</span>
         {confirm ? (
           <div className="wheel-warn" role="alert">
             <p>You already own every cosmetic on this wheel, so this spin will give you a <b>duplicate</b>. You can sell it in the Market or back to the game for half its value.</p>
