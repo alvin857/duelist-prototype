@@ -84,7 +84,8 @@
 //   or coins to other players (market, gifts, trades).
 //   Players online (v36): every open game sends POST /api/hello { id (random, per tab), site: 'web'
 //   | 'itch' } about every 30 s while it's visible; GET /api/admin/online counts the tabs heard from
-//   in the last ONLINE_WINDOW, by site (admins only).
+//   in the last ONLINE_WINDOW, by site (admins only). A tab keeps its id across reloads
+//   (sessionStorage) and sends POST /api/bye { id } as it closes, so neither inflates the count.
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { execSync } from 'node:child_process';
@@ -885,6 +886,12 @@ function hello(id, site, u) {
   tabs.set(id, { site: site === 'itch' ? 'itch' : 'web', at: Date.now(), user: u ? keyOf(u) : null });
   return true;
 }
+// A tab closing (POST /api/bye { id }, sent as it unloads). Ignored right after a hello from that
+// id: on a reload the new page's hello can arrive before the old page's bye.
+function bye(id) {
+  const t = typeof id === 'string' ? tabs.get(id) : null;
+  if (t && Date.now() - t.at > 3e3) tabs.delete(id);
+}
 function onlineView() {
   const now = Date.now();
   const out = { total: 0, web: 0, itch: 0, signedIn: 0 };
@@ -989,6 +996,7 @@ async function route(req, res, path) {
     const body = await readBody(req);
     return send(res, hello(body.id, body.site, userFor(req)) ? 200 : 400, {});
   }
+  if (path === 'bye' && req.method === 'POST') { bye((await readBody(req)).id); return send(res, 200, {}); }
   if (path === 'profile') {
     const p = db.users[String(new URL(req.url, 'http://x').searchParams.get('name') ?? '').toLowerCase()];
     return p ? send(res, 200, { profile: profileOf(p) }) : send(res, 404, { error: 'No such player' });
