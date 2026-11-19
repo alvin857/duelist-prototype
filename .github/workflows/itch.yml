@@ -57,6 +57,11 @@ jobs:
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           if [ -z "$DEPLOY_KEY" ]; then echo "No DEPLOY_KEY secret: skipping the server deploy (run ./deploy.sh on the VM)"; exit 0; fi
+          # Pasted secrets often carry stray spaces or line breaks: strip them (host and user can't
+          # contain any; the known-hosts line keeps its inner spaces).
+          DEPLOY_HOST=$(printf '%s' "$DEPLOY_HOST" | tr -d '[:space:]')
+          DEPLOY_USER=$(printf '%s' "$DEPLOY_USER" | tr -d '[:space:]')
+          DEPLOY_KNOWN_HOSTS=$(printf '%s\n' "$DEPLOY_KNOWN_HOSTS" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^#' | grep -v '^$')
           install -m 700 -d ~/.ssh
           printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
