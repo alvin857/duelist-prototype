@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { canEarn, countOf, loadMarket, marketBuy, marketCancel, marketList, marketSeen, sellBack, useAccount } from '../account/account.js';
+import { canEarn, countOf, loadMarket, marketBuy, marketCancel, marketList, marketSeen, sellBack, coinText, useAccount } from '../account/account.js';
 import { COSMETIC, COSMETICS, RARITIES, RARITY_ORDER, SLOTS, SLOT_NAMES, SLOT_SINGULAR } from '../game/cosmetics/catalog.js';
 import { LISTING_DAYS, MARKET_FEE, MARKET_LEVEL, MAX_LISTINGS, priceRange, sellValue, sellable, sellerGets } from '../game/market.js';
 import LookPreview from './LookPreview.jsx';
@@ -256,7 +256,6 @@ export default function Market({ onBack }) {
   const [market, setMarket] = useState(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(null);
-  const admin = a.status === 'playtest';
   useEffect(() => {
     let live = true;
     const load = () => loadMarket().then((m) => live && setMarket(m), (e) => live && setError(e.message));
@@ -272,7 +271,7 @@ export default function Market({ onBack }) {
       <StageMount />
       <div className="sl-bg" aria-hidden="true" />
       <ScreenHeader onBack={onBack} kicker="Player economy" title="Market"
-        right={<span className="sl-wallet"><CoinGlyph size={20} />{admin ? '∞' : a.coins ?? '–'}</span>} />
+        right={<span className="sl-wallet"><CoinGlyph size={20} />{coinText(a)}</span>} />
       <nav className="shop-tabs" role="tablist">
         {TABS.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={`shop-tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>

@@ -1,7 +1,7 @@
 import { INVITE_COINS, INVITE_LEVEL } from '../game/invites.js';
 import { useEffect, useRef, useState } from 'react';
 import { ui } from '../audio/sound.js';
-import { canEarn, claimQuest, claimStreak, loadQuests, useAccount } from '../account/account.js';
+import { canEarn, claimQuest, claimStreak, loadQuests, coinText, useAccount } from '../account/account.js';
 import { TIER, seasonAt } from '../game/seasons.js';
 import { COSMETIC, HALLOWEEN_KOS, RARITIES } from '../game/cosmetics/catalog.js';
 import { QUESTS, QUEST_BY_ID, WIN_ROUNDS, questText } from '../game/quests.js';
@@ -222,7 +222,7 @@ export default function Quests({ onBack }) {
       <StageMount />
       <div className="sl-bg" aria-hidden="true" />
       <ScreenHeader onBack={onBack} kicker="Challenges" title="Quests"
-        right={<span className="sl-wallet"><CoinGlyph size={20} />{a.status === 'playtest' ? '∞' : a.coins ?? '–'}</span>} />
+        right={<span className="sl-wallet"><CoinGlyph size={20} />{coinText(a)}</span>} />
       <nav className="shop-tabs" role="tablist">
         {TABS.map(([k, label]) => {
           const ready = data && k !== 'special' && (data[k].items.some((it) => !it.claimed && it.progress >= QUEST_BY_ID[it.id].goal) || (k === 'daily' && data.streak && !data.streak.claimed));

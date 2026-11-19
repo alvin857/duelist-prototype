@@ -2586,3 +2586,24 @@ button.tr-chip:disabled { opacity: 0.45; cursor: default; }
 .wheel-warn-actions .sl-btn { flex: 1 1 auto; white-space: nowrap; padding: 0 12px; gap: 5px; }
 .wheel-warn-actions .sl-btn:last-child { flex: 0 0 auto; }
 .wheel-all { color: #ffd23f; text-align: center; }
+
+/* ---- v36: role tags (admin / tester), official lobbies, the admin Reports screen ---- */
+.role-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px; font: 800 10px var(--sl-display); font-style: normal; letter-spacing: 0.06em; text-transform: uppercase; vertical-align: middle; line-height: 1.5; color: #fff; white-space: nowrap; }
+.role-tag.admin { background: linear-gradient(180deg, #ff6a55, #d0251a); box-shadow: 0 0 8px rgba(255, 80, 60, 0.45); }
+.role-tag.tester { background: linear-gradient(180deg, #b48cff, #7040e0); }
+.role-tag.official { margin: 0 6px 0 0; color: #3a2400; background: linear-gradient(180deg, #ffe27a, #f0a800); }
+.lobby-row.official { border-color: #f0b800; background: rgba(255, 200, 40, 0.1); }
+.reports-main { position: relative; flex: 1; min-height: 0; overflow: auto; width: 100%; max-width: 900px; margin: 0 auto; padding: 14px 16px 28px; box-sizing: border-box; }
+.reports-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.report-card { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.report-card.st-resolved, .report-card.st-dismissed { opacity: 0.72; }
+.report-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.report-who { all: unset; cursor: pointer; font: 800 17px var(--sl-display); }
+.report-who:hover b, .report-who:focus-visible b { text-decoration: underline; }
+.report-reason { padding: 2px 8px; border-radius: 999px; font: 700 12px var(--sl-display); color: #06214f; background: #ffc23c; }
+.report-count { font: 700 12px var(--sl-display); color: #ff8a6a; }
+.report-note { margin: 0; font: 500 15px var(--sl-body); overflow-wrap: anywhere; }
+.report-note.dim { color: var(--sl-dim); }
+.report-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--sl-dim); }
+.report-actions { display: flex; gap: 6px; }
+.reports-filter { display: flex; align-items: center; gap: 8px; }

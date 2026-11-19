@@ -9,7 +9,8 @@ import { api } from './api.js';
 //     google (signs in with Google), hasPassword, googleClientId (null: no Google sign-in here),
 //     cosmetics: Set, looks: { hat, cape, gloves, trail, avatar } (worn; v19),
 //     copies: { key: extra copies beyond the first } (v35.5; see countOf),
-//     profile: { level, stats, events, favorite, … } (v27, server accounts.js profileOf), xp }
+//     profile: { level, stats, events, favorite, … } (v27, server accounts.js profileOf), xp,
+//     roles: ['admin' | 'tester'] (v36), endless (a tester: endless coins) }
 // Playtest servers sign everyone in as admin (every weapon). Guests (not signed in, or the server
 // can't be reached) play with the starter weapons and earn nothing: coins live on the server.
 const TOKEN = 'authToken';
@@ -40,7 +41,7 @@ function fromServer(a, offline = false) {
   const cosmetics = new Set(a.cosmetics ?? []);
   const looks = cleanLooks(a.equipped, cosmetics);
   write(CACHE, JSON.stringify({ name: a.name, owned: a.owned, cosmetics: [...cosmetics], looks }));
-  return { status: 'signed-in', name: a.name, coins: a.coins, owned: new Set(a.owned), cosmetics, copies: a.copies ?? {}, looks, offline, google: !!a.google, hasPassword: a.hasPassword !== false, halloweenKos: a.halloweenKos ?? 0, profile: a.profile ?? null, invite: a.invite ?? null };
+  return { status: 'signed-in', name: a.name, coins: a.coins, roles: a.roles ?? [], endless: !!a.endless, owned: new Set(a.owned), cosmetics, copies: a.copies ?? {}, looks, offline, google: !!a.google, hasPassword: a.hasPassword !== false, halloweenKos: a.halloweenKos ?? 0, profile: a.profile ?? null, invite: a.invite ?? null };
 }
 
 // Whether this server offers Google sign-in (its OAuth client ID).
@@ -266,6 +267,12 @@ export const marketCancel = (id) => marketCall('cancel', { id });
 export const marketSeen = () => marketCall('seen', {});
 
 export const authToken = () => token;
+// v36: the coins to show ('∞' for the playtest admin and testers).
+export const coinText = (a) => (a.status === 'playtest' || a.endless ? '∞' : a.coins ?? '–');
+export const isAdmin = (a) => !!a.roles?.includes('admin');
+// v36: admins review reports.
+export const loadReports = () => api('admin/reports', { token });
+export const reviewReport = (id, status) => api('admin/reports/review', { token, body: { id, status } });
 export const accountNow = () => state;
 
 export function useAccount() {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { COLORS } from '../game/engine.js';
-import { useAccount } from '../account/account.js';
+import { coinText, useAccount } from '../account/account.js';
 import { privacyUrl, termsUrl } from '../account/api.js';
 import GameCanvas from '../GameCanvas.jsx';
 import { DEFAULT_SETTINGS } from '../game/constants.js';
@@ -9,7 +9,7 @@ import { DISCORD_URL, ITCH_URL, SITE_URL, onItch } from '../site.js';
 import { CHANGES, WHATS_NEW, newsUnread } from '../news.js';
 import { CoinGlyph } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
-import { Avatar, LevelBadge, RankBadge } from './Profile.jsx';
+import { Avatar, LevelBadge, RankBadge, RoleTags } from './Profile.jsx';
 import { seasonAt, tierOf } from '../game/seasons.js';
 import { DiscordLogo, PollIcon } from './icons.jsx';
 import { timeLeft, usePolls } from '../account/polls.js';
@@ -44,6 +44,7 @@ const ICONS = {
   quests: 'M6 3h10l3 3v15H6zm2 5v2h2V8zm4 0v2h5V8zm-4 4v2h2v-2zm4 0v2h5v-2zm-4 4v2h2v-2zm4 0v2h5v-2z',
   friends: 'M9 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zm7.5 1.5a2.75 2.75 0 1 1 0 5.5 2.75 2.75 0 0 1 0-5.5zM2 19c0-3.3 3.1-6 7-6s7 2.7 7 6v1H2zm15.2-6.4c2.7.3 4.8 2.4 4.8 5v1.4h-4.2c0-2.5-.2-4.6-.6-6.4z',
   market: 'M3 4h18l1.2 5.2a3 3 0 0 1-5.2 2.3 3 3 0 0 1-5 0 3 3 0 0 1-5 0A3 3 0 0 1 1.8 9.2zM4 13.4a4.6 4.6 0 0 0 2 .1V19h12v-5.5a4.6 4.6 0 0 0 2-.1V21H4zM9 14.5h6V19H9z',
+  reports: 'M5 2h2v1h11l-2 5 2 5H7v9H5zm2 3v6h8.1l-1.2-3 1.2-3z',
   news: 'M4 5h13v13a1 1 0 0 0 2 0V8h2v10a3 3 0 0 1-3 3H6a2 2 0 0 1-2-2zm2 2v4h9V7zm0 6v2h9v-2zm0 4v2h9v-2z',
 };
 
@@ -239,11 +240,12 @@ function AccountBox({ onAccount }) {
       <span className="io-me-name">
         <Avatar avatar={a.looks.avatar} size={30} />
         {a.name}
+        <RoleTags roles={a.roles} />
         {a.profile && <LevelBadge level={a.profile.level.level} size={26} />}
       </span>
       {a.profile && <span className="xp-bar io-me-xp" style={{ '--lv': levelColor(a.profile.level.level) }}><i style={{ width: `${Math.round(a.profile.level.progress * 100)}%` }} /></span>}
       <span className="io-me-stats">
-        <span><CoinGlyph size={16} />{a.status === 'playtest' ? '∞' : a.coins ?? '–'}</span>
+        <span><CoinGlyph size={16} />{coinText(a)}</span>
         <span>{a.owned.size}/{WEAPON_KEYS.length} weapons</span>
       </span>
     </button>
@@ -320,7 +322,7 @@ function PhoneArms({ phone }) {
   );
 }
 
-export default function MainMenu({ legacy = false, phone: phoneOn = true, apps: appsOn = true, onMode, onOnline, onSettings, onCatalog, onSkins, onQuests, onNews, onAccount, onShop, onMarket, onLeaderboard, onFriends, onSeason, onPolls }) {
+export default function MainMenu({ legacy = false, phone: phoneOn = true, apps: appsOn = true, onMode, onOnline, onSettings, onCatalog, onSkins, onQuests, onNews, onAccount, onShop, onMarket, onLeaderboard, onFriends, onSeason, onPolls, onReports }) {
   const friends = useFriends();
   const phoneRef = useRef(null);
   const framed = useFramed();
@@ -373,6 +375,7 @@ export default function MainMenu({ legacy = false, phone: phoneOn = true, apps: 
                   <AppIcon icon="news" label="News" colors={['#9aa8ff', '#5560e0']} dot={newsUnread()} onClick={() => onNews('news')} />
                   <AppIcon icon="settings" label="Settings" colors={['#b4bfd0', '#5f6b82']} onClick={onSettings} />
                   {onMarket && <AppIcon icon="market" label="Market" colors={['#7dffb0', '#13a05a']} onClick={onMarket} />}
+                  {onReports && <AppIcon icon="reports" label="Reports" colors={['#ff8a6a', '#c8331b']} onClick={onReports} />}
                 </div>
                 <Dock />
               </>
@@ -390,6 +393,7 @@ export default function MainMenu({ legacy = false, phone: phoneOn = true, apps: 
               <Tile icon="news" clip="news" label="News" unread={newsUnread()} onClick={() => onNews('news')} />
               <Tile icon="settings" clip="settings" label="Settings" onClick={onSettings} />
               {onMarket && <Tile icon="market" label="Market" onClick={onMarket} />}
+              {onReports && <Tile icon="reports" label="Reports" onClick={onReports} />}
             </div>
             <SiteLinks />
             </>

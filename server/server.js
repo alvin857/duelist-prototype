@@ -31,6 +31,10 @@
 //   Ranked: when a match with 2+ humans is won (not Instant KO) the accounts get RP
 //   (creditRanked); each player gets { t: 'ranked', delta, rp, tier, items }.
 //   Emotes: inputs carry an emote press counter (ec), like the attack buttons.
+//   Admin lobbies (v36): an admin host can make their room Official (listed first in Open lobbies,
+//   with an OFFICIAL tag; it stops being official when an admin no longer hosts it), stretch the
+//   rules (ADMIN_RULES: more rounds, lower and higher damage) and create rooms when the server is
+//   full. Players carry their account's role tags (roles) in the lobby.
 //   Prediction: inputs carry the client's step number (sq); snapshots echo, per player, the last
 //   sq applied and how many ticks ago, so the client can reconcile its predicted fighter.
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
@@ -39,7 +43,7 @@ import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { donePage } from './payments.js';
-import { PLAYTEST, accountFor, accountLevel, blocks, creditFlawless, creditKill, creditOnlineMatch, creditRanked, creditWin, handleApi, friendsOf, isAdminPlayer, looksFor, ownedFor, setRoomLookup } from './accounts.js';
+import { PLAYTEST, accountFor, accountLevel, blocks, creditFlawless, creditKill, creditOnlineMatch, creditRanked, creditWin, handleApi, friendsOf, isAdminPlayer, looksFor, ownedFor, roleTags, setRoomLookup } from './accounts.js';
 import { ARENAS } from '../src/game/arenas.js';
 import { DEFAULT_SETTINGS } from '../src/game/constants.js';
 import { Engine, MAX_PLAYERS, rosterColors } from '../src/game/engine.js';
@@ -58,6 +62,8 @@ const MSG_PER_SEC = 90; // inputs arrive at ~30 Hz; leave headroom for lobby cli
 const QUICK_START = 5000; // ms after a quick-match room has 2+ players
 const VOTE_TIME = 30000; // ms to vote for a rematch
 const TEAM_WAIT = 25000; // ms a 2v2 quick room waits for more players before CPUs fill in
+const RULES = { winScore: [1, 10], DamageMultiplier: [0.5, 3] };
+const ADMIN_RULES = { winScore: [1, 25], DamageMultiplier: [0.25, 5] }; // v36: admin hosts
 const MAX_WATCHERS = 8;
 const TEAM_SIZE = MAX_PLAYERS / 2;
 
@@ -95,12 +101,12 @@ function lobbyList(friendKeys = null) {
     .map((r) => {
       const host = r.slots.find((s) => s.clientId === r.hostId);
       return {
-        code: r.code, quick: r.quick, host: host?.name ?? 'Player', players: r.slots.length, humans: humansOf(r).length, max: MAX_PLAYERS,
+        code: r.code, quick: r.quick, official: !!r.official, host: host?.name ?? 'Player', players: r.slots.length, humans: humansOf(r).length, max: MAX_PLAYERS,
         mode: r.config.gameMode, arena: r.config.randomArena ? null : r.config.arena, rounds: r.config.settings.winScore,
         ...(friendKeys ? { friends: accountsIn(r).filter((n) => friendKeys.has(n.toLowerCase())) } : {}),
       };
     })
-    .sort((a, b) => b.humans - a.humans || a.code.localeCompare(b.code))
+    .sort((a, b) => b.official - a.official || b.humans - a.humans || a.code.localeCompare(b.code))
     .slice(0, 50);
 }
 
@@ -233,7 +239,7 @@ const blockedIn = (room, c) => !!c.account && [...room.clients.values()].some((o
 function roomInfo(room, c) {
   const colors = rosterColors(room.slots, isTeams(room));
   return {
-    t: 'room', code: room.code, you: c.spectator ? -1 : c.slot, admin: !!c.admin, host: room.hostId, state: room.state, config: room.config, quick: room.quick, public: room.public, friends: !!room.friends,
+    t: 'room', code: room.code, you: c.spectator ? -1 : c.slot, admin: !!c.admin, official: !!room.official, host: room.hostId, state: room.state, config: room.config, quick: room.quick, public: room.public, friends: !!room.friends,
     queue: room.quick && isTeams(room),
     countdown: room.autoAt ? Math.max(0, room.autoAt - Date.now()) : null,
     vote: room.vote ? { yes: room.slots.map((s, i) => (room.vote.yes.has(s.clientId) ? i : -1)).filter((i) => i >= 0), need: humansOf(room).length, left: Math.max(0, room.vote.deadline - Date.now()) } : null,
@@ -244,9 +250,9 @@ function roomInfo(room, c) {
 
 // A slot's profile picture and level for the lobby (v27; CPUs get the robot).
 function slotProfile(room, s) {
-  if (s.bot) return { avatar: 'robot', lv: null };
+  if (s.bot) return { avatar: 'robot', lv: null, roles: [] };
   const c = s.clientId !== null ? room.clients.get(s.clientId) : null;
-  return { avatar: c?.looks?.avatar ?? null, lv: c?.account ? accountLevel(c.account) : null };
+  return { avatar: c?.looks?.avatar ?? null, lv: c?.account ? accountLevel(c.account) : null, roles: c?.account ? roleTags(c.account) : [] };
 }
 
 // Quick-match rooms start by themselves a few seconds after a second player shows up.
@@ -352,7 +358,10 @@ function leave(c) {
     for (const w of room.clients.values()) { w.room = null; w.spectator = false; send(w, { t: 'closed', msg: 'Everyone left that room.' }); }
     return;
   }
-  if (room.hostId === c.id) room.hostId = humans[0].clientId;
+  if (room.hostId === c.id) {
+    room.hostId = humans[0].clientId;
+    if (!room.clients.get(room.hostId)?.admin) room.official = false; // v36
+  }
   scheduleAutoStart(room);
   if (room.vote) checkVote(room);
   else broadcastRoom(room);
@@ -508,9 +517,9 @@ function onMessage(c, m) {
   switch (m.t) {
     case 'create': {
       if (room) leave(c);
-      if (rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'Server is full.' });
-      const r = createRoom(c);
       identify(c, m);
+      if (rooms.size >= MAX_ROOMS && !c.admin) return send(c, { t: 'error', msg: 'Server is full.' }); // v36: admins still can
+      const r = createRoom(c);
       joinRoom(r, c, safeName(m.name), ownWeapon(c, m.weapon, r));
       return;
     }
@@ -646,6 +655,12 @@ function onMessage(c, m) {
       // All weapons: only an admin player can turn it on; any host can turn it off, which puts
       // players back on a weapon they own.
       if (m.allWeapons === true && c.admin) room.config.allWeapons = true;
+      // v36: Official rooms (admin hosts only; anyone hosting can take the tag off).
+      if (typeof m.official === 'boolean' && !room.quick && (c.admin || !m.official)) {
+        room.official = m.official;
+        if (m.official) { room.public = true; room.friends = false; }
+      }
+      if (!room.public) room.official = false; // official rooms are listed for everyone
       if (m.allWeapons === false && room.config.allWeapons) {
         room.config.allWeapons = false;
         for (const s of room.slots) {
@@ -655,8 +670,9 @@ function onMessage(c, m) {
       }
       if (m.settings && typeof m.settings === 'object') {
         const s = room.config.settings;
-        s.winScore = clampNum(m.settings.winScore, 1, 10, s.winScore);
-        s.DamageMultiplier = clampNum(m.settings.DamageMultiplier, 0.5, 3, s.DamageMultiplier);
+        const lim = c.admin ? ADMIN_RULES : RULES;
+        s.winScore = clampNum(m.settings.winScore, ...lim.winScore, s.winScore);
+        s.DamageMultiplier = clampNum(m.settings.DamageMultiplier, ...lim.DamageMultiplier, s.DamageMultiplier);
         if (typeof m.settings.Gravity === 'boolean') s.Gravity = m.settings.Gravity;
         if (typeof m.settings.InstantKO === 'boolean') s.InstantKO = m.settings.InstantKO;
         if (typeof m.settings.EnergyShield === 'boolean') s.EnergyShield = m.settings.EnergyShield;

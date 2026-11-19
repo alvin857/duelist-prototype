@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../account/api.js';
 import { authToken, loadProfile, useAccount } from '../account/account.js';
-import { Avatar, LevelBadge, ProfileView, RankBadge, useProfile } from './Profile.jsx';
+import { Avatar, LevelBadge, ProfileView, RankBadge, RoleTags, useProfile } from './Profile.jsx';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
 import { Modal, ModalHead } from './sleek.jsx';
 import { FriendButton } from './Friends.jsx';
@@ -37,7 +37,7 @@ export default function Leaderboard({ onClose }) {
     <li key={r.rank} className={`lb-row ${r.rank <= 3 ? `lb-top lb-${r.rank}` : ''} ${mine(r) ? 'lb-me' : ''}`}>
       <button className="lb-row-btn" onClick={() => setViewing(r.name)} aria-label={`${r.name}'s profile`}>
         <span className="lb-rank">{r.rank}</span>
-        <span className="lb-name"><Avatar avatar={r.avatar} size={30} />{r.name}{mine(r) && <i>you</i>}</span>
+        <span className="lb-name"><Avatar avatar={r.avatar} size={30} />{r.name}<RoleTags roles={r.roles} />{mine(r) && <i>you</i>}</span>
         <span className="lb-value">{t.unit(r.value, r)}</span>
       </button>
     </li>

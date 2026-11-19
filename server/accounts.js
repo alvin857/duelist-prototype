@@ -73,8 +73,18 @@
 //   /api/polls lists the polls that have started (open ones and past ones), with your vote and,
 //   once you've voted or the poll has closed, the counts. POST /api/polls/vote { id, option }
 //   votes (or changes your vote) while the poll is open.
+//   Roles (v36): adminplayers.json and testers.json (account names, re-read at most every 30 s)
+//   tag accounts as admin / tester (u → roleTags: shown on profiles, in lobbies, on the leaderboard).
+//   Admins review reports: GET /api/admin/reports (newest first, with each one's review), POST
+//   /api/admin/reports/review { id, status: 'open' | 'resolved' | 'dismissed' } (db.reportReviews).
+//   Testers have endless coins (topped up to TESTER_COINS) and play in a sandbox: the first time an
+//   account is a tester its real coins and items are put aside (u.testerStash), and at every update
+//   (UPDATE: the deployed git commit) its items go back to a fresh account's. Taken off the list,
+//   the account gets its real things back. Testers aren't on the leaderboard, and can't move items
+//   or coins to other players (market, gifts, trades).
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
+import { execSync } from 'node:child_process';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -100,9 +110,17 @@ export const PLAYTEST = /^(1|true|yes)$/i.test(process.env.PLAYTEST ?? '');
 const FILE = process.env.ACCOUNTS_FILE || join(dirname(fileURLToPath(import.meta.url)), 'data', 'accounts.json');
 const MAX_SESSIONS = 10;
 const MATCH_TTL = 3 * 3600e3;
-const ADMIN_PLAYERS = join(dirname(fileURLToPath(import.meta.url)), 'adminplayers.json');
+const ADMIN_PLAYERS = process.env.ADMIN_PLAYERS_FILE || join(dirname(fileURLToPath(import.meta.url)), 'adminplayers.json');
 const BOOSTERS = process.env.BOOSTERS_FILE || join(dirname(fileURLToPath(import.meta.url)), 'boosters.json');
 const REPORTS = process.env.REPORTS_FILE || join(dirname(FILE), 'reports.jsonl');
+const TESTERS = process.env.TESTERS_FILE || join(dirname(fileURLToPath(import.meta.url)), 'testers.json');
+const TESTER_COINS = 1_000_000_000;
+// The update this server runs (testers' sandboxes reset when it changes): UPDATE_ID, else the git
+// commit, else the package version.
+const UPDATE = process.env.UPDATE_ID || (() => {
+  try { return execSync('git rev-parse HEAD', { cwd: dirname(fileURLToPath(import.meta.url)), stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* not a checkout */ }
+  try { return JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version; } catch { return 'dev'; }
+})();
 const FREE_ITEMS = COSMETICS.filter((c) => c.source === 'free').map((c) => c.key);
 const NAME_RE = /^[A-Za-z0-9_]{3,15}$/;
 const NAME_RULE = 'Name: 3–15 letters, digits or _';
@@ -112,9 +130,9 @@ const ADMIN = { name: 'admin', admin: true, coins: null, owned: WEAPON_KEYS, cos
 // ---- Store -------------------------------------------------------------------------------------
 // payments: Stripe session id → { user, coins, cents, at, pi (payment intent), removed (coins due
 // back after refunds / disputes), taken (coins actually removed) }
-let db = { users: {}, payments: {} };
+let db = { users: {}, payments: {}, reportReviews: {} };
 if (existsSync(FILE)) {
-  try { db = JSON.parse(readFileSync(FILE, 'utf8')); db.users ??= {}; db.payments ??= {}; db.polls ??= {}; } catch (e) { console.error(`accounts: could not read ${FILE}:`, e.message); process.exit(1); }
+  try { db = JSON.parse(readFileSync(FILE, 'utf8')); db.users ??= {}; db.payments ??= {}; db.polls ??= {}; db.reportReviews ??= {}; } catch (e) { console.error(`accounts: could not read ${FILE}:`, e.message); process.exit(1); }
 }
 let saveTimer = null;
 function save() {
@@ -163,6 +181,7 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 // Gifts an account qualifies for (granted whenever the account is looked at).
 function grant(u) {
   u.cosmetics ??= [];
+  testerSandbox(u);
 
   if (u.google && !u.cosmetics.includes('testerCape')) { u.cosmetics.push('testerCape'); persist(); }
   if (halloweenKos(u) >= HALLOWEEN_KOS && !u.cosmetics.includes('ghostCape')) { u.cosmetics.push('ghostCape'); persist(); }
@@ -176,17 +195,58 @@ function grant(u) {
   seasonRewards(u);
 }
 
-// Discord server boosters (boosters.json: account names), cached for 30 s.
-let boosterCache = { at: 0, names: new Set() };
-function boosters() {
-  if (Date.now() - boosterCache.at < 30e3) return boosterCache.names;
+// Lists of account names (boosters.json, adminplayers.json, testers.json), lower-cased and cached
+// for 30 s. A missing file lists nobody.
+const nameLists = new Map(); // file → { at, names }
+function namesIn(file) {
+  const hit = nameLists.get(file);
+  if (hit && Date.now() - hit.at < 30e3) return hit.names;
   let names = new Set();
   try {
-    const list = JSON.parse(readFileSync(BOOSTERS, 'utf8'));
+    const list = JSON.parse(readFileSync(file, 'utf8'));
     if (Array.isArray(list)) names = new Set(list.filter((n) => typeof n === 'string').map((n) => n.toLowerCase()));
   } catch { /* no file: nobody */ }
-  boosterCache = { at: Date.now(), names };
+  nameLists.set(file, { at: Date.now(), names });
   return names;
+}
+// Discord server boosters (boosters.json: account names).
+const boosters = () => namesIn(BOOSTERS);
+
+// ---- Roles (v36) -------------------------------------------------------------------------------
+const isAdmin = (u) => !!u?.name && namesIn(ADMIN_PLAYERS).has(u.name.toLowerCase());
+const isTester = (u) => !!u?.name && namesIn(TESTERS).has(u.name.toLowerCase());
+// The tags an account wears: ['admin'], ['tester'] or both.
+export function roleTags(u) {
+  const out = [];
+  if (isAdmin(u)) out.push('admin');
+  if (isTester(u)) out.push('tester');
+  return out;
+}
+const STASHED = ['coins', 'owned', 'cosmetics', 'extra', 'equipped'];
+// Testers: endless coins, and items that start over at every update (their real ones kept aside).
+function testerSandbox(u) {
+  if (isTester(u)) {
+    if (u.testerUpdate !== UPDATE) {
+      if (!u.testerStash) u.testerStash = Object.fromEntries(STASHED.map((k) => [k, structuredClone(u[k] ?? null)]));
+      u.owned = [...STARTER_WEAPONS];
+      u.cosmetics = [];
+      u.extra = {};
+      u.equipped = {};
+      u.testerUpdate = UPDATE;
+      boardCache = null;
+      persist();
+    }
+    if (u.coins !== TESTER_COINS) { u.coins = TESTER_COINS; persist(); }
+  } else if (u.testerStash) {
+    for (const k of STASHED) { if (u.testerStash[k] === null) delete u[k]; else u[k] = u.testerStash[k]; }
+    u.cosmetics ??= [];
+    u.owned ??= [...STARTER_WEAPONS];
+    u.coins ??= 0;
+    delete u.testerStash;
+    delete u.testerUpdate;
+    boardCache = null;
+    persist();
+  }
 }
 
 // ---- Friends (v30) -----------------------------------------------------------------------------
@@ -521,6 +581,7 @@ function profileOf(u) {
   const rank = (k) => all[k].indexOf(u) + 1 || null;
   return {
     name: u.name,
+    roles: roleTags(u),
     avatar: AVATAR[u.equipped?.avatar] ? u.equipped.avatar : null,
     level: levelInfo(u.xp ?? 0),
     created: u.created ?? null,
@@ -685,7 +746,7 @@ function questsView(u) {
 const publicView = (u) => {
   grant(u);
   return {
-    name: u.name, admin: false, coins: u.coins, owned: u.owned, kills: u.kills ?? 0, google: !!u.google, hasPassword: !!u.hash,
+    name: u.name, admin: false, roles: roleTags(u), endless: isTester(u), coins: u.coins, owned: u.owned, kills: u.kills ?? 0, google: !!u.google, hasPassword: !!u.hash,
     cosmetics: u.cosmetics, copies: extraOf(u), equipped: cleanLooks(u.equipped, new Set(u.cosmetics)), halloweenKos: halloweenKos(u),
     profile: profileOf(u),
     invite: inviteView(u),
@@ -738,17 +799,13 @@ export function accountFor(token) {
 export function ownedFor(token) {
   if (PLAYTEST) return new Set(WEAPON_KEYS);
   const u = accountFor(token);
+  if (u) testerSandbox(u);
   return new Set(u ? u.owned : STARTER_WEAPONS);
 }
 
 // Whether a websocket player's account is listed in adminplayers.json.
 export function isAdminPlayer(token) {
-  const u = accountFor(token);
-  if (!u) return false;
-  try {
-    const names = JSON.parse(readFileSync(ADMIN_PLAYERS, 'utf8'));
-    return Array.isArray(names) && names.some((n) => typeof n === 'string' && n.toLowerCase() === u.name.toLowerCase());
-  } catch { return false; }
+  return isAdmin(accountFor(token));
 }
 
 // What a websocket player may wear online: the outfit they ask for, minus anything they don't own.
@@ -782,7 +839,7 @@ const SHOWN = { level: (u) => levelInfo(u.xp ?? 0).level };
 let boardCache = null; // { at, ranked: { stat: [user…] } }
 function ranked() {
   if (boardCache && Date.now() - boardCache.at < 10e3) return boardCache.ranked;
-  const users = Object.values(db.users);
+  const users = Object.values(db.users).filter((u) => !isTester(u)); // v36: testers aren't listed
   const out = {};
   for (const [k, f] of Object.entries(STATS)) out[k] = users.filter(ON_BOARD[k] ?? (() => true)).sort((a, b) => f(b) - f(a) || a.name.localeCompare(b.name));
   boardCache = { at: Date.now(), ranked: out };
@@ -793,7 +850,7 @@ function leaderboard(me) {
   const boards = {};
   for (const [k, f] of Object.entries(STATS)) {
     const list = all[k];
-    const row = (u, i) => ({ rank: i + 1, name: u.name, value: (SHOWN[k] ?? f)(u), avatar: u.equipped?.avatar ?? null, ...(k === 'ranked' ? { tier: tierOf(rpNow(u)).key } : {}) });
+    const row = (u, i) => ({ rank: i + 1, name: u.name, value: (SHOWN[k] ?? f)(u), avatar: u.equipped?.avatar ?? null, roles: roleTags(u), ...(k === 'ranked' ? { tier: tierOf(rpNow(u)).key } : {}) });
     const i = me ? list.indexOf(me) : -1;
     boards[k] = { top: list.slice(0, BOARD_SIZE).map(row), you: i >= 0 ? row(me, i) : null };
   }
@@ -804,15 +861,34 @@ function leaderboard(me) {
     friendBoards = {};
     for (const [k, f] of Object.entries(STATS)) {
       const list = all[k].filter((u) => circle.has(u));
-      const row = (u, i) => ({ rank: i + 1, name: u.name, value: (SHOWN[k] ?? f)(u), avatar: u.equipped?.avatar ?? null, ...(k === 'ranked' ? { tier: tierOf(rpNow(u)).key } : {}) });
+      const row = (u, i) => ({ rank: i + 1, name: u.name, value: (SHOWN[k] ?? f)(u), avatar: u.equipped?.avatar ?? null, roles: roleTags(u), ...(k === 'ranked' ? { tier: tierOf(rpNow(u)).key } : {}) });
       friendBoards[k] = { top: list.map(row), you: null };
     }
   }
   const s = seasonAt();
-  return { players: Object.keys(db.users).length, boards, friendBoards, season: { n: s.n, ends: s.end } };
+  return { players: all.kills.length, boards, friendBoards, season: { n: s.n, ends: s.end } };
 }
 
 const REPORT_REASONS = ['name', 'cheating', 'harassment', 'other'];
+const REVIEW_STATUSES = ['open', 'resolved', 'dismissed'];
+const REPORTS_SHOWN = 500;
+// v36: every report (newest first), with its review. Reports from before v36 have no id: theirs is
+// a hash of the line.
+function reportsView() {
+  let lines = [];
+  try { lines = readFileSync(REPORTS, 'utf8').split('\n').filter(Boolean); } catch { /* none yet */ }
+  const all = [];
+  for (const line of lines) {
+    try { const r = JSON.parse(line); all.push({ id: r.id ?? sha(line).slice(0, 12), ...r }); } catch { /* bad line */ }
+  }
+  const about = {};
+  for (const r of all) { const k = String(r.about).toLowerCase(); about[k] = (about[k] ?? 0) + 1; }
+  const reports = all.reverse().slice(0, REPORTS_SHOWN).map((r) => ({
+    ...r, total: about[String(r.about).toLowerCase()], review: db.reportReviews[r.id] ?? null,
+    roles: roleTags(db.users[String(r.about).toLowerCase()]),
+  }));
+  return { reports, open: all.filter((r) => !db.reportReviews[r.id] || db.reportReviews[r.id].status === 'open').length, total: all.length };
+}
 
 // ---- Polls (v32) -------------------------------------------------------------------------------
 function pollsView(u) {
@@ -935,7 +1011,24 @@ async function route(req, res, path) {
   const u = userFor(req);
   const acct = () => (u ? publicView(u) : ADMIN);
   if (!u && !PLAYTEST) return send(res, 401, { error: 'Not signed in' });
-  if (u) seen.set(u.name.toLowerCase(), Date.now());
+  if (u) { seen.set(u.name.toLowerCase(), Date.now()); testerSandbox(u); }
+
+  // ---- v36: admins review reports ----
+  if (path.startsWith('admin/')) {
+    if (!isAdmin(u)) return send(res, 403, { error: 'Admins only' });
+    if (path === 'admin/reports' && req.method === 'GET') return send(res, 200, reportsView());
+    if (path === 'admin/reports/review' && req.method === 'POST') {
+      const body = await readBody(req);
+      const id = String(body.id ?? '');
+      if (!REVIEW_STATUSES.includes(body.status)) return send(res, 400, { error: 'Pick open, resolved or dismissed' });
+      if (!reportsView().reports.some((r) => r.id === id)) return send(res, 404, { error: 'No such report' });
+      if (body.status === 'open') delete db.reportReviews[id];
+      else db.reportReviews[id] = { status: body.status, by: u.name, at: Date.now() };
+      persist();
+      return send(res, 200, reportsView());
+    }
+    return send(res, 404, { error: 'Not found' });
+  }
 
   // ---- Friends (v30) ----
   if (path === 'friends' && req.method === 'GET') return send(res, 200, u ? friendsView(u) : { friends: [], incoming: [], outgoing: [], admin: true });
@@ -1121,6 +1214,7 @@ async function route(req, res, path) {
   }
   if (path.startsWith('market/')) {
     if (!u) return send(res, 400, { error: 'The playtest admin can’t use the market' });
+    if (isTester(u) && path !== 'market/seen') return send(res, 400, { error: 'Tester accounts can’t use the market' });
     const done = (extra = {}) => { persist(); return send(res, 200, { ...marketView(u), ...extra, account: acct() }); };
     const me = keyOf(u);
     if (path === 'market/list') {
@@ -1165,6 +1259,7 @@ async function route(req, res, path) {
 
   if (path === 'coins/checkout') {
     if (!u) return send(res, 400, { error: 'The playtest admin has endless coins' });
+    if (isTester(u)) return send(res, 400, { error: 'Tester accounts have endless coins' });
     if (!paymentsOn) return send(res, 400, { error: 'Buying coins isn’t open yet' });
     // Coins are sold on the official website only, not inside the itch.io build.
     if (/(^|\.)itch\.(zone|io)$/.test(new URL(req.headers.origin || 'http://x').hostname)) return send(res, 400, { error: 'Buy coins on stickmen.party' });
@@ -1230,6 +1325,7 @@ async function route(req, res, path) {
   // v35.4: a gift is one of your own cosmetics, handed over: free, and you no longer have it.
   if (path === 'gift/check' || path === 'gift') {
     if (!u) return send(res, 400, { error: 'The playtest admin can’t send gifts' });
+    if (isTester(u)) return send(res, 400, { error: 'Tester accounts can’t send gifts' });
     const c = COSMETIC[body.key];
     if (!tradable(c)) return send(res, 400, { error: 'That can’t be gifted' });
     if (!ownsC(u, c.key)) return send(res, 400, { error: `You don’t have ${c.name}` });
@@ -1240,6 +1336,7 @@ async function route(req, res, path) {
     const t = db.users[String(body.name ?? '').toLowerCase()];
     if (!t || !(u.friends ?? []).includes(keyOf(t))) return send(res, 400, { error: 'You can only send gifts to friends' });
     if (blocks(u, t)) return send(res, 400, { error: `You can’t send ${t.name} a gift` });
+    if (isTester(t)) return send(res, 400, { error: `${t.name} is a tester: their items reset every update` });
     takeCopy(u, c.key);
     addCopy(t, c.key); // (v35.5: a duplicate if they have it already)
     t.giftsIn = [...(t.giftsIn ?? []), { from: keyOf(u), fromName: u.name, key: c.key, at: Date.now() }].slice(-20);
@@ -1253,12 +1350,14 @@ async function route(req, res, path) {
   // trade/{accept,decline,cancel} { id }. Each answers with the friends view (+ account).
   if (path.startsWith('trade/')) {
     if (!u) return send(res, 400, { error: 'The playtest admin can’t trade' });
+    if (isTester(u) && path !== 'trade/decline' && path !== 'trade/cancel') return send(res, 400, { error: 'Tester accounts can’t trade' });
     const me = keyOf(u);
     const done = () => { persist(); return send(res, 200, { ...friendsView(u), account: acct() }); };
     if (path === 'trade/items' || path === 'trade/send') {
       const t = db.users[String(body.name ?? '').toLowerCase()];
       if (!t || t === u || !(u.friends ?? []).includes(keyOf(t))) return send(res, 400, { error: 'You can only trade with friends' });
       if (blocks(u, t)) return send(res, 400, { error: `You can’t trade with ${t.name}` });
+      if (isTester(t)) return send(res, 400, { error: `${t.name} is a tester: their items reset every update` });
       const mine = (u.cosmetics ?? []).filter((k) => tradable(COSMETIC[k]));
       const theirs = (t.cosmetics ?? []).filter((k) => tradable(COSMETIC[k]));
       if (path === 'trade/items') return send(res, 200, { mine, theirs, mineCopies: extraOf(u), theirsCopies: extraOf(t), max: TRADE_MAX_ITEMS });
@@ -1281,7 +1380,7 @@ async function route(req, res, path) {
     if (trade.to !== me) return send(res, 400, { error: 'Not your trade' });
     if (path === 'trade/decline') { drop(); return done(); }
     if (path !== 'trade/accept') return send(res, 404, { error: 'Not found' });
-    const why = tradeProblem(trade);
+    const why = isTester(db.users[trade.from]) ? `${db.users[trade.from].name} is a tester now` : tradeProblem(trade);
     if (why) { drop(); persist(); return send(res, 400, { error: `${why}, so the trade was called off` }); }
     const from = db.users[trade.from];
     for (const k of trade.give) { takeCopy(from, k); addCopy(u, k); }
@@ -1310,7 +1409,7 @@ async function route(req, res, path) {
     const note = String(body.note ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 300);
     try {
       mkdirSync(dirname(REPORTS), { recursive: true });
-      appendFileSync(REPORTS, `${JSON.stringify({ at: new Date(now).toISOString(), from: u.name, about: t.name, reason, note })}\n`);
+      appendFileSync(REPORTS, `${JSON.stringify({ id: randomBytes(6).toString('hex'), at: new Date(now).toISOString(), from: u.name, about: t.name, reason, note })}\n`);
     } catch (e) { console.error('report', e.message); return send(res, 500, { error: 'Couldn’t save the report, try again' }); }
     persist();
     return send(res, 200, { ok: true });

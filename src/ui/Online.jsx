@@ -29,7 +29,7 @@ import KillFeed from './KillFeed.jsx';
 import { accountNow, authToken, useAccount } from '../account/account.js';
 import { apiUrl } from '../account/api.js';
 import { inviteFriends, statusText, useFriends } from '../account/friends.js';
-import { Avatar, LevelBadge, RankedLine } from './Profile.jsx';
+import { Avatar, LevelBadge, RankedLine, RoleTags } from './Profile.jsx';
 
 const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
@@ -178,9 +178,9 @@ function useLobbies(on) {
 
 function LobbyRow({ l, busy, onJoin }) {
   return (
-    <li className="lobby-row">
+    <li className={`lobby-row ${l.official ? 'official' : ''}`}>
       <div className="lobby-row-text">
-        <b>{l.host}’s room <span className="lobby-row-code">{l.code}</span></b>
+        <b>{l.official && <span className="role-tag official">Official</span>}{l.host}’s room <span className="lobby-row-code">{l.code}</span></b>
         <small>
           {l.friends?.length ? <span className="lobby-row-friends">{l.friends.join(', ')} · </span> : null}
           {l.quick ? 'Quick match' : 'Public room'} · {ONLINE_MODES[l.mode]?.name ?? 'Classic'}
@@ -332,7 +332,7 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error, chat = [], onChat,
       <Avatar avatar={p.avatar} size={44} className="lobby-avatar" ring={p.color} />
       <div className="lobby-slot-art">{p.random ? <RandomPreview /> : <WeaponPreview weaponKey={p.weapon} color={p.color} />}</div>
       <div className="lobby-slot-text">
-        <b>{p.name}{p.lv && <LevelBadge level={p.lv} size={22} />}{p.slot === room.you && <i>you</i>}{p.host && <i>host</i>}{p.bot && <i>CPU</i>}<PingTag ms={p.ping} /></b>
+        <b>{p.name}<RoleTags roles={p.roles} />{p.lv && <LevelBadge level={p.lv} size={22} />}{p.slot === room.you && <i>you</i>}{p.host && <i>host</i>}{p.bot && <i>CPU</i>}<PingTag ms={p.ping} /></b>
         <small>{p.random ? 'Random each round' : WEAPONS[p.weapon]?.name}</small>
       </div>
       {bubbles[p.slot] && <span key={bubbles[p.slot].key} className="lobby-chat-bubble">{QUICK_CHAT[bubbles[p.slot].i]}</span>}
@@ -346,13 +346,15 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error, chat = [], onChat,
       )}
     </li>
   );
-  const dmgSteps = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+  // v36: admin hosts get wider rules (the server's ADMIN_RULES).
+  const dmgSteps = room.admin ? [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5] : [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+  const maxRounds = room.admin ? 25 : 10;
   const di = Math.max(0, dmgSteps.indexOf(s0.DamageMultiplier));
   return (
     <div className="screen sl-screen lobby-screen" style={{ '--team': me?.color ?? '#2fb4ff' }}>
       <StageMount />
       <div className="sl-bg" aria-hidden="true" />
-      <ScreenHeader onBack={onLeave} backLabel="Leave" kicker={room.quick ? 'Quick match' : room.public ? 'Public room' : room.friends ? 'Friends room' : 'Private room'} title={`Room ${room.code}`}
+      <ScreenHeader onBack={onLeave} backLabel="Leave" kicker={room.quick ? 'Quick match' : room.official ? 'Official room' : room.public ? 'Public room' : room.friends ? 'Friends room' : 'Private room'} title={`Room ${room.code}`}
         right={!room.quick && <button className="sl-btn small" onClick={() => navigator.clipboard?.writeText(share)}>Copy invite link</button>} />
       <main className="lobby-main">
         <section className="sl-panel lobby-panel">
@@ -389,6 +391,12 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error, chat = [], onChat,
             <div className="sl-rule">
               <span>Lobby<i>{room.public ? 'listed in Open lobbies' : room.friends ? 'listed for your friends' : 'code or invite link only'}</i></span>
               <Seg label="Lobby visibility" disabled={!isHost} value={room.public ? 'public' : room.friends ? 'friends' : 'private'} onChange={(v) => setConfig({ visibility: v })} options={[['public', 'Public'], ['friends', 'Friends'], ['private', 'Private']]} />
+            </div>
+          )}
+          {!room.quick && (room.admin || room.official) && (
+            <div className="sl-rule">
+              <span>Official<i>admin: pinned to the top of Open lobbies with an OFFICIAL tag</i></span>
+              <Seg label="Official room" disabled={!isHost || (!room.admin && !room.official)} value={!!room.official} onChange={(v) => setConfig({ official: v })} options={[[true, 'On'], [false, 'Off']]} />
             </div>
           )}
         </section>
@@ -430,7 +438,7 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error, chat = [], onChat,
             </div>
             {config.gameMode !== 'gunGame' && (
               <div className="sl-rule"><span>Rounds to win</span>
-                <Stepper label="Rounds to win" value={s0.winScore} prevOff={!isHost || s0.winScore <= 1} nextOff={!isHost || s0.winScore >= 10}
+                <Stepper label="Rounds to win" value={s0.winScore} prevOff={!isHost || s0.winScore <= 1} nextOff={!isHost || s0.winScore >= maxRounds}
                   onPrev={() => setConfig({ settings: { winScore: s0.winScore - 1 } })} onNext={() => setConfig({ settings: { winScore: s0.winScore + 1 } })} />
               </div>
             )}

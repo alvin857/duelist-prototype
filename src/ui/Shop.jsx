@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ui } from '../audio/sound.js';
-import { buy, buyCoins, buyOffer, canEarn, flipOffer, loadOffers, openBox, spinWheel, useAccount } from '../account/account.js';
+import { buy, buyCoins, buyOffer, canEarn, flipOffer, loadOffers, openBox, spinWheel, coinText, useAccount } from '../account/account.js';
 import { COSMETIC, RARITIES, WEAPON_PRICE, WHEELS, WHEEL_KEYS, wheelOdds, wheelPool } from '../game/cosmetics/catalog.js';
 import { sellValue } from '../game/market.js';
 import { COLORS } from '../game/engine.js';
@@ -595,7 +595,6 @@ export default function Shop({ onBack, tab: startTab = 'offers' }) {
   const [tab, setTab] = useState(startTab);
   const [open, setOpen] = useState(null); // { kind, key, i? (a daily offer) }
   const [offers, setOffers] = useState(null);
-  const admin = a.status === 'playtest';
 
   // Details of something in the shop, with its Buy button (at the offer's price from the offers tab).
   let detail = null;
@@ -620,7 +619,7 @@ export default function Shop({ onBack, tab: startTab = 'offers' }) {
       <StageMount />
       <div className="sl-bg" aria-hidden="true" />
       <ScreenHeader onBack={onBack} kicker="Store" title="Shop"
-        right={<span className="sl-wallet"><CoinGlyph size={20} />{admin ? '∞' : a.coins ?? '–'}</span>} />
+        right={<span className="sl-wallet"><CoinGlyph size={20} />{coinText(a)}</span>} />
       <nav className="shop-tabs" role="tablist">
         {TABS.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={`shop-tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{label}</button>

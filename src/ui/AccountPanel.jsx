@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { changePassword, deleteAccount, equip, linkGoogle, pendingInvite, redeemInvite, signIn, signInWithGoogle, signOut, signOutEverywhere, signUp, useAccount } from '../account/account.js';
+import { changePassword, deleteAccount, equip, linkGoogle, pendingInvite, redeemInvite, signIn, signInWithGoogle, signOut, signOutEverywhere, signUp, coinText, useAccount } from '../account/account.js';
 import GoogleButton from './GoogleButton.jsx';
 import { privacyUrl } from '../account/api.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
@@ -175,7 +175,7 @@ export function AccountBody() {
   return (
     <>
       <div className="sl-stats">
-        <div><span className="sl-label">Coins</span><b><CoinGlyph size={22} />{a.coins ?? '–'}</b></div>
+        <div><span className="sl-label">Coins</span><b><CoinGlyph size={22} />{coinText(a)}</b></div>
         <div><span className="sl-label">Weapons</span><b>{a.owned.size}<small>/{WEAPON_KEYS.length}</small></b></div>
       </div>
       {a.offline && <p className="sl-note warn">Can’t reach the game server: playing offline, no coins until it’s back.</p>}
@@ -316,7 +316,7 @@ function AccountTab() {
           </div>
         </div>
         <div className="sl-stats">
-          <div><span className="sl-label">Coins</span><b><CoinGlyph size={22} />{a.coins ?? '–'}</b></div>
+          <div><span className="sl-label">Coins</span><b><CoinGlyph size={22} />{coinText(a)}</b></div>
           <div><span className="sl-label">Weapons</span><b>{a.owned.size}<small>/{WEAPON_KEYS.length}</small></b></div>
           <div><span className="sl-label">Skins</span><b>{a.cosmetics.size}<small>/{COSMETICS.length}</small></b></div>
           <div><span className="sl-label">Sign-in</span><b className="ac-signin">{[a.hasPassword && 'Password', a.google && 'Google'].filter(Boolean).join(' + ') || '–'}</b></div>

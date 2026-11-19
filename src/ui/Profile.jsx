@@ -142,13 +142,20 @@ export function Highlights({ profile: p }) {
   );
 }
 
+// v36: ADMIN / TESTER tags next to a name (roles from the server's roleTags).
+const ROLE_NAMES = { admin: 'Admin', tester: 'Tester' };
+export function RoleTags({ roles }) {
+  if (!roles?.length) return null;
+  return roles.filter((r) => ROLE_NAMES[r]).map((r) => <span key={r} className={`role-tag ${r}`} title={r === 'tester' ? 'Tester: endless coins, not on the leaderboard' : 'Admin'}>{ROLE_NAMES[r]}</span>);
+}
+
 // A player's whole profile card (the Profile tab's top and leaderboard clicks).
 export function ProfileHeader({ profile: p, you = false }) {
   return (
     <div className="pf-header">
       <Avatar avatar={p.avatar} size={96} className="pf-avatar" ring={levelColor(p.level.level)} />
       <div className="pf-header-main">
-        <h2 className="pf-name">{p.name}{you && <i>you</i>}</h2>
+        <h2 className="pf-name">{p.name}<RoleTags roles={p.roles} />{you && <i>you</i>}</h2>
         <div className="pf-tags">
           <span className="pf-tag" style={{ '--lv': levelColor(p.level.level) }}>Level {p.level.level}</span>
           {p.ranks?.level && <span className="pf-tag">#{p.ranks.level} by level</span>}

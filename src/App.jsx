@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { accountNow, canEarn, endMatch, keepInvite, startMatch as openMatch } from './account/account.js';
+import { accountNow, canEarn, endMatch, isAdmin, keepInvite, startMatch as openMatch, useAccount } from './account/account.js';
 import { playMusic, setVolumes } from './audio/sound.js';
 import GameCanvas from './GameCanvas.jsx';
 import { DEFAULT_SETTINGS } from './game/constants.js';
@@ -21,6 +21,7 @@ import { COSMETIC } from './game/cosmetics/catalog.js';
 import Shop from './ui/Shop.jsx';
 import Skins from './ui/Skins.jsx';
 import Market from './ui/Market.jsx';
+import Reports from './ui/Reports.jsx';
 import Quests from './ui/Quests.jsx';
 import Season from './ui/Season.jsx';
 import Polls from './ui/Polls.jsx';
@@ -46,6 +47,7 @@ const save = (k, v) => {
 const LOCAL = { bot: [0], pvp: [0, 1], cpu: [] };
 
 export default function App() {
+  const account = useAccount();
   // ?room=CODE opens online play; ?shop=coins (the itch.io build's coin buttons) opens the shop there.
   const [screen, setScreenNow] = useState(() => {
     const q = new URLSearchParams(location.search);
@@ -121,7 +123,7 @@ export default function App() {
   // Drifting UI motes on the menu screens (the Pixi overlay in uiParticles.js).
   useEffect(() => setMenuParticles(settings.MenuParticles !== false), [settings.MenuParticles]);
   useEffect(() => {
-    uiAmbient(screen === 'menu' || screen === 'setup' || screen === 'catalog' || screen === 'shop' || screen === 'market' || screen === 'skins' || screen === 'quests' || screen === 'news' || screen === 'season' || screen === 'polls');
+    uiAmbient(screen === 'menu' || screen === 'setup' || screen === 'catalog' || screen === 'shop' || screen === 'market' || screen === 'skins' || screen === 'quests' || screen === 'news' || screen === 'season' || screen === 'polls' || screen === 'reports');
   }, [screen]);
   useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(''), 3200); return () => clearTimeout(id); }, [toast]);
 
@@ -188,6 +190,7 @@ export default function App() {
   if (screen === 'shop') return withInvites(<Shop onBack={() => setScreen('menu')} tab={shopTab} />);
   if (screen === 'quests') return withInvites(<Quests onBack={() => setScreen('menu')} />);
   if (screen === 'market') return withInvites(<Market onBack={() => setScreen('menu')} />);
+  if (screen === 'reports') return withInvites(<Reports onBack={() => setScreen('menu')} />); // v36: admins
   if (screen === 'polls') return withInvites(<Polls onBack={() => setScreen('menu')} onAccount={() => setScreen('menu', () => setPanel('account'))} />);
   if (screen === 'season') return withInvites(<Season onBack={() => setScreen('menu')} onPlay={() => { if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); }} />);
   if (screen === 'news') return withInvites(<News onBack={() => setScreen('menu')} tab={newsTab} />);
@@ -249,6 +252,7 @@ export default function App() {
         onShop={() => setScreen('shop', () => setShopTab('offers'))}
         onSkins={() => setScreen('skins')}
         onMarket={() => setScreen('market')}
+        onReports={isAdmin(account) ? () => setScreen('reports') : null}
         onQuests={() => setScreen('quests')}
         onSeason={() => setScreen('season')}
         onPolls={() => setScreen('polls')}
