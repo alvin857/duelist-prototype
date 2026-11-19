@@ -257,7 +257,8 @@ function burst(ctx, fx, x, y, k, color) {
 
 // Weapon art: long weapons diagonally (blade up-right, like the in-game cards), small ones upright.
 // Hovering the surrounding card / button plays a looping attack animation.
-export function WeaponPreview({ weaponKey, color, ready = null }) {
+// hoverAnim: false keeps the weapon still on hover (v35.1: the weapon menu bobs it with CSS instead).
+export function WeaponPreview({ weaponKey, color, ready = null, hoverAnim = true }) {
   const ref = useRef(null);
   useEffect(() => {
     const c = ref.current;
@@ -272,7 +273,7 @@ export function WeaponPreview({ weaponKey, color, ready = null }) {
       if (hover) raf = requestAnimationFrame(frame);
     };
     const still = () => paintWeapon(ctx, w, h, dpr, weaponKey, color, ready, -1);
-    const host = c.closest('button, .lobby-weapon');
+    const host = hoverAnim ? c.closest('button, .lobby-weapon') : null;
     const enter = () => { hover = true; t0 = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); };
     const leave = () => { hover = false; cancelAnimationFrame(raf); still(); };
     still();
@@ -283,7 +284,7 @@ export function WeaponPreview({ weaponKey, color, ready = null }) {
       host?.removeEventListener('pointerenter', enter);
       host?.removeEventListener('pointerleave', leave);
     };
-  }, [weaponKey, color, ready]);
+  }, [weaponKey, color, ready, hoverAnim]);
   return <canvas ref={ref} className="preview-canvas" />;
 }
 

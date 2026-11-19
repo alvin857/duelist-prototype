@@ -1,5 +1,5 @@
 import { CHAR_SCALE, RIG, WEAPON_SCALE } from '../game/constants.js';
-import { Barrier, Projectile, Summon, Tether, Zone } from '../game/fx.js';
+import { Barrier, FRONT_ZONES, Projectile, Summon, Tether, Zone } from '../game/fx.js';
 import { LavaRock, drawLavaRock } from '../game/hazards.js';
 import { STATUS } from '../game/stickman.js';
 import { WEAPONS } from '../game/weapons/index.js';
@@ -240,7 +240,7 @@ class ProjectileView extends EntityView {
 }
 
 class ZoneView extends EntityView {
-  constructor(d) { super(d); this.layer = 'back'; }
+  constructor(d) { super(d); this.layer = FRONT_ZONES.has(d.s) ? 'front' : 'back'; }
   update(a, b, t) {
     super.update(a, b, t);
     this.delay = b.d;

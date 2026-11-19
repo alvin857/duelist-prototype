@@ -20,6 +20,7 @@ import Friends, { Gifts, JoinMe } from './ui/Friends.jsx';
 import { COSMETIC } from './game/cosmetics/catalog.js';
 import Shop from './ui/Shop.jsx';
 import Skins from './ui/Skins.jsx';
+import Market from './ui/Market.jsx';
 import Quests from './ui/Quests.jsx';
 import Season from './ui/Season.jsx';
 import Polls from './ui/Polls.jsx';
@@ -120,7 +121,7 @@ export default function App() {
   // Drifting UI motes on the menu screens (the Pixi overlay in uiParticles.js).
   useEffect(() => setMenuParticles(settings.MenuParticles !== false), [settings.MenuParticles]);
   useEffect(() => {
-    uiAmbient(screen === 'menu' || screen === 'setup' || screen === 'catalog' || screen === 'shop' || screen === 'skins' || screen === 'quests' || screen === 'news' || screen === 'season' || screen === 'polls');
+    uiAmbient(screen === 'menu' || screen === 'setup' || screen === 'catalog' || screen === 'shop' || screen === 'market' || screen === 'skins' || screen === 'quests' || screen === 'news' || screen === 'season' || screen === 'polls');
   }, [screen]);
   useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(''), 3200); return () => clearTimeout(id); }, [toast]);
 
@@ -186,6 +187,7 @@ export default function App() {
   if (screen === 'catalog') return withInvites(<Catalog onBack={() => setScreen('menu')} />);
   if (screen === 'shop') return withInvites(<Shop onBack={() => setScreen('menu')} tab={shopTab} />);
   if (screen === 'quests') return withInvites(<Quests onBack={() => setScreen('menu')} />);
+  if (screen === 'market') return withInvites(<Market onBack={() => setScreen('menu')} />);
   if (screen === 'polls') return withInvites(<Polls onBack={() => setScreen('menu')} onAccount={() => setScreen('menu', () => setPanel('account'))} />);
   if (screen === 'season') return withInvites(<Season onBack={() => setScreen('menu')} onPlay={() => { if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); }} />);
   if (screen === 'news') return withInvites(<News onBack={() => setScreen('menu')} tab={newsTab} />);
@@ -246,6 +248,7 @@ export default function App() {
         onAccount={() => setPanel('account')}
         onShop={() => setScreen('shop', () => setShopTab('offers'))}
         onSkins={() => setScreen('skins')}
+        onMarket={() => setScreen('market')}
         onQuests={() => setScreen('quests')}
         onSeason={() => setScreen('season')}
         onPolls={() => setScreen('polls')}

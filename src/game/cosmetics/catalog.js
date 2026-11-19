@@ -2,7 +2,7 @@
 // and the account server (prices, what can be bought, daily offers).
 //   slot      hat | cape | gloves | trail | charm (one of each can be worn; v29 charms hang off the hip)
 //   rarity    see RARITIES (border colour in the skins screen, shop price)
-//   source    shop     sold in the shop and dealt in daily offers
+//   source    shop     won from the shop's cosmetic wheels (v35.3) and dealt in daily offers
 //             october  Halloween special: as shop, but only during October (server's UTC month)
 //             google   special: given to every account with Google sign-in connected
 //             halloweenKos  special: given for HALLOWEEN_KOS K.O.s scored during one October
@@ -30,13 +30,16 @@ export const SLOT_NAMES = { hat: 'Hats', cape: 'Capes', gloves: 'Gloves', trail:
 export const SLOT_SINGULAR = { hat: 'Hat', cape: 'Cape', gloves: 'Gloves', trail: 'Trail', charm: 'Charm', emote: 'Emote', pose: 'Victory pose', finisher: 'Finisher' };
 
 // price: coins in the shop (special: not sold).
+// v35.6: rescaled (was 250 / 350 / 500 / 1000 / 2000 / 5000) so the 100-coin Basic wheel can't
+// pay out more than it costs. price is each item's value: sell-back is half (market.js), market
+// prices are bounded by it, and daily offers discount it.
 export const RARITIES = {
-  common: { name: 'Common', color: '#9aa0a8', price: 250 },
-  uncommon: { name: 'Uncommon', color: '#8fe07c', price: 350 },
-  rare: { name: 'Rare', color: '#2a55c9', price: 500 },
-  epic: { name: 'Epic', color: '#7d3fe0', price: 1000 },
-  legendary: { name: 'Legendary', color: '#f5c518', price: 2000 },
-  mythic: { name: 'Mythic', color: '#ff6b6b', price: 5000 },
+  common: { name: 'Common', color: '#9aa0a8', price: 100 },
+  uncommon: { name: 'Uncommon', color: '#8fe07c', price: 200 },
+  rare: { name: 'Rare', color: '#2a55c9', price: 400 },
+  epic: { name: 'Epic', color: '#7d3fe0', price: 800 },
+  legendary: { name: 'Legendary', color: '#f5c518', price: 1600 },
+  mythic: { name: 'Mythic', color: '#ff6b6b', price: 4000 },
   special: { name: 'Special', color: '#9e1b25', price: null },
 };
 export const RARITY_ORDER = Object.keys(RARITIES);
@@ -97,6 +100,20 @@ export const COSMETICS = [
   glove('pinkGloves', 'Pink Gloves', '#ff7ac0'),
   glove('purpleGloves', 'Purple Gloves', '#9a4dff'),
   glove('yellowGloves', 'Yellow Gloves', '#ffd23f'),
+  // v35.5: capes and gloves across every rarity
+  { key: 'heroCape', name: 'Hero Cape', slot: 'cape', rarity: 'common', source: 'shop', look: { cape: 'plain', color: '#e0313b' }, desc: 'Every hero starts somewhere.' },
+  { key: 'nightCape', name: 'Midnight Cape', slot: 'cape', rarity: 'common', source: 'shop', look: { cape: 'plain', color: '#2a3350' } },
+  { key: 'checkerCape', name: 'Checkered Flag', slot: 'cape', rarity: 'uncommon', source: 'shop', look: { cape: 'checker' }, desc: 'First across the line.' },
+  { key: 'royalCape', name: 'Royal Cape', slot: 'cape', rarity: 'rare', source: 'shop', look: { cape: 'royal' }, desc: 'Velvet purple with an ermine trim.' },
+  { key: 'galaxyCape', name: 'Galaxy Cape', slot: 'cape', rarity: 'epic', source: 'shop', look: { cape: 'galaxy' }, desc: 'A slice of night sky. The stars twinkle.' },
+  { key: 'flameCape', name: 'Inferno Cape', slot: 'cape', rarity: 'legendary', source: 'shop', look: { cape: 'flame' }, desc: 'Its hem is always on fire.' },
+  { key: 'auroraCape', name: 'Aurora Cape', slot: 'cape', rarity: 'mythic', source: 'shop', look: { cape: 'aurora' }, desc: 'Northern lights that never stop shifting.' },
+  { key: 'cuffGloves', name: 'Two-Tone Gloves', slot: 'gloves', rarity: 'uncommon', source: 'shop', look: { color: '#2f6fe8', cuff: '#f4f6fa' } },
+  { key: 'mintGloves', name: 'Mint Gloves', slot: 'gloves', rarity: 'uncommon', source: 'shop', look: { color: '#5cf2b0', cuff: '#1b8a6a' } },
+  { key: 'spikeGloves', name: 'Spiked Gloves', slot: 'gloves', rarity: 'rare', source: 'shop', look: { color: '#23262f', glove: 'spikes' }, desc: 'Studded knuckles.' },
+  { key: 'goldGloves', name: 'Golden Gauntlets', slot: 'gloves', rarity: 'epic', source: 'shop', look: { color: '#f5c518', glove: 'gold' }, desc: 'They glint as you swing.' },
+  { key: 'flameGloves', name: 'Flame Fists', slot: 'gloves', rarity: 'legendary', source: 'shop', look: { color: '#ff7a1a', glove: 'flame' }, desc: 'Your hands are on fire. Literally.' },
+  { key: 'stormGloves', name: 'Storm Fists', slot: 'gloves', rarity: 'mythic', source: 'shop', look: { color: '#7fe8ff', glove: 'storm' }, desc: 'Lightning crackles between your knuckles.' },
   // v31: more charms
   charm('starCharm', 'Lucky Star', 'epic', 'star', 'A golden star that twinkles as it swings.'),
   charm('skullCharm', 'Skull Charm', 'legendary', 'skull', 'Grins at whoever you’re fighting.'),
@@ -141,6 +158,10 @@ export const released = (c, date = new Date()) => c.source !== 'season' || c.sea
 // Season rewards can only be earned during their own season.
 export const earnable = (c, date = new Date()) => c.source !== 'season' || c.season === seasonAt(date.getTime()).n;
 export const forSale = (c, date) => priceOf(c) != null && inSeason(c, date);
+// v35.4: what can change hands between friends (gifts and trades): shop cosmetics (Halloween ones
+// too, all year). Earned specials (season, Google, invite, streak, booster, free) stay put.
+export const tradable = (c) => !!c && (c.source === 'shop' || c.source === 'october');
+export const TRADE_MAX_ITEMS = 4; // per side
 
 // How it's obtained, for the skins screen.
 export function howToGet(c) {
@@ -154,9 +175,10 @@ export function howToGet(c) {
     return `Ranked Season ${c.season}: reach ${TIER[c.tier].name} in online matches with other players${on ? ' before the season ends' : ''}. ${on ? `Only during Season ${c.season} (${SEASON_DAYS} days).` : 'That season is over; it can’t be earned any more.'}`;
   }
   if (c.source === 'halloweenKos') return `Halloween special: score ${HALLOWEEN_KOS.toLocaleString('en-US')} K.O.s during October (1-player and online games both count).`;
-  const coins = `${priceOf(c).toLocaleString('en-US')} coins in the Shop, or cheaper if it turns up in your daily offers`;
-  if (c.source === 'october') return `Halloween special, only in October: ${coins}.`;
-  return `${coins[0].toUpperCase()}${coins.slice(1)}.`;
+  const tiers = WHEEL_KEYS.filter((w) => WHEELS[w].odds.some(([r]) => r === c.rarity)).map((w) => WHEELS[w].name);
+  const wheel = tiers.length ? `win it from the ${tiers.join(' or ')} wheel in the Shop, buy it in the Market, or find it in your daily offers` : 'buy it in the Market, or find it in your daily offers';
+  if (c.source === 'october') return `Halloween special, only in October: ${wheel}.`;
+  return `${wheel[0].toUpperCase()}${wheel.slice(1)}.`;
 }
 
 // An outfit ({ hat, cape, gloves, trail, charm, emote, pose, finisher, avatar } of keys) with anything unknown, mis-slotted or not owned
@@ -216,6 +238,49 @@ function weighted(rand, table) {
   let r = rand() * total;
   for (const [v, w] of table) { if ((r -= w) < 0) return v; }
   return table[table.length - 1][0];
+}
+
+// ---- Cosmetic wheels (v35.3; v35.6: three tiers over every cosmetic) ---------------------------
+// Each wheel draws from every shop cosmetic, whatever its type: a spin lands on a rarity with the
+// wheel's odds, then gives a random item of that rarity (duplicates possible, see market.js).
+// The tiers' odds start from the old daily-offer odds (SKIN_ODDS) and shift up a rarity or two per
+// tier. Each wheel costs at least 1.4× the average sell-back value of what it gives, so spinning is
+// always a coin sink:
+//            price  common uncommon rare  epic legendary mythic   avg sell-back   price ÷ it
+//   Basic     100     70     25     4.5   0.5     –        –          71            1.41
+//   Elite     500      –     35     33    20     10        2         301            1.66
+//   Luxury   1500      –      –      –    45     40       15         800            1.88
+// (The old per-type wheels used SKIN_ODDS: 35 / 27 / 19 / 12 / 6 / 1.) Rarities with no items
+// on sale right now drop off a wheel and the rest share their odds.
+export const WHEELS = {
+  basic: { name: 'Basic', price: 100, color: '#9aa0a8', odds: [['common', 70], ['uncommon', 25], ['rare', 4.5], ['epic', 0.5]] },
+  elite: { name: 'Elite', price: 500, color: '#f5c518', odds: [['uncommon', 35], ['rare', 33], ['epic', 20], ['legendary', 10], ['mythic', 2]] },
+  luxury: { name: 'Luxury', price: 1500, color: '#c8102e', odds: [['epic', 45], ['legendary', 40], ['mythic', 15]] },
+};
+export const WHEEL_KEYS = Object.keys(WHEELS);
+// Every cosmetic a wheel can give (keys), optionally only those of the given rarities.
+export const wheelItems = (date = new Date()) => COSMETICS.filter((c) => forSale(c, date)).map((c) => c.key);
+// [[rarity, weight]] a wheel can land on right now.
+export const wheelOdds = (wheel, date = new Date()) => {
+  const items = wheelItems(date);
+  return (WHEELS[wheel]?.odds ?? []).filter(([r]) => items.some((k) => COSMETIC[k].rarity === r));
+};
+// Of what a wheel can give, the items you don't have yet (owned: Set of keys).
+export const wheelPool = (wheel, owned, date = new Date()) => {
+  const rarities = new Set(wheelOdds(wheel, date).map(([r]) => r));
+  return wheelItems(date).filter((k) => rarities.has(COSMETIC[k].rarity) && !owned.has(k));
+};
+export const wheelCount = (wheel, date = new Date()) => {
+  const rarities = new Set(wheelOdds(wheel, date).map(([r]) => r));
+  return wheelItems(date).filter((k) => rarities.has(COSMETIC[k].rarity)).length;
+};
+// Spin: { key, rarity }, or null for an empty wheel. rand(): [0, 1).
+export function spinWheel(wheel, { rand = Math.random, date = new Date() } = {}) {
+  const odds = wheelOdds(wheel, date);
+  if (!odds.length) return null;
+  const rarity = weighted(rand, odds);
+  const ofRarity = wheelItems(date).filter((k) => COSMETIC[k].rarity === rarity);
+  return { key: ofRarity[Math.floor(rand() * ofRarity.length)], rarity };
 }
 
 export const basePrice = (card) => (card.kind === 'weapon' ? WEAPON_PRICE : priceOf(COSMETIC[card.key]));

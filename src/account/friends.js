@@ -1,16 +1,17 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { api } from './api.js';
-import { accountNow, authToken, useAccount } from './account.js';
+import { accountNow, authToken, refresh, useAccount } from './account.js';
 
 // Friends (v30): the signed-in player's friends list, from GET /api/friends.
 //   { friends: [{ name, avatar, level, status: 'lobby' | 'playing' | 'online' | 'offline', room, seen }],
 //     incoming: [{ name, avatar, level }], outgoing: [...], invites: [{ name, avatar, level, code, at }], max,
-//     v31: blocked: [{ name, avatar, level }], gifts: [{ from, key, at }] (unseen), friends[].watch (a match to watch) }
+//     v31: blocked: [{ name, avatar, level }], gifts: [{ from, key, at }] (unseen), friends[].watch (a match to watch),
+//     v35.4: trades: { incoming, outgoing: [{ id, with, give: [keys], get: [keys], at, ok }] } (give / get from your side) }
 // Polled every POLL ms while anything uses it (the main menu does), which also keeps this player
 // showing as online to their friends.
 
 const POLL = 20e3; // v30: quick enough for "join me" invites to show up
-const EMPTY = { friends: [], incoming: [], outgoing: [], invites: [], blocked: [], gifts: [], max: 100, loaded: false };
+const EMPTY = { friends: [], incoming: [], outgoing: [], invites: [], blocked: [], gifts: [], trades: { incoming: [], outgoing: [] }, max: 100, loaded: false };
 let state = EMPTY;
 const listeners = new Set();
 function set(next) {
@@ -34,6 +35,23 @@ export async function friendAction(action, name) {
 // v31: gifts you've been sent were seen.
 export async function giftsSeen() {
   set({ ...EMPTY, ...(await api('gift/seen', { token: authToken(), body: {} })), loaded: true });
+}
+
+// v35.4: trades with a friend (cosmetics only). tradeItems(name) → { mine, theirs, max }: what you
+// could offer them and what of theirs you could ask for.
+export const tradeItems = (name) => api('trade/items', { token: authToken(), body: { name } });
+export async function sendTrade(name, give, want) {
+  set({ ...EMPTY, ...(await api('trade/send', { token: authToken(), body: { name, give, want } })), loaded: true });
+}
+// action: accept | decline | cancel. An accepted trade changes your cosmetics, so the account reloads.
+export async function tradeAction(action, id) {
+  try {
+    set({ ...EMPTY, ...(await api(`trade/${action}`, { token: authToken(), body: { id } })), loaded: true });
+  } catch (e) {
+    loadFriends(); // a trade that fell through is gone now
+    throw e;
+  }
+  if (action === 'accept') await refresh();
 }
 
 // v31: report a player. reason: name | cheating | harassment | other.

@@ -1,6 +1,6 @@
 // v11 coin economy, shared by the client (to show what a match earned) and the account server
 // (which does the actual paying out).
-import { CLASSIC_KEYS } from './weapons/index.js';
+import { CLASSIC_KEYS, WEAPONS, WEAPON_KEYS } from './weapons/index.js';
 
 // Every new account starts with these.
 export const STARTER_WEAPONS = ['sword', 'bomb', 'boxingGloves', 'scepter', 'magnet', 'cards'];
@@ -10,6 +10,14 @@ export const STARTER_WEAPONS = ['sword', 'bomb', 'boxingGloves', 'scepter', 'mag
 export const BOX_COST = 250;
 export const BOX_WEAPONS = [...CLASSIC_KEYS];
 export const boxPool = (owned) => BOX_WEAPONS.filter((k) => !owned.has(k));
+
+// Weapon crates (v35.3): each rolls a weapon you don't own from its pool, every one equally
+// likely. The classic crate is the box above; the Bloodlust crate rolls the Bloodlust set.
+export const CRATES = {
+  classic: { name: 'Classic crate', cost: BOX_COST, weapons: BOX_WEAPONS, line: 'Roll a unique classic weapon!' },
+  bloodlust: { name: 'Bloodlust crate', cost: 400, weapons: WEAPON_KEYS.filter((k) => WEAPONS[k].set === 'bloodlust'), line: 'Roll a unique Bloodlust weapon!' },
+};
+export const cratePool = (crate, owned) => (CRATES[crate]?.weapons ?? []).filter((k) => !owned.has(k));
 
 // Bot games: 1 coin per 10 s survived, 2.5 per K.O.; easy ×1, normal ×1.2, hard ×1.5, rounded up.
 // Gun Game: no survival coins, but winning the match is worth 25. (v22: half the earlier rates.)

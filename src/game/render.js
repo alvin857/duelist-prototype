@@ -731,7 +731,7 @@ export function drawStickman(ctx, p, time) {
       ctx.shadowBlur = 0;
     }
   }
-  drawGloves(ctx, p);
+  drawGloves(ctx, p, time);
   ctx.restore();
   drawStatus(ctx, p, time);
 }

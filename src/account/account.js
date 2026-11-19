@@ -8,6 +8,7 @@ import { api } from './api.js';
 //   { status: 'loading' | 'playtest' | 'signed-in' | 'guest', name, coins, owned: Set, offline,
 //     google (signs in with Google), hasPassword, googleClientId (null: no Google sign-in here),
 //     cosmetics: Set, looks: { hat, cape, gloves, trail, avatar } (worn; v19),
+//     copies: { key: extra copies beyond the first } (v35.5; see countOf),
 //     profile: { level, stats, events, favorite, … } (v27, server accounts.js profileOf), xp }
 // Playtest servers sign everyone in as admin (every weapon). Guests (not signed in, or the server
 // can't be reached) play with the starter weapons and earn nothing: coins live on the server.
@@ -39,7 +40,7 @@ function fromServer(a, offline = false) {
   const cosmetics = new Set(a.cosmetics ?? []);
   const looks = cleanLooks(a.equipped, cosmetics);
   write(CACHE, JSON.stringify({ name: a.name, owned: a.owned, cosmetics: [...cosmetics], looks }));
-  return { status: 'signed-in', name: a.name, coins: a.coins, owned: new Set(a.owned), cosmetics, looks, offline, google: !!a.google, hasPassword: a.hasPassword !== false, halloweenKos: a.halloweenKos ?? 0, profile: a.profile ?? null, invite: a.invite ?? null };
+  return { status: 'signed-in', name: a.name, coins: a.coins, owned: new Set(a.owned), cosmetics, copies: a.copies ?? {}, looks, offline, google: !!a.google, hasPassword: a.hasPassword !== false, halloweenKos: a.halloweenKos ?? 0, profile: a.profile ?? null, invite: a.invite ?? null };
 }
 
 // Whether this server offers Google sign-in (its OAuth client ID).
@@ -160,8 +161,16 @@ export async function endMatch(id, stats) {
 }
 
 // Spend BOX_COST on a weapons box: { weapon, name, duplicate }. Throws with the server's message.
-export async function openBox() {
-  const res = await api('box', { token, body: {} });
+// crate: 'classic' or (v35.3) 'bloodlust' (economy.js CRATES).
+export async function openBox(crate = 'classic') {
+  const res = await api('box', { token, body: { crate } });
+  set(fromServer(res.account));
+  return res;
+}
+
+// One spin of a cosmetic wheel (catalog.js WHEELS; v35.6: 'basic' | 'elite' | 'luxury'): { key, rarity, dupe }.
+export async function spinWheel(wheel) {
+  const res = await api('wheel', { token, body: { wheel } });
   set(fromServer(res.account));
   return res;
 }
@@ -226,14 +235,35 @@ export async function claimStreak() {
   return res;
 }
 
-// v31: gifts. giftCheck(key) → { price, friends: [{ name, avatar, level, owns }] }; sendGift buys
-// it for a friend.
+// v31: gifts. giftCheck(key) → { friends: [{ name, avatar, level, owns }] }; sendGift (v35.4) hands
+// one of your own cosmetics to a friend: free, and it leaves your collection.
 export const giftCheck = (key) => api('gift/check', { token, body: { key } });
 export async function sendGift(name, key) {
   const res = await api('gift', { token, body: { name, key } });
   set(fromServer(res.account));
   return res;
 }
+
+// ---- v35.5: duplicates, sell back and the marketplace (src/game/market.js) ----------------------
+// How many copies of a cosmetic the account has.
+export const countOf = (a, key) => (a.cosmetics?.has(key) ? 1 + (a.copies?.[key] ?? 0) : 0);
+export async function sellBack(key) {
+  const res = await api('sell', { token, body: { key } });
+  set(fromServer(res.account));
+  return res;
+}
+// The market: { items: { key: { count, listings: [{ id, price, seller, mine }], last, avg, sold } },
+// mine: [{ id, key, price, at }], sold: [{ key, price, got, buyer, at }], unseen, level }.
+export const loadMarket = () => api('market', { token });
+async function marketCall(path, body) {
+  const res = await api(`market/${path}`, { token, body });
+  set(fromServer(res.account));
+  return res;
+}
+export const marketList = (key, price) => marketCall('list', { key, price });
+export const marketBuy = (id, price) => marketCall('buy', { id, price });
+export const marketCancel = (id) => marketCall('cancel', { id });
+export const marketSeen = () => marketCall('seen', {});
 
 export const authToken = () => token;
 export const accountNow = () => state;

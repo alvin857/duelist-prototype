@@ -23,6 +23,14 @@ function shade(hex, k) {
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 
+// hsl → 'rgb(r,g,b)' (h in degrees, s / l 0..100): the vector layer reads rgb() directly.
+function hslRgb(h, sat, l) {
+  h = ((h % 360) + 360) % 360; sat /= 100; l /= 100;
+  const k = (n) => (n + h / 30) % 12, a = sat * Math.min(l, 1 - l);
+  const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))));
+  return `rgb(${f(0)},${f(8)},${f(4)})`;
+}
+
 // A short burst every `period` s: 0 outside it, rising and falling 0 → 1 → 0 within it.
 const pulse = (time, period, length, offset = 0) => {
   const t = ((time + offset) % period + period) % period;
@@ -396,25 +404,84 @@ const HATS = {
 
 // ---- Gloves -------------------------------------------------------------------------------------
 
-export function drawGloves(ctx, p) {
+// v35.5: look.cuff (a two-tone cuff), look.glove 'spikes' | 'gold' | 'flame' | 'storm' (animated with time).
+export function drawGloves(ctx, p, time = 0) {
   const look = lookOf(p, 'gloves');
   if (!look) return;
-  const col = p.alive === false ? shade(look.color, -0.35) : look.color;
+  const dim = p.alive === false;
+  const col = dim ? shade(look.color, -0.35) : look.color;
   ctx.save();
   ctx.lineCap = 'round';
-  for (const name of ['handR', 'handL']) {
+  ['handR', 'handL'].forEach((name, side) => {
     const { body, def } = p.parts[name];
     const tip = body.getWorldPoint({ x: 0, y: -def.len / 2 });
     const cuff = body.getWorldPoint({ x: 0, y: -def.len / 2 + 0.2 });
+    const dx = tip.x - cuff.x, dy = tip.y - cuff.y, dl = Math.hypot(dx, dy) || 1;
+    const ux = dx / dl, uy = dy / dl; // along the hand, toward the tip
+    if (look.glove === 'flame' && !dim) {
+      // flickering tongues of fire rising off each fist (behind it)
+      for (let k = 0; k < 5; k++) {
+        const ph = time * 9 + k * 1.7 + side * 2.3;
+        const h = 0.34 + 0.14 * Math.sin(ph);
+        const ox = (k - 2) * 0.07;
+        ctx.fillStyle = k % 2 ? '#ffd23f' : '#ff5a1f';
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(tip.x + ox - 0.08, tip.y);
+        ctx.quadraticCurveTo(tip.x + ox + Math.sin(ph) * 0.08, tip.y + h * 0.6, tip.x + ox + Math.sin(ph * 1.3) * 0.06, tip.y + h);
+        ctx.quadraticCurveTo(tip.x + ox + 0.04, tip.y + h * 0.4, tip.x + ox + 0.08, tip.y);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (look.glove === 'storm' && !dim) {
+      // a glow round each fist
+      const g = ctx.createRadialGradient(tip.x, tip.y, 0.05, tip.x, tip.y, 0.55);
+      g.addColorStop(0, 'rgba(127,232,255,0.55)'); g.addColorStop(1, 'rgba(127,232,255,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(tip.x, tip.y, 0.55, 0, TAU); ctx.fill();
+    }
     ctx.strokeStyle = OUTLINE; ctx.lineWidth = 0.36;
     ctx.beginPath(); ctx.moveTo(cuff.x, cuff.y); ctx.lineTo(tip.x, tip.y); ctx.stroke();
     ctx.fillStyle = OUTLINE;
-    ctx.beginPath(); ctx.arc(tip.x, tip.y, 0.24, 0, TAU); ctx.fill();
-    ctx.strokeStyle = shade(col, -0.2); ctx.lineWidth = 0.24;
+    ctx.beginPath(); ctx.arc(tip.x, tip.y, look.glove === 'gold' ? 0.27 : 0.24, 0, TAU); ctx.fill();
+    ctx.strokeStyle = look.cuff ? (dim ? shade(look.cuff, -0.35) : look.cuff) : shade(col, -0.2); ctx.lineWidth = 0.24;
     ctx.beginPath(); ctx.moveTo(cuff.x, cuff.y); ctx.lineTo(tip.x, tip.y); ctx.stroke();
-    ctx.fillStyle = col;
-    ctx.beginPath(); ctx.arc(tip.x, tip.y, 0.18, 0, TAU); ctx.fill();
-  }
+    if (look.glove === 'gold') {
+      const g = ctx.createLinearGradient(tip.x - 0.2, tip.y + 0.2, tip.x + 0.2, tip.y - 0.2);
+      g.addColorStop(0, dim ? '#8a7a40' : '#fff3a8'); g.addColorStop(0.5, col); g.addColorStop(1, dim ? '#4a4020' : '#a8780a');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(tip.x, tip.y, 0.21, 0, TAU); ctx.fill();
+      const glint = pulse(time, 2.4, 0.5, side * 1.2);
+      if (glint > 0 && !dim) { ctx.fillStyle = '#ffffff'; star(ctx, tip.x - 0.06, tip.y + 0.07, 0.16 * glint, 0.3, 4, 0); ctx.fill(); }
+    } else {
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(tip.x, tip.y, 0.18, 0, TAU); ctx.fill();
+    }
+    if (look.glove === 'spikes') {
+      // three silver studs across the knuckles
+      for (const a of [-0.9, 0, 0.9]) {
+        const c = Math.cos(a), s2 = Math.sin(a);
+        const nx = ux * c - uy * s2, ny = ux * s2 + uy * c;
+        const bx = tip.x + nx * 0.16, by = tip.y + ny * 0.16;
+        ctx.beginPath(); ctx.moveTo(bx - ny * 0.07, by + nx * 0.07); ctx.lineTo(bx + nx * 0.16, by + ny * 0.16); ctx.lineTo(bx + ny * 0.07, by - nx * 0.07); ctx.closePath();
+        ctx.fillStyle = dim ? '#7a808a' : '#d8dee6'; ctx.fill();
+        ctx.strokeStyle = OUTLINE; ctx.lineWidth = 0.03; ctx.stroke();
+      }
+    }
+    if (look.glove === 'storm' && !dim) {
+      // little arcs of lightning jumping off the fist, re-rolled a few times a second
+      const seed = Math.floor(time * 8) + side * 17;
+      const rnd = (n) => { const x = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
+      ctx.strokeStyle = '#e6fbff'; ctx.lineWidth = 0.045; ctx.lineJoin = 'round';
+      for (let k = 0; k < 2; k++) {
+        let a = rnd(k) * TAU, x = tip.x + Math.cos(a) * 0.2, y = tip.y + Math.sin(a) * 0.2;
+        ctx.beginPath(); ctx.moveTo(x, y);
+        for (let j = 1; j <= 3; j++) { a += (rnd(k * 7 + j) - 0.5) * 1.4; x += Math.cos(a) * 0.12; y += Math.sin(a) * 0.12; ctx.lineTo(x, y); }
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(tip.x - 0.05, tip.y + 0.05, 0.06, 0, TAU); ctx.fill();
+    }
+  });
   ctx.restore();
 }
 
@@ -561,6 +628,98 @@ export function drawCape(ctx, p, time) {
       ctx.moveTo(x, y); ctx.lineTo(x + nx * out * 0.14, y + ny * out * 0.14);
     }
     ctx.stroke();
+  } else if (look.cape === 'plain') {
+    // v35.5 Hero / Midnight cape: one colour, lighter at the shoulders, a darker hem band
+    const top = pts[0], end = pts[pts.length - 1];
+    const g = ctx.createLinearGradient(top.x, top.y, end.x, end.y);
+    g.addColorStop(0, dim ? shade(look.color, -0.3) : shade(look.color, 0.15));
+    g.addColorStop(1, dim ? shade(look.color, -0.6) : shade(look.color, -0.3));
+    polyPath(ctx, outline); ctx.fillStyle = g; ctx.fill();
+    const n = pts.length;
+    polyPath(ctx, [left[n - 2], left[n - 1], right[n - 1], right[n - 2]]);
+    ctx.fillStyle = shade(look.color, dim ? -0.65 : -0.45); ctx.fill();
+  } else if (look.cape === 'checker') {
+    // v35.5 Checkered Flag: black and white squares, two across, a band per rope segment
+    for (let i = 0; i < pts.length - 1; i++) {
+      const lm = { x: (left[i].x + right[i].x) / 2, y: (left[i].y + right[i].y) / 2 };
+      const lm2 = { x: (left[i + 1].x + right[i + 1].x) / 2, y: (left[i + 1].y + right[i + 1].y) / 2 };
+      const dark = dim ? '#3a3c44' : '#1d1f27', light = dim ? '#9aa0a8' : '#f4f6fa';
+      polyPath(ctx, [left[i], left[i + 1], lm2, lm]); ctx.fillStyle = i % 2 ? dark : light; ctx.fill();
+      ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 0.02; ctx.stroke();
+      polyPath(ctx, [lm, lm2, right[i + 1], right[i]]); ctx.fillStyle = i % 2 ? light : dark; ctx.fill();
+      ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 0.02; ctx.stroke();
+    }
+  } else if (look.cape === 'royal') {
+    // v35.5 Royal Cape: velvet purple, a white ermine trim with black tails, a gold clasp
+    const top = pts[0], end = pts[pts.length - 1];
+    const g = ctx.createLinearGradient(top.x, top.y, end.x, end.y);
+    g.addColorStop(0, dim ? '#4a3a5a' : '#7d3fe0'); g.addColorStop(1, dim ? '#2a2236' : '#3c1680');
+    polyPath(ctx, outline); ctx.fillStyle = g; ctx.fill();
+    const n = pts.length;
+    ctx.strokeStyle = dim ? '#c8c8cc' : '#ffffff'; ctx.lineWidth = 0.13;
+    for (const side of [left, right]) { ctx.beginPath(); side.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(left[n - 1].x, left[n - 1].y); ctx.lineTo(right[n - 1].x, right[n - 1].y); ctx.lineWidth = 0.16; ctx.stroke();
+    ctx.fillStyle = OUTLINE;
+    for (let i = 1; i < n; i += 2) for (const side of [left, right]) { ctx.beginPath(); ctx.arc(side[i].x, side[i].y, 0.035, 0, TAU); ctx.fill(); }
+    ctx.beginPath(); ctx.arc(top.x, top.y, 0.11, 0, TAU); ctx.fillStyle = OUTLINE; ctx.fill();
+    ctx.beginPath(); ctx.arc(top.x, top.y, 0.075, 0, TAU); ctx.fillStyle = dim ? '#8a8060' : '#f5c518'; ctx.fill();
+  } else if (look.cape === 'galaxy') {
+    // v35.5 Galaxy Cape: deep space with a nebula glow and twinkling stars along the cloth
+    const top = pts[0], end = pts[pts.length - 1];
+    const g = ctx.createLinearGradient(top.x, top.y, end.x, end.y);
+    g.addColorStop(0, dim ? '#1a1c2a' : '#0b0f2e'); g.addColorStop(0.55, dim ? '#2a2440' : '#3a1a6a'); g.addColorStop(1, dim ? '#1a2030' : '#0e4a7a');
+    polyPath(ctx, outline); ctx.fillStyle = g; ctx.fill();
+    const mid = pts[Math.floor(pts.length * 0.6)];
+    const neb = ctx.createRadialGradient(mid.x, mid.y, 0.02, mid.x, mid.y, 0.55);
+    neb.addColorStop(0, dim ? 'rgba(160,120,200,0.15)' : 'rgba(255,110,220,0.45)'); neb.addColorStop(1, 'rgba(255,110,220,0)');
+    polyPath(ctx, outline); ctx.fillStyle = neb; ctx.fill();
+    if (!dim) {
+      ctx.fillStyle = '#ffffff';
+      const spots = [[0.2, 0.5], [0.35, -0.4], [0.5, 0.2], [0.62, -0.6], [0.75, 0.55], [0.88, -0.1], [0.45, -0.75], [0.95, 0.4]];
+      spots.forEach(([k, side], idx) => {
+        const j = Math.min(pts.length - 1, Math.round(k * (pts.length - 1)));
+        const q = pts[j], a = left[j];
+        const x = q.x + (a.x - q.x) * side, y = q.y + (a.y - q.y) * side;
+        const tw = 0.4 + 0.6 * Math.abs(Math.sin(time * 2.2 + idx * 1.9));
+        if (idx % 3 === 0) { star(ctx, x, y, 0.09 * tw + 0.02, 0.3, 4, 0); ctx.fill(); } else { ctx.beginPath(); ctx.arc(x, y, 0.025 + 0.02 * tw, 0, TAU); ctx.fill(); }
+      });
+    }
+  } else if (look.cape === 'flame') {
+    // v35.5 Inferno Cape: dark red at the shoulders burning to orange, a hem of flickering flames
+    const top = pts[0], end = pts[pts.length - 1];
+    const g = ctx.createLinearGradient(top.x, top.y, end.x, end.y);
+    g.addColorStop(0, dim ? '#3a1a1a' : '#5a0a0a'); g.addColorStop(0.6, dim ? '#5a2a1a' : '#d8341a'); g.addColorStop(1, dim ? '#6a4a2a' : '#ff8a1a');
+    polyPath(ctx, outline); ctx.fillStyle = g; ctx.fill();
+    if (!dim) {
+      const n = pts.length;
+      const a = left[n - 1], b = right[n - 1], e = pts[n - 1], pr = pts[n - 2];
+      const ex = e.x - pr.x, ey = e.y - pr.y, el = Math.hypot(ex, ey) || 1;
+      for (const [col, k0] of [['#ff5a1f', 1], ['#ffd23f', 0.6]]) {
+        ctx.beginPath(); ctx.moveTo(a.x, a.y);
+        for (let k = 1; k <= 6; k++) {
+          const t = k / 6, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+          const tx = a.x + (b.x - a.x) * (t - 1 / 12), ty = a.y + (b.y - a.y) * (t - 1 / 12);
+          const h = (0.22 + 0.12 * Math.sin(time * 10 + k * 1.9)) * k0;
+          ctx.lineTo(tx + (ex / el) * h, ty + (ey / el) * h); ctx.lineTo(x, y);
+        }
+        ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+      }
+    }
+  } else if (look.cape === 'aurora') {
+    // v35.5 Aurora Cape (mythic): bands of green, teal and violet that drift down the cloth
+    const n = pts.length;
+    for (let i = 0; i < n - 1; i++) {
+      const hue = 150 + 70 * Math.sin(time * 1.3 - i * 0.55) + (i * 18);
+      polyPath(ctx, [left[i], left[i + 1], right[i + 1], right[i]]);
+      ctx.fillStyle = dim ? hslRgb(hue, 15, 30) : hslRgb(hue, 85, 48 + 8 * Math.sin(time * 2 + i)); ctx.fill();
+      ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 0.02; ctx.stroke();
+    }
+    if (!dim) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 0.05;
+      for (const side of [left, right]) { ctx.beginPath(); side.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke(); }
+      const k = (time * 0.6) % 1, j = Math.min(n - 1, Math.floor(k * n));
+      ctx.fillStyle = '#ffffff'; star(ctx, pts[j].x, pts[j].y, 0.12, 0.3, 4, time); ctx.fill();
+    }
   } else if (look.cape === 'season') {
     // v31 ranked season cape: the season's colour fading darker, gold edging, a gold laurel star
     const top = pts[0], end = pts[pts.length - 1];

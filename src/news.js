@@ -5,6 +5,26 @@
 // paragraphs), plus until: 'YYYY-MM-DD' for an event, which shows as a date range. Leave it empty and the News tab says there's nothing yet.
 export const NEWS = [
   {
+    date: '2026-11-18',
+    title: 'The Market Is Open!',
+    body: [
+      'Stickmen Party has a player economy! Open the new Market app on the main menu to buy cosmetics from other players, or sell your own at whatever price you like.',
+      'The wheels can now give you duplicates. Keep them to sell on the Market, trade them with friends, or sell them straight back to the game for half their price.',
+      'Plus 13 new cosmetics: the Hero, Midnight, Checkered Flag, Royal, Galaxy, Inferno and mythic Aurora capes, and Two-Tone, Mint, Spiked, Golden, Flame and mythic Storm gloves. And the wheels are now three: Basic (100 coins), Elite (500) and Luxury (1,500), each drawing from every cosmetic, with better odds the higher you go.',
+    ],
+  },
+  {
+    date: '2026-11-18',
+    title: 'More Bloodlust Weapons!',
+    body: [
+      'The Bloodlust set grows by two! Blood Magic pours bloody particles from your hand: Blood Bolts that cost you 10 HP but heal you 15 when they hit, Bloodclot, a huge ball of blood that crosses the whole map and bursts into a pool, and Hemograsp, a grasping hand that holds an enemy stunned for 2 seconds.',
+      'The Crimson Staff is Bloodlust’s first support weapon. Shield your nearest ally with Bloodpact, or Siphon every enemy on the map so they take 50% more damage for 5 seconds.',
+      'Both share the Life Absorb passive: heal 20 for every enemy you K.O. or help K.O. Get them from the new Bloodlust crate in the shop (400 coins), or buy them outright.',
+      'The shop’s Cosmetics tab is now a set of wheels. Spin one to win a cosmetic; the odds are shown on every wheel. Cosmetics can’t be bought outright any more, but they still turn up in your daily offers.',
+      'New: trading! Press Trade next to a friend to swap cosmetics, and find offers in the new Trades tab. Gifts now come from your own collection: give a friend a cosmetic you own, for free.',
+    ],
+  },
+  {
     date: '2026-11-14',
     title: 'Ranked Season 1 Is Here!',
     body: [
@@ -32,6 +52,7 @@ export const NEWS = [
 
 // CHANGES: newest first, [version, what changed].
 export const CHANGES = [
+  ['v35', 'More Bloodlust weapons: Blood Magic (life-draining bolts, the map-crossing Bloodclot and the grasping Hemograsp) and the Crimson Staff, a support staff that shields your allies with Bloodpact and makes every enemy take 50% more damage with Siphon. Both heal you 20 for every K.O. or assist. The Weapons screen is cleaner: full weapon art on every card that bobs gently and grows when you point at it, less clutter, and shorter, clearer ability descriptions. New Bloodlust crate (400 coins) with a bloody hand on it. Cosmetics are no longer sold outright: the Cosmetics tab has a wheel for each type (hats 800, emotes 700, finishers 650, capes 600, charms 500, victory poses 400, gloves 300 coins a spin) with the daily offers’ rarity odds. New Market (main menu): buy and sell cosmetics with other players (10% market fee), and sell any cosmetic back for half its price. Wheels can now give duplicates. 13 new capes and gloves across every rarity. The per-type wheels are now three wheels over every cosmetic: Basic (100 coins), Elite (500) and Luxury (1,500), with better odds at each tier; cosmetic values were rescaled to match (common 100 up to mythic 4,000). Trade cosmetics with friends (Friends → Trade, and a Trades tab); gifts now hand over a cosmetic you own instead of buying one. Shots now pass through weapons, so you can no longer block them with your weapon (the Laser Sword and the enlarged Shield still reflect them, and the Lollipop still catches them for its Sugar Shot).'],
   ['v34', 'Experimental: the menu phone is now laid out like a home screen. The season and the poll are widgets at the top, every menu is an app icon in two neat rows, and the website, itch.io and Discord links sit in a dock at the bottom. Prefer the big tiles? Turn off Settings → Video → Phone app icons.'],
   ['v33', 'New rank emblems: every ranked tier now has a metal crest with a glowing gem, and its wings grow as you climb, from Bronze’s small fins to Diamond’s crystal wings. Champion is a dark crimson crest with jagged black wings, horns and a burning red gem. The Poll tile now shows a ballot box.'],
   ['v32', 'Polls! A new limited-time Polls screen, opened from the purple Poll tile in the menu phone while a poll is running. Vote on what comes next, see the results as soon as you’ve voted, change your vote until the poll ends, and look back at past polls and their winners. The first poll is open for a week: what do you want to see next? Plus the scrolling news bar is gone from the top of the main menu.'],

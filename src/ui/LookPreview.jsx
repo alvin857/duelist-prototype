@@ -116,7 +116,7 @@ export function paintLook(ctx, w, h, dpr, { looks = {}, focus = 'full', locked =
   p.looks = {}; // the body alone
   drawStickman(ctx, p, time);
   p.looks = looks;
-  layer((o) => { drawHat(o, p, time); drawCharm(o, p, time); drawGloves(o, p); });
+  layer((o) => { drawHat(o, p, time); drawCharm(o, p, time); drawGloves(o, p, time); });
 }
 
 let spare = null;

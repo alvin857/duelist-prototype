@@ -6,7 +6,7 @@ export const TAG_COLORS = {
   Spread: '#2ab8a8', AoE: '#8a5ce0', Control: '#3a7ae0', Knockback: '#4a5ac8', Push: '#5a8ad8',
   Pull: '#2a5ab8', Stun: '#f2d43a', Disable: '#7a6ac8', Shrink: '#4ac86a', Enlarge: '#d85a3a',
   Slow: '#3ab87a', Freeze: '#6ad0f0', Zoning: '#a0703c', Defense: '#7a8aa0', Counter: '#c85ac8',
-  Invulnerability: '#e8b830', Mobility: '#3ac85a', Summon: '#9a4ae0', Versatile: '#e05c8a',
+  Invulnerability: '#e8b830', Mobility: '#3ac85a', Summon: '#9a4ae0', Versatile: '#e05c8a', Support: '#e0607a',
 };
 
 export function TypeChips({ tags = [] }) {

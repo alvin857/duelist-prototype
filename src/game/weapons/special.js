@@ -20,7 +20,7 @@ export const SPECIAL = {
       },
       {
         id: 'green', name: 'Chain Shield', color: '#3cff6a', tags: ['Defense'], cooldown: 5,
-        desc: 'Surround yourself with a hexagonal shield of chains. A damaged chain turns red and breaks on the next hit; the hexagon spins as you move.',
+        desc: 'Surround yourself with a spinning hexagon of chains. Each chain breaks after two hits.',
         fire(ctx) {
           const { user } = ctx;
           const z = zone(ctx, { follow: () => user.center, r: 2, life: 6, style: 'hexshield', color: '#c8d0da' });
@@ -53,7 +53,7 @@ export const SPECIAL = {
       },
       {
         id: 'pink', name: 'Meditation', color: '#ff6bd8', tags: ['Defense', 'Mobility', 'AoE'], cooldown: 5,
-        desc: 'Create a large circle that pushes away opponents and projectiles. You meditate in the middle and can fly for a few seconds while the atom orbits, dealing low damage.',
+        desc: 'Create a large circle that pushes away enemies and shots while you float in the middle.',
         fire(ctx) {
           const { user } = ctx;
           user.addStatus('fly', 3, { speed: 5 });
@@ -111,7 +111,7 @@ export const SPECIAL = {
     summary: 'A hook launcher: hook anything with collision and get pulled to it.',
     abilities: [{
       id: 'gropple', name: 'Gropple', color: '#9aa3ad', tags: ['Mobility', 'Control'], cooldown: 0.3,
-      desc: 'Fire the blade (curving with gravity) for up to 1 s. If it hits a wall, ceiling, weapon, player or floor it hooks and pulls you there fast; otherwise it returns. Recharges instantly once back.',
+      desc: 'Fire the hook. If it catches anything it pulls you there fast; otherwise it returns.',
       fire(ctx) {
         const { user } = ctx;
         user.addStatus('hidden', 1.2);
@@ -135,7 +135,7 @@ export const SPECIAL = {
     abilities: [
       {
         id: 'red', name: 'Reality Stone', color: '#ff3c3c', tags: ['Defense', 'Burst'], cooldown: 4,
-        desc: 'Wrap the gauntlet in an orb that blocks and redirects projectiles and skills, and hits very hard when you rush the opponent.',
+        desc: 'Wrap the gauntlet in an orb that redirects shots and hits very hard when you rush in.',
         fire(ctx) { zone(ctx, { follow: () => ctx.user.weaponTip, r: 1.1, life: 3, every: 0.3, damage: DMG.high * 0.6, push: 60, projectiles: 'reflect', style: 'orbfill', color: '#ff3c3c' }); },
       },
       {
@@ -183,7 +183,7 @@ export const SPECIAL = {
     abilities: [
       {
         id: 'red', name: 'Red Beam', color: '#ff3c3c', tags: ['Push', 'Damage'], cooldown: 4,
-        desc: 'Release a powerful current of red notes where you point. You can rotate it; it pushes enemies (and projectiles) toward hazards for medium damage.',
+        desc: 'Blast a rotating stream of red notes that pushes enemies and shots away.',
         fire(ctx) {
           watch(ctx, 1.6, (w, dt) => {
             w.data.t = (w.data.t ?? 0) - dt;
@@ -194,7 +194,7 @@ export const SPECIAL = {
       },
       {
         id: 'green', name: 'Green Float', color: '#3cff6a', tags: ['Mobility', 'Control', 'AoE'], cooldown: 4,
-        desc: 'Green notes surround you: you float, and anyone nearby is lifted into the air for minor area damage. Great for saving yourself from hazards.',
+        desc: 'Green notes lift you and anyone nearby into the air. Great for escaping hazards.',
         fire(ctx) {
           ctx.user.addStatus('float', 2.5);
           ctx.user.addVelocity(v2(0, 5));
@@ -203,7 +203,7 @@ export const SPECIAL = {
       },
       {
         id: 'pink', name: 'Pink Slow', color: '#ff6bd8', tags: ['Control', 'Freeze', 'Damage'], cooldown: 5,
-        desc: 'Throw the guitar for medium damage; where it lands, a field of purple notes freezes time for you, enemies and projectiles alike.',
+        desc: 'Throw the guitar. Where it lands, purple notes freeze time for everyone nearby.',
         fire(ctx) {
           throwWeapon(ctx, { speed: 15, spin: 10, r: 0.45, life: 1, hide: 3.5, damage: DMG.med, push: 30,
             onExpire: (p, r, pos) => zone(ctx, { pos, r: 2.6, life: 2.5, affects: 'all', every: 0.2, status: { freeze: 0.3 }, projectiles: 'slow', style: 'notes', color: '#ff6bd8' }) });
@@ -238,7 +238,7 @@ export const SPECIAL = {
       },
       {
         id: 'purple', name: 'Binding Note', color: '#b06bff', tags: ['Control', 'Disable'], cooldown: 3,
-        desc: 'A fast, straight note that completely disables the enemy\'s movement (they can still use abilities). Damage depends on the body part hit.',
+        desc: 'A fast note that stops the enemy from moving (they can still use abilities).',
         fire(ctx) { shoot(ctx, { speed: 24, r: 0.2, life: 1.2, damage: DMG.low, push: 5, style: 'note', color: '#b06bff', onHit: (p, t, pos, body) => { t.addStatus('bind', 2.2); if (body === t.parts.head.body) ctx.engine.damage(t, DMG.low, { attacker: ctx.user, push: 0 }); } }); },
       },
     ],
@@ -282,7 +282,7 @@ export const SPECIAL = {
     abilities: [
       {
         id: 'purple', name: 'Spectral Prison', color: '#b06bff', tags: ['Summon', 'Control', 'Damage'], cooldown: 5,
-        desc: 'Fire a fast dot that stops at the enemy\'s height or on the ground. After 1 s a spectral prison drops there for 5 s, blocking outside attacks and damaging on its border. You can stand on top.',
+        desc: 'Fire a dot that drops a spectral prison after 1 s. It blocks outside attacks and you can stand on top.',
         fire(ctx) {
           const foeY = ctx.foe?.center.y ?? 0;
           shoot(ctx, { speed: 16, r: 0.15, life: 1.2, damage: 0, push: 0, pierce: true, terrain: 'die', style: 'orb', color: '#b06bff',
@@ -292,7 +292,7 @@ export const SPECIAL = {
       },
       {
         id: 'green', name: 'Energy Field', color: '#3cff6a', tags: ['Control', 'Zoning', 'AoE'], cooldown: 5,
-        desc: 'A large field centred on you for 4.5 s. Enemies and projectiles inside are trapped with you; those at the green ring are pulled inward. It deflects some attacks and now deals damage.',
+        desc: 'Trap enemies and shots in a large field around you for 4.5 s. The ring pulls them inward.',
         fire(ctx) {
           const c = Vec2.clone(ctx.user.center);
           zone(ctx, { pos: c, r: 4.5, life: 4.5, every: 0.5, damage: DMG.min, style: 'ring', color: '#3cff6a', projectiles: 'reflect',
@@ -335,7 +335,7 @@ export const SPECIAL = {
     abilities: [
       {
         id: 'purple', name: 'Pole Exchange', color: '#b06bff', tags: ['Control', 'Pull', 'Push'], cooldown: 4,
-        desc: 'Attract the opponent toward the magnet; if they get too close or touch it, attraction flips to repulsion. Aimed down, it slows your fall.',
+        desc: 'Pull the enemy in; up close it flips to a push. Aim down to slow your fall.',
         fire(ctx) {
           const { user } = ctx;
           if (ctx.dir.y < -0.5) user.addStatus('float', 3);
@@ -345,7 +345,7 @@ export const SPECIAL = {
       },
       {
         id: 'green', name: 'Grab Orb', color: '#3cff6a', tags: ['Control', 'Defense'], cooldown: 4,
-        desc: 'Summon a green orb in front of the magnet that captures the opponent inside and drags them around with you. It also stops every projectile.',
+        desc: 'Summon an orb that captures the enemy and drags them with you. It also stops every projectile.',
         fire(ctx) {
           const { user } = ctx;
           const c = () => Vec2.add(user.weaponTip, Vec2.mul(user.aim, 1));
@@ -354,7 +354,7 @@ export const SPECIAL = {
       },
       {
         id: 'red', name: 'Magnet Throw', color: '#ff3c3c', tags: ['Zoning', 'Pull', 'Damage'], cooldown: 4,
-        desc: 'Throw the magnet; it stops at a set distance or on a surface and creates a gravitational circle attracting everything toward it with low-medium damage over time.',
+        desc: 'Throw the magnet to create a gravity well that pulls everything in and deals damage over time.',
         fire(ctx) {
           throwWeapon(ctx, { speed: 14, r: 0.35, life: 0.6, hide: 4.6, damage: DMG.low, push: 10, terrain: 'die',
             onExpire: (p, r, pos) => {
@@ -373,7 +373,7 @@ export const SPECIAL = {
     summary: 'One skill, three outcomes depending on what the paint beam hits.',
     abilities: [{
       id: 'paint', name: 'Paint Grapple', color: '#ff9a2a', tags: ['Control', 'Summon', 'Versatile'], cooldown: 3,
-      desc: 'Fire a paint beam. On the enemy it latches at a fixed distance so you can fling them. On a surface it builds a bouncy steel beam as long as the paint line. If it hits nothing, it drops a heavy wooden crate.',
+      desc: 'Fire a paint beam. It latches onto enemies so you can fling them, builds a bouncy beam on surfaces, or drops a crate on a miss.',
       fire(ctx) {
         const start = Vec2.clone(ctx.user.weaponTip);
         shoot(ctx, {
@@ -407,7 +407,7 @@ export const SPECIAL = {
       },
       {
         id: 'blue', name: 'Blue Portal', color: '#3c8cff', tags: ['Control', 'Pull', 'Mobility'], cooldown: 1,
-        desc: 'Open a blue portal that attracts players. Once both exist they connect (black fill): enemies and projectiles touching one are teleported to the other, taking light damage. Portals fade after a while.',
+        desc: 'Open a blue portal. Once both portals are open, enemies and shots that touch one come out the other.',
         fire(ctx) { portalShot(ctx, 'blue'); },
       },
     ],
@@ -420,7 +420,7 @@ export const SPECIAL = {
     abilities: [
       {
         id: 'green', name: 'Green Bottle', color: '#3cff6a', tags: ['Zoning', 'Push', 'Damage'], cooldown: 3,
-        desc: 'Throw a bottle that shatters into a repelling cloud, damaging anything it touches. Bigger while the purple potion is active.',
+        desc: 'Throw a bottle that shatters into a damaging cloud that pushes enemies away.',
         fire(ctx) {
           const big = ctx.user.has('giant') ? 1.6 : 1;
           shoot(ctx, { speed: 12, gravity: 0.8, r: 0.2, life: 3, damage: PP.potionThrow, push: 10, style: 'bottle', color: '#3cff6a', spin: 10,
@@ -430,7 +430,7 @@ export const SPECIAL = {
       {
         id: 'purple', name: 'Big Drink', color: '#b06bff', tags: ['Enlarge', 'Mobility', 'Burst'], cooldown: 3,
         requires: (user) => (user.statusData.drinks ?? 0) < 3,
-        desc: 'Drink to enlarge yourself and your projectiles, and lunge forward. Only three per round; a landed lunge bursts into particles.',
+        desc: 'Drink to grow bigger and lunge forward. Three per round.',
         fire(ctx) {
           ctx.user.statusData.drinks = (ctx.user.statusData.drinks ?? 0) + 1;
           ctx.user.addStatus('giant', 6);
@@ -449,8 +449,8 @@ export const SPECIAL = {
     abilities: [
       {
         id: 'red', name: 'Arcane Blast', color: '#ff3c3c', tags: ['Skill Shot', 'Burst', 'Knockback'], cooldown: 3,
-        desc: 'Fire a red blast that passes through terrain and only explodes on the opponent or their weapon. The centre deals the strongest damage and knockback.',
-        fire(ctx) { shoot(ctx, { speed: 13, r: 0.45, life: 2, damage: DMG.high, push: 80, terrain: 'pass', blockable: 'destroy', style: 'orb', color: '#ff3c3c', onExpire: (p, r, pos) => { if (r !== 'timeout') explode(ctx, pos, { r: 1.5, damage: DMG.low, push: 50, color: '#ff3c3c' }); } }); },
+        desc: 'Fire a red blast through terrain that explodes only on the enemy or their weapon.',
+        fire(ctx) { shoot(ctx, { speed: 13, r: 0.45, life: 2, damage: DMG.high, push: 80, terrain: 'pass', onWeapon: (p) => p.expire('weapon'), style: 'orb', color: '#ff3c3c', onExpire: (p, r, pos) => { if (r !== 'timeout') explode(ctx, pos, { r: 1.5, damage: DMG.low, push: 50, color: '#ff3c3c' }); } }); },
       },
       {
         id: 'green', name: 'Green Barrier', color: '#3cff6a', tags: ['Defense', 'Zoning', 'Mobility'], cooldown: 3,
@@ -462,7 +462,7 @@ export const SPECIAL = {
       },
       {
         id: 'purple', name: 'Pink Blink', color: '#ff6bd8', tags: ['Mobility', 'Control', 'Poke'], cooldown: 3,
-        desc: 'Fire a pink projectile; when it stops you teleport there in an explosion that deals light damage and knocks nearby enemies back.',
+        desc: 'Fire a pink shot and teleport to where it stops, blasting nearby enemies away.',
         fire(ctx) {
           shoot(ctx, { speed: 14, drag: 2.5, r: 0.25, life: 0.9, damage: 0, push: 0, pierce: true, terrain: 'die', style: 'orb', color: '#ff6bd8',
             onExpire: (p, r, pos) => { teleport(ctx.user, pos); explode(ctx, pos, { r: 2, damage: DMG.low, push: 60, color: '#ff6bd8' }); } });
@@ -483,7 +483,7 @@ export const SPECIAL = {
       },
       {
         id: 'purple', name: 'Shovel Drop', color: '#b06bff', tags: ['Mobility', 'Damage'], cooldown: 3,
-        desc: 'Ride the shovel like a pogo stick: bounce off the ground (spraying 2 dirt chunks each side) or off enemies for medium damage. Even works on hazards.',
+        desc: 'Pogo on the shovel, bouncing off the ground and enemies. Works on hazards too.',
         fire(ctx) {
           const { user, engine } = ctx;
           user.addStatus('pogo', 3);
@@ -527,7 +527,7 @@ export const SPECIAL = {
     abilities: [
       {
         id: 'red', name: 'Bubble Throw', color: '#ff3c3c', tags: ['Zoning', 'Control'], cooldown: 3.5,
-        desc: 'Throw the soap a medium distance; it drops and releases red bubbles that float up slowly (3 s each) for minimal damage. The bar trips opponents like a banana.',
+        desc: 'Throw the soap. It releases floating bubbles and trips anyone who steps on it.',
         fire(ctx) {
           throwWeapon(ctx, { speed: 11, gravity: 1, w: 0.6, h: 0.3, solid: true, bounce: 0.2, life: 3, hide: 3, damage: DMG.min, push: 5, pierce: true, onHit: (p, t) => t.addStatus('trip', 0.8),
             onUpdate: (p, dt) => { p.data = (p.data ?? 0.5) - dt; if (p.data <= 0 && p.age > 0.5) { p.data = 0.35; shoot({ ...ctx, tip: p.pos }, { dir: v2((Math.random() - 0.5) * 0.4, 1), speed: 1.5, r: 0.25, life: 3, damage: DMG.min, push: 5, style: 'bubble', color: '#ff8a8a', pierce: true, blockable: false }); } } });
@@ -535,7 +535,7 @@ export const SPECIAL = {
       },
       {
         id: 'green', name: 'Bubble Shield', color: '#3cff6a', tags: ['Defense', 'Invulnerability', 'Mobility'], cooldown: 3.5,
-        desc: 'A bubble surrounds you, blocking all damage and lifting you up. Bumping the enemy transfers the bubble to them for slight damage (it doesn\'t protect them).',
+        desc: 'A bubble blocks all damage and lifts you up. Bump the enemy to pass it to them.',
         fire(ctx) {
           const { user } = ctx;
           user.addStatus('invuln', 3);
@@ -546,7 +546,7 @@ export const SPECIAL = {
       },
       {
         id: 'purple', name: 'Bubble Rush', color: '#b06bff', tags: ['Mobility', 'Invulnerability', 'Damage'], cooldown: 3.5,
-        desc: 'Covered in foam you become immune, and rush in the stick direction through the enemy, damaging them on the way. Doesn\'t pass through walls.',
+        desc: 'Rush through the enemy covered in foam, immune to damage. Walls still stop you.',
         fire(ctx) {
           dash(ctx, 17, 0.6, { invuln: true, gravity: false });
           zone(ctx, { follow: () => ctx.user.center, r: 1.4, life: 0.6, once: true, damage: DMG.med, push: 30, style: 'foam', color: '#ffd0f0' });
@@ -562,7 +562,7 @@ export const SPECIAL = {
     abilities: [
       {
         id: 'red', name: 'Spring Punch', color: '#ff3c3c', tags: ['Damage', 'Knockback', 'Defense'], cooldown: 3,
-        desc: 'Fire the spring out on its chain very quickly for decent damage, pushing enemies (and some projectiles) back. It latches onto surfaces but doesn\'t pull you.',
+        desc: 'Fire the spring on its chain to push enemies and some shots back.',
         fire(ctx) {
           const p = shoot(ctx, { speed: 26, r: 0.3, life: 0.35, damage: DMG.med, push: 80, hitsProjectiles: true, style: 'spring', returnAfter: 0.2, returnSpeed: 26 });
           tether(ctx, { a: { body: ctx.user.mainWeaponBody }, b: { body: p.body }, len: 4, k: 0, life: 0.4, color: '#c8c8c8', until: () => !p.alive });
@@ -603,12 +603,12 @@ export const SPECIAL = {
     abilities: [
       {
         id: 'red', name: 'Trident Throw', color: '#ff3c3c', tags: ['Damage', 'Control', 'Skill Shot'], cooldown: 3.5,
-        desc: 'Throw the trident a great distance. It pushes any opponent it touches while continuously damaging them, then reappears in your hand after a second.',
+        desc: 'Throw the trident far. It pushes and keeps damaging anyone it touches.',
         fire(ctx) { const dir = Vec2.clone(ctx.dir); throwWeapon(ctx, { speed: 22, w: 2.6, h: 0.2, life: 1, hide: 1, damage: DMG.low, push: 20, pierce: true, tick: true, hitEvery: 0.15, onHit: (p, t) => t.addVelocity(Vec2.mul(dir, 1.5)) }); },
       },
       {
         id: 'blue', name: 'Whirlpool Surf', color: '#3c8cff', tags: ['AoE', 'Control', 'Mobility'], cooldown: 3.5,
-        desc: 'Surf forward on a large whirlpool for 1 s, dragging nearby opponents along and damaging them. Aim up to use it as recovery.',
+        desc: 'Surf forward on a whirlpool for 1 s, dragging enemies along. Aim up to recover.',
         fire(ctx) {
           const { user } = ctx;
           dash(ctx, 12, 1, { gravity: false });
@@ -617,7 +617,7 @@ export const SPECIAL = {
       },
       {
         id: 'purple', name: 'Fish Missile', color: '#b06bff', tags: ['Homing', 'Damage', 'Summon'], cooldown: 3.5,
-        desc: 'Summon a fish missile that rises for 1 s, then locks on and accelerates at the target. Easily pushed off course, and it has a platform on top you can stand on.',
+        desc: 'Summon a fish missile that rises, then locks on to the target. You can stand on it.',
         fire(ctx) {
           shoot(ctx, { pos: Vec2.add(ctx.user.center, v2(ctx.user.facing * 1.5, -1)), dir: v2(0, 1), speed: 3, r: 0.4, life: 4, damage: DMG.med, push: 40, pierce: true, hitEvery: 0.5, terrain: 'pass', style: 'fish',
             onUpdate: (p) => { if (p.age > 1) { const foe = ctx.engine.foeOf(ctx.user); if (foe?.alive) p.body.setLinearVelocity(Vec2.add(Vec2.mul(p.vel, 0.94), Vec2.mul(unit(Vec2.sub(foe.center, p.pos)), 1.1))); } } });
@@ -633,7 +633,7 @@ export const SPECIAL = {
     abilities: [
       {
         id: 'red', name: 'Water Stream', color: '#3c8cff', tags: ['Damage', 'Mobility'], cooldown: 4,
-        desc: 'Shoot a gravity-arced water stream where the stick points for 4 s, dealing decent damage. Aiming down propels you upward.',
+        desc: 'Spray an arcing water stream for 4 s. Aim down to propel yourself up.',
         fire(ctx) {
           watch(ctx, 4, (w, dt) => {
             w.data.t = (w.data.t ?? 0) - dt;
@@ -655,7 +655,7 @@ export const SPECIAL = {
       },
       {
         id: 'pink', name: 'Umbrella Layer', color: '#ff6bd8', tags: ['Defense', 'Damage'], cooldown: 4,
-        desc: 'The umbrella opens into a spinning protective layer around you that blocks attacks and hurts opponents. It angles toward where you face.',
+        desc: 'Open the umbrella into a spinning shield that blocks attacks and hurts enemies.',
         fire(ctx) {
           const { user } = ctx;
           user.setWeaponScale(1.7);
@@ -673,7 +673,7 @@ export const SPECIAL = {
     summary: 'Builds floating turrets that fire normal bullets.',
     abilities: [{
       id: 'turret', name: 'Turret', color: '#ffb02e', tags: ['Summon', 'Zoning'], cooldown: 3,
-      desc: 'Place a gravity-free turret on the wrench head. It shoots every 1.5 s, slowly drifts toward the enemy and survives 4 hits (white → pink → orange → red). Max 2; a third replaces the oldest.',
+      desc: 'Place a floating turret that drifts toward the enemy and fires every 1.5 s. Survives 4 hits; max 2.',
       fire(ctx) {
         const { user } = ctx;
         user.statusData.turrets = (user.statusData.turrets ?? []).filter((t) => t.alive);

@@ -29,6 +29,104 @@ function trail(c, e) {
   c.stroke();
 }
 
+// Bloodlust v35 (design-reference/blood_magic.jpg): a sphere of swirling blood, darker at the rim,
+// bright veins churning inside and tendrils hanging off it. `a` scales its opacity (Crimson Staff's
+// Bloodpact uses it see-through); `down` is the local direction the tendrils hang toward.
+function bloodSphere(c, r, t, a = 1, down = [0, -1]) {
+  c.save();
+  c.globalAlpha *= a;
+  const [dx, dy] = down;
+  // tendrils and drips
+  c.lineCap = 'round';
+  for (let i = 0; i < 5; i++) {
+    const off = (i - 2) * 0.32 * r, len = r * (0.5 + ((i * 37) % 5) * 0.12) * (0.85 + 0.15 * Math.sin(t * 4 + i));
+    const px = -dy, py = dx; // across the hanging direction
+    const x0 = dx * r * 0.8 + px * off, y0 = dy * r * 0.8 + py * off;
+    const sway = Math.sin(t * 3 + i * 1.7) * r * 0.12;
+    c.strokeStyle = i % 2 ? '#8a0a1e' : '#c8102e'; c.lineWidth = r * (0.14 - i * 0.012);
+    c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(x0 + dx * len * 0.5 + px * sway, y0 + dy * len * 0.5 + py * sway, x0 + dx * len, y0 + dy * len); c.stroke();
+    disc(c, x0 + dx * (len + r * 0.12), y0 + dy * (len + r * 0.12), r * 0.06, '#e0142f', null);
+  }
+  glowOn(c, '#ff1a3a', 18);
+  const g = c.createRadialGradient(-r * 0.25, r * 0.25, r * 0.1, 0, 0, r);
+  g.addColorStop(0, '#ff4a4a');
+  g.addColorStop(0.55, '#c8102e');
+  g.addColorStop(1, '#5a0010');
+  disc(c, 0, 0, r, g, null);
+  glowOff(c);
+  // churning veins
+  c.save();
+  c.beginPath(); c.arc(0, 0, r * 0.96, 0, Math.PI * 2); c.clip();
+  for (let i = 0; i < 6; i++) {
+    const a0 = t * (1.4 + i * 0.25) + i * 1.05;
+    c.strokeStyle = i % 2 ? 'rgba(255,110,110,0.7)' : 'rgba(110,0,20,0.6)'; c.lineWidth = r * 0.07;
+    c.beginPath();
+    c.moveTo(Math.cos(a0) * r * 0.9, Math.sin(a0) * r * 0.9);
+    c.bezierCurveTo(Math.cos(a0 + 1.4) * r * 0.2, Math.sin(a0 + 1.4) * r * 0.6, Math.cos(a0 + 2.4) * r * 0.5, Math.sin(a0 + 2.6) * r * 0.1, Math.cos(a0 + 3.2) * r * 0.85, Math.sin(a0 + 3.2) * r * 0.85);
+    c.stroke();
+  }
+  c.restore();
+  c.strokeStyle = 'rgba(255,140,140,0.55)'; c.lineWidth = r * 0.05;
+  c.beginPath(); c.arc(0, 0, r * 0.94, 0, Math.PI * 2); c.stroke();
+  disc(c, -r * 0.35, r * 0.38, r * 0.16, 'rgba(255,220,220,0.45)', null);
+  c.restore();
+}
+
+// Hemograsp's hand (design-reference/hemograsp_shoot .png, hemograsp_grabbed.png): a severed,
+// semi-realistic hand seen from the back, brown skin with knuckle creases, a bloody stump at the
+// wrist (toward −x), fingers reaching toward +x. close 0..1: open and spread (flying) → curled
+// into a claw (grabbing). s: about half the hand's length.
+function bloodHand(c, s, close = 0, t = 0) {
+  const skin = '#9a6440', shade = '#6e4228', line = '#3a2214', hi = '#c08a62';
+  c.save();
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  // blood dripping off the stump
+  for (let i = 0; i < 3; i++) {
+    const k = (t * 1.6 + i / 3) % 1;
+    disc(c, -s * (0.85 + k * 0.5), (i - 1) * s * 0.18, s * 0.05 * (1 - k * 0.6), alpha('#b0102a', 1 - k), null);
+  }
+  // fingers (drawn under the back of the hand): base y, length, outward spread
+  const fingers = [[-0.27, 0.62, -0.32], [-0.09, 0.74, -0.1], [0.09, 0.72, 0.1], [0.27, 0.6, 0.3]];
+  const finger = (bx, by, len, spread, w) => {
+    const a1 = spread * (1 + close * 0.6);
+    const l1 = len * s * 0.6, l2 = len * s * (0.55 - close * 0.05);
+    const mx = bx + Math.cos(a1) * l1, my = by + Math.sin(a1) * l1;
+    const a2 = a1 - Math.sign(spread || 0.01) * close * 1.5 + Math.sin(t * 6 + by) * 0.04 * (1 - close);
+    const tx = mx + Math.cos(a2) * l2, ty = my + Math.sin(a2) * l2;
+    for (const [col, lw] of [[line, w + s * 0.06], [skin, w]]) {
+      c.strokeStyle = col; c.lineWidth = lw;
+      c.beginPath(); c.moveTo(bx, by); c.lineTo(mx, my); c.lineTo(tx, ty); c.stroke();
+    }
+    c.strokeStyle = shade; c.lineWidth = s * 0.025; // knuckle crease
+    c.beginPath(); c.moveTo(mx - Math.sin(a1) * w * 0.35, my + Math.cos(a1) * w * 0.35); c.lineTo(mx + Math.sin(a1) * w * 0.35, my - Math.cos(a1) * w * 0.35); c.stroke();
+    c.strokeStyle = alpha(hi, 0.7); c.lineWidth = s * 0.03;
+    c.beginPath(); c.moveTo(bx, by + w * 0.2); c.lineTo(mx, my + w * 0.2); c.stroke();
+    disc(c, tx, ty, w * 0.32, '#d9b39a', null); // nail
+  };
+  for (const [y, len, spread] of fingers) finger(s * 0.12, y * s, len, spread, s * 0.135);
+  // thumb, off the side of the hand
+  finger(-s * 0.2, s * 0.3, 0.55, 0.6, s * 0.155);
+  // back of the hand: narrow at the wrist, wide across the knuckles
+  c.fillStyle = skin; c.strokeStyle = line; c.lineWidth = s * 0.06;
+  c.beginPath();
+  c.moveTo(-s * 0.78, -s * 0.24);
+  c.quadraticCurveTo(-s * 0.3, -s * 0.3, s * 0.18, -s * 0.38);
+  c.quadraticCurveTo(s * 0.3, 0, s * 0.18, s * 0.38);
+  c.quadraticCurveTo(-s * 0.3, s * 0.3, -s * 0.78, s * 0.24);
+  c.closePath(); c.fill(); c.stroke();
+  // tendons and shading
+  const g = c.createLinearGradient(0, -s * 0.38, 0, s * 0.38);
+  g.addColorStop(0, alpha(hi, 0.45)); g.addColorStop(0.5, 'rgba(0,0,0,0)'); g.addColorStop(1, alpha(shade, 0.6));
+  c.fillStyle = g; c.fill();
+  c.strokeStyle = alpha(shade, 0.8); c.lineWidth = s * 0.03;
+  for (const y of [-0.24, -0.08, 0.08, 0.24]) { c.beginPath(); c.moveTo(-s * 0.45, y * s * 0.6); c.quadraticCurveTo(-s * 0.1, y * s * 0.85, s * 0.14, y * s); c.stroke(); }
+  // the bloody stump
+  c.fillStyle = '#c8102e'; c.strokeStyle = '#5a0612'; c.lineWidth = s * 0.04;
+  c.beginPath(); c.ellipse(-s * 0.78, 0, s * 0.09, s * 0.25, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+  disc(c, -s * 0.8, -s * 0.06, s * 0.05, '#ff6a7a', null);
+  c.restore();
+}
+
 const PROJ = {
   orb(c, e) { glowOn(c, e.color); disc(c, 0, 0, e.r, e.color, null); disc(c, 0, 0, e.r * 0.5, '#ffffff', null); glowOff(c); },
   bubble(c, e) { disc(c, 0, 0, e.r, alpha(e.color, 0.35), e.color, 0.05); disc(c, -e.r * 0.35, e.r * 0.35, e.r * 0.2, 'rgba(255,255,255,0.7)', null); },
@@ -103,6 +201,23 @@ const PROJ = {
   bomb(c, e) { disc(c, 0, 0, e.r, e.color ?? '#30343e'); disc(c, -e.r * 0.3, e.r * 0.3, e.r * 0.2, 'rgba(255,255,255,0.4)', null); glowOn(c, '#ffb02e'); disc(c, 0, e.r + 0.08, 0.06, Math.random() > 0.5 ? '#ffe23c' : '#ff6a2a', null); glowOff(c); },
   megabomb(c, e) { glowOn(c, e.color, 22); disc(c, 0, 0, e.r, '#2a6bd8'); disc(c, 0, 0, e.r * 0.6, alpha('#9ff3ff', 0.7), null); glowOff(c); },
   banana(c) { c.beginPath(); c.arc(0, -0.15, 0.3, 0.3, Math.PI - 0.3); c.strokeStyle = O; c.lineWidth = 0.18; c.stroke(); c.strokeStyle = '#ffe23c'; c.lineWidth = 0.12; c.stroke(); },
+  // Bloodlust v35: Blood Magic's bolt, Bloodclot and Hemograsp's hand; Crimson Staff's bolt.
+  bloodbolt(c, e) {
+    glowOn(c, '#ff1a3a', 12);
+    c.fillStyle = '#c8102e'; c.beginPath(); c.moveTo(e.r * 1.6, 0); c.quadraticCurveTo(0, e.r * 1.1, -e.r * 1.4, 0); c.quadraticCurveTo(0, -e.r * 1.1, e.r * 1.6, 0); c.fill();
+    glowOff(c);
+    disc(c, e.r * 0.4, 0, e.r * 0.45, '#ff8a8a', null);
+  },
+  // (local frame: +x is the way it flies, so the tendrils stream back along −x)
+  bloodclot(c, e) { bloodSphere(c, e.r, e.age, 1, [-1, 0]); },
+  hand(c, e) { bloodHand(c, e.r * 1.4, 0, e.age); },
+  crimsonbolt(c, e) {
+    glowOn(c, '#ff2d4a', 14);
+    c.fillStyle = '#ff2d4a'; c.fillRect(-0.7, -e.r * 0.6, 1.0, e.r * 1.2);
+    glowOff(c);
+    c.fillStyle = '#ffe0e4'; c.fillRect(-0.4, -e.r * 0.25, 0.7, e.r * 0.5);
+    disc(c, 0.3, 0, e.r * 0.9, '#ffffff', null);
+  },
   // Bloodlust (v23): Rose's spiky ball, its thorns and the leaping rose.
   spikeball(c, e) {
     c.fillStyle = '#3d5e2c'; c.strokeStyle = O; c.lineWidth = 0.03;
@@ -214,6 +329,53 @@ const ZONE = {
     sigil(col, 0.07);
     for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; disc(c, Math.cos(a) * r * 1.2, Math.sin(a) * r * 1.2, 0.07, col, O, 0.03); }
     glowOff(c);
+    c.restore();
+  },
+  // Bloodlust v35. Bloodclot's pool: a churning disc of blood, spattering, fading as it ends.
+  bloodpool(c, z, r) {
+    const k = Math.min(1, z.age / 0.12), fade = Math.min(1, Math.max(0, z.life) / 0.25 + 0.2);
+    c.globalAlpha *= fade;
+    const g = c.createRadialGradient(0, 0, r * 0.1, 0, 0, r * k);
+    g.addColorStop(0, 'rgba(255,60,70,0.55)');
+    g.addColorStop(0.7, 'rgba(200,16,46,0.4)');
+    g.addColorStop(1, 'rgba(90,0,16,0.15)');
+    disc(c, 0, 0, r * k, g, alpha('#e0142f', 0.8), 0.06);
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.7 + z.age * (i % 2 ? 2.2 : -1.6), d = r * k * (0.3 + ((i * 29) % 7) / 10);
+      disc(c, Math.cos(a) * d, Math.sin(a) * d, 0.12 + (i % 3) * 0.05, alpha(i % 2 ? '#ff3a4f' : '#7a0618', 0.75), null);
+    }
+  },
+  // Hemograsp: the hand clamped round the fighter, fingers closed, gently squeezing.
+  grasp(c, z) {
+    const close = Math.min(1, z.age / 0.15);
+    c.save();
+    // clamped down over the fighter from above, wrist up, fingers clawed round their body
+    // (v35.1: twice the size, the hemograsp_grabbed.png pose)
+    const size = 3 + Math.sin(z.age * 12) * 0.08;
+    c.rotate(-Math.PI / 2 + Math.sin(z.age * 9) * 0.04);
+    c.translate(-size * 0.15, 0);
+    c.globalAlpha *= Math.min(1, Math.max(0, z.life) / 0.2);
+    bloodHand(c, size, close, z.age);
+    c.restore();
+  },
+  // Crimson Staff's Bloodpact: Bloodclot's sphere, see-through, wrapped round the shielded fighter.
+  pactbubble(c, z, r) {
+    const pop = Math.min(1, z.age / 0.15), fade = Math.min(1, Math.max(0, z.life) / 0.3);
+    bloodSphere(c, r * pop, z.age, 0.32 * fade);
+  },
+  // Siphon: a drop of blood hanging over the fighter's head, slowly draining with dripping streaks.
+  siphon(c, z, r) {
+    const fade = Math.min(1, z.age / 0.2, Math.max(0, z.life) / 0.3);
+    c.save(); c.globalAlpha *= fade;
+    c.strokeStyle = alpha('#c8102e', 0.6); c.lineWidth = 0.06; c.setLineDash([0.18, 0.14]);
+    c.beginPath(); c.arc(0, 0, r * 1.25, z.age * 1.5, z.age * 1.5 + Math.PI * 2); c.stroke(); c.setLineDash([]);
+    c.translate(0, 2.4);
+    glowOn(c, '#ff1a3a', 10);
+    c.fillStyle = '#c8102e'; c.strokeStyle = O; c.lineWidth = 0.05;
+    c.beginPath(); c.moveTo(0, 0.38); c.bezierCurveTo(0.08, 0.2, 0.24, 0.04, 0.24, -0.1); c.arc(0, -0.1, 0.24, 0, Math.PI, true); c.bezierCurveTo(-0.24, 0.04, -0.08, 0.2, 0, 0.38); c.fill(); c.stroke();
+    glowOff(c);
+    disc(c, -0.08, -0.04, 0.06, 'rgba(255,220,220,0.6)', null);
+    for (let i = 0; i < 2; i++) { const k = (z.age * 1.2 + i * 0.5) % 1; disc(c, (i ? 0.06 : -0.05), -0.4 - k * 0.6, 0.05 * (1 - k), alpha('#e0142f', 1 - k), null); }
     c.restore();
   },
   // Rose's Vinely Execute: thorny vines spiralling in around the fighter.

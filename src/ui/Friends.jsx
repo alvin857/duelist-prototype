@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { equip, loadProfile, useAccount } from '../account/account.js';
-import { REPORT_REASONS, friendAction, giftsSeen, relation, reportPlayer, statusText, useFriends } from '../account/friends.js';
-import { COSMETIC } from '../game/cosmetics/catalog.js';
+import { REPORT_REASONS, friendAction, giftsSeen, relation, reportPlayer, sendTrade, statusText, tradeAction, tradeItems, useFriends } from '../account/friends.js';
+import { COSMETIC, RARITIES, RARITY_ORDER, SLOT_SINGULAR } from '../game/cosmetics/catalog.js';
 import { Avatar, LevelBadge, ProfileView, useProfile } from './Profile.jsx';
 import { Modal, ModalHead, Seg } from './sleek.jsx';
 import LookPreview from './LookPreview.jsx';
@@ -10,6 +10,8 @@ import LookPreview from './LookPreview.jsx';
 // online lobby), friend requests both ways, and adding someone by name. A friend's row opens their
 // profile. FriendButton is the add / accept / remove button on anyone's profile (leaderboard).
 // v31: Block / Report on profiles, a Blocked tab, Watch for friends in a match, and gift cards.
+// v35.4: trades: a Trade button on every friend opens the trade builder (your cosmetics for theirs),
+// and the Trades tab lists offers you've received (accept / decline) and sent (cancel).
 
 export function FriendButton({ name }) {
   const a = useAccount();
@@ -115,11 +117,105 @@ function AddFriend() {
   );
 }
 
+// ---- v35.4: trades --------------------------------------------------------------------------------
+
+const byRarity = (keys) => keys.filter((k) => COSMETIC[k]).sort((x, y) => RARITY_ORDER.indexOf(COSMETIC[y].rarity) - RARITY_ORDER.indexOf(COSMETIC[x].rarity) || COSMETIC[x].name.localeCompare(COSMETIC[y].name));
+
+// A cosmetic as a small card; pickable when onClick is given.
+function TradeChip({ k, on = false, onClick, disabled = false, count = 1 }) {
+  const c = COSMETIC[k];
+  const body = (
+    <>
+      <span className="tr-art"><LookPreview looks={{ [c.slot]: c.key }} focus={c.slot === 'trail' ? 'full' : c.slot} /></span>
+      <span className="tr-name">{c.name}</span>
+      {count > 1 && <span className="mk-count">×{count}</span>}
+      <small>{RARITIES[c.rarity].name} {SLOT_SINGULAR[c.slot].toLowerCase()}</small>
+    </>
+  );
+  return onClick
+    ? <button className={`tr-chip ${on ? 'on' : ''}`} style={{ '--rar': RARITIES[c.rarity].color }} onClick={onClick} disabled={disabled && !on} aria-pressed={on}>{body}</button>
+    : <span className="tr-chip" style={{ '--rar': RARITIES[c.rarity].color }}>{body}</span>;
+}
+
+function TradeBuilder({ name, onDone }) {
+  const [items, setItems] = useState(null);
+  const [give, setGive] = useState([]);
+  const [want, setWant] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { tradeItems(name).then(setItems, (e) => setError(e.message)); }, [name]);
+  const toggle = (list, setList, k, max) => setList(list.includes(k) ? list.filter((x) => x !== k) : list.length < max ? [...list, k] : list);
+  const send = async () => {
+    setBusy(true); setError('');
+    try { await sendTrade(name, give, want); onDone(true); } catch (e) { setError(e.message); }
+    setBusy(false);
+  };
+  if (!items) return <p className="sl-note">{error || 'Loading…'}</p>;
+  const side = (title, keys, list, setList, empty, copies = {}) => (
+    <section className="tr-side">
+      <h3 className="fr-h">{title} <small>{list.length}/{items.max}</small></h3>
+      {keys.length ? (
+        <div className="tr-grid">
+          {byRarity(keys).map((k) => <TradeChip key={k} k={k} count={1 + (copies[k] ?? 0)} on={list.includes(k)} disabled={list.length >= items.max} onClick={() => toggle(list, setList, k, items.max)} />)}
+        </div>
+      ) : <p className="sl-note">{empty}</p>}
+    </section>
+  );
+  return (
+    <div className="tr-builder">
+      <p className="sl-note">Pick what you’ll give and what you’d like back. {name} gets to accept or decline. Only shop cosmetics can be traded.</p>
+      {side('You give', items.mine, give, setGive, 'You have no shop cosmetics to trade yet.', items.mineCopies)}
+      {side(`You get from ${name}`, items.theirs, want, setWant, `${name} has no shop cosmetics to trade yet.`, items.theirsCopies)}
+      <div className="tr-send">
+        <button className="sl-btn primary" disabled={busy || (!give.length && !want.length)} onClick={send}>
+          {!give.length && !want.length ? 'Pick something' : !want.length ? 'Offer as a gift' : !give.length ? 'Ask for it' : 'Send offer'}
+        </button>
+        <button className="sl-btn" onClick={() => onDone(false)}>Cancel</button>
+      </div>
+      {error && <p className="sl-note warn">{error}</p>}
+    </div>
+  );
+}
+
+function TradeRow({ t, incoming }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const act = async (action) => {
+    setBusy(true); setError('');
+    try { await tradeAction(action, t.id); } catch (e) { setError(e.message); }
+    setBusy(false);
+  };
+  const items = (keys) => (keys.length ? <div className="tr-grid small">{byRarity(keys).map((k) => <TradeChip key={k} k={k} />)}</div> : <p className="sl-note">Nothing</p>);
+  return (
+    <li className="tr-row">
+      <div className="tr-row-head">
+        <b>{incoming ? `${t.with} offers you` : `You offered ${t.with}`}</b>
+        <span className="fr-actions">
+          {incoming ? (
+            <>
+              <button className="sl-btn small primary" disabled={busy || !t.ok} onClick={() => act('accept')}>Accept</button>
+              <button className="sl-btn small" disabled={busy} onClick={() => act('decline')}>Decline</button>
+            </>
+          ) : <button className="sl-btn small" disabled={busy} onClick={() => act('cancel')}>Cancel</button>}
+        </span>
+      </div>
+      <div className="tr-swap">
+        <div><span className="sl-label">You give</span>{items(t.give)}</div>
+        <span className="tr-arrow" aria-hidden="true">⇄</span>
+        <div><span className="sl-label">You get</span>{items(t.get)}</div>
+      </div>
+      {!t.ok && <p className="sl-note warn">This trade can’t go through any more (someone no longer has an item, or already has one).</p>}
+      {error && <p className="sl-note warn">{error}</p>}
+    </li>
+  );
+}
+
 export default function Friends({ onClose, onJoin, onAccount, onWatch }) {
   const a = useAccount();
   const s = useFriends();
   const [tab, setTab] = useState('friends');
   const [viewing, setViewing] = useState(null);
+  const [trading, setTrading] = useState(null); // friend's name: the trade builder
   const [error, setError] = useState('');
   const act = (action, name) => { setError(''); friendAction(action, name).catch((e) => setError(e.message)); };
 
@@ -135,7 +231,21 @@ export default function Friends({ onClose, onJoin, onAccount, onWatch }) {
     );
   }
 
+  if (trading) {
+    return (
+      <Modal onClose={onClose} className="fr-panel tr-panel" label={`Trade with ${trading}`}>
+        <header className="sl-panel-head">
+          <button className="sl-btn small" onClick={() => setTrading(null)}>‹ Friends</button>
+          <button className="sl-x" onClick={onClose} aria-label="Close">✕</button>
+        </header>
+        <h2 className="sl-title">Trade with {trading}</h2>
+        <TradeBuilder name={trading} onDone={(sent) => { setTrading(null); if (sent) setTab('trades'); }} />
+      </Modal>
+    );
+  }
+
   const online = s.friends.filter((f) => f.status !== 'offline').length;
+  const trades = s.trades ?? { incoming: [], outgoing: [] };
   return (
     <Modal onClose={onClose} className="fr-panel" label="Friends">
       <ModalHead kicker="Social" title="Friends" onClose={onClose} />
@@ -151,6 +261,9 @@ export default function Friends({ onClose, onJoin, onAccount, onWatch }) {
             <button role="tab" aria-selected={tab === 'requests'} className={tab === 'requests' ? 'on' : ''} onClick={() => setTab('requests')}>
               Requests {s.incoming.length > 0 && <i className="fr-count">{s.incoming.length}</i>}
             </button>
+            <button role="tab" aria-selected={tab === 'trades'} className={tab === 'trades' ? 'on' : ''} onClick={() => setTab('trades')}>
+              Trades {trades.incoming.length > 0 && <i className="fr-count">{trades.incoming.length}</i>}
+            </button>
             <button role="tab" aria-selected={tab === 'blocked'} className={tab === 'blocked' ? 'on' : ''} onClick={() => setTab('blocked')}>Blocked</button>
           </div>
           <AddFriend />
@@ -164,11 +277,20 @@ export default function Friends({ onClose, onJoin, onAccount, onWatch }) {
                     <Person key={f.name} p={f} status={f.status} onOpen={() => setViewing(f.name)}>
                       {f.room && <button className="sl-btn small primary" onClick={() => onJoin(f.room)}>Join</button>}
                       {!f.room && f.watch && onWatch && <button className="sl-btn small" onClick={() => onWatch(f.watch)}>Watch</button>}
+                      <button className="sl-btn small" onClick={() => setTrading(f.name)}>Trade</button>
                     </Person>
                   ))}
                 </ul>
               </>
             ) : <p className="sl-note fr-empty">{s.loaded ? 'No friends yet. Add someone by name, or tap a player on the leaderboard.' : 'Loading…'}</p>
+          ) : tab === 'trades' ? (
+            <>
+              <h3 className="fr-h">Received</h3>
+              {trades.incoming.length ? <ul className="tr-list">{trades.incoming.map((t) => <TradeRow key={t.id} t={t} incoming />)}</ul> : <p className="sl-note">No trade offers right now. Start one with the Trade button next to a friend.</p>}
+              <h3 className="fr-h">Sent</h3>
+              {trades.outgoing.length ? <ul className="tr-list">{trades.outgoing.map((t) => <TradeRow key={t.id} t={t} />)}</ul> : <p className="sl-note">Nothing waiting.</p>}
+              <p className="sl-note">Offers last 7 days.</p>
+            </>
           ) : tab === 'blocked' ? (
             <>
               <p className="sl-note">Blocked players can’t add you, invite you, join or watch your rooms, and you won’t see their quick-chat.</p>

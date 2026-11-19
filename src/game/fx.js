@@ -40,8 +40,8 @@ class Entity {
 // ---------------------------------------------------------------------------------------------
 // Projectile: a planck body (sensor unless `solid`) that never touches its owner's group.
 // Options: pos, vel, r | w,h, gravity, life, damage, push, solid, bounce, terrain ('stop'|'pass'|
-// 'explode'|'stick'|'die'|'bounce'), pierce, hitEvery, homing, returnAfter, blockable ('destroy'|
-// 'deflect'|false), hitsProjectiles, style, color, spin, onHit, onTerrain, onExpire, onUpdate,
+// 'explode'|'stick'|'die'|'bounce'), pierce, hitEvery, homing, returnAfter, blockable (false: not
+// even a Lollipop catches it; v35.2: weapons no longer block shots otherwise), hitsProjectiles, style, color, spin, onHit, onTerrain, onExpire, onUpdate,
 // blast ({ r, damage, push, ... } explosion on expiry, credited to whoever owns it then),
 // reflectable (false: reflectors cannot take it over), minHitSpeed (no damage when slower).
 export class Projectile extends Entity {
@@ -150,10 +150,13 @@ export class Projectile extends Entity {
           continue;
         }
         if (o.onWeapon) { o.onWeapon(this, ud.owner, p); continue; }
-        const block = o.blockable ?? 'destroy';
-        if (block === 'destroy') { this.engine.spark(p, '#ffe680', 6); this.expire('blocked'); }
-        else if (block === 'deflect') this.body.setLinearVelocity(Vec2.mul(this.vel, -0.8));
-        if (block) kit?.onBlock?.(ud.owner, this.engine, p); // (Lollipop's passive)
+        // v35.2: every shot passes through weapons. The one exception left is a weapon whose
+        // passive is built on catching shots (Lollipop's Sugar Shot): it still blocks and charges.
+        if (kit?.onBlock && o.blockable !== false) {
+          this.engine.spark(p, '#ffe680', 6);
+          this.expire('blocked');
+          kit.onBlock(ud.owner, this.engine, p);
+        }
       } else if (ud?.kind === 'ground' || ud?.kind === 'barrier') {
         if (ud.barrier && ud.barrier.owner !== this.owner) ud.barrier.hurt(1);
         if (ud.barrier?.passable?.(this)) continue;
@@ -253,6 +256,9 @@ export class Projectile extends Entity {
 // ---------------------------------------------------------------------------------------------
 // Zone: an area effect checked every step against stickman parts and projectiles.
 // shape: { r } circle | { seg: [a, b], width } capsule | { cone: { dir, angle, range } }
+// Zone styles drawn over the fighters instead of under them (v35: Hemograsp's hand round its catch).
+export const FRONT_ZONES = new Set(['grasp']);
+
 export class Zone extends Entity {
   constructor(engine, owner, o) {
     super(engine, owner);
@@ -261,7 +267,7 @@ export class Zone extends Entity {
     this.delay = o.delay ?? 0;
     this.color = o.color ?? owner.color;
     this.style = o.style ?? 'ring';
-    this.layer = 'back';
+    this.layer = FRONT_ZONES.has(this.style) ? 'front' : 'back';
     this.tickT = 0;
     this.hits = new Map();
     this.p = Vec2.clone(o.pos ?? owner.center);
@@ -516,6 +522,16 @@ export const spread = (ctx, n, deg, o) => {
 };
 
 export const zone = (ctx, o) => new Zone(ctx.engine, ctx.user, o);
+
+// Area over time (v35): a zone that deals `total` damage (in HP, exact) spread evenly over
+// `duration` seconds to every enemy inside it, in `ticks` equal ticks. Stays put at `pos`, or
+// rides along with `follow()`. Other zone options (style, color, push, status, onTouch) pass through.
+export function areaOverTime(ctx, { total, duration = 1, ticks = 10, ...o }) {
+  return new Zone(ctx.engine, ctx.user, {
+    // ticks at 0, d/n, 2d/n … (exactly n of them)
+    life: (duration * (ticks - 0.5)) / ticks, every: duration / ticks, damage: total / 100 / ticks, exact: true, push: 0, ...o,
+  });
+}
 export const barrier = (ctx, o) => new Barrier(ctx.engine, ctx.user, o);
 export const tether = (ctx, o) => new Tether(ctx.engine, ctx.user, o);
 export const summon = (ctx, o) => new Summon(ctx.engine, ctx.user, o);

@@ -78,7 +78,8 @@ const ACT_POSES = {
 //   align   body lines up with a direction (Rocket Impulse head-first, Flying Kick feet-first)
 export const STATUS = ['stun', 'bind', 'freeze', 'slow', 'float', 'fly', 'invuln', 'trip', 'shrink', 'enlarge',
   'giant', 'dash', 'parry', 'sticky', 'hidden', 'spin', 'car', 'pogo', 'slam', 'glide', 'wallride', 'hover', 'swing', 'bash', 'strike', 'launched', 'ball', 'align',
-  'instinct']; // instinct (v23, Claws' Primal Instinct): glowing eyes, faster toward the weakened foe
+  'instinct', // instinct (v23, Claws' Primal Instinct): glowing eyes, faster toward the weakened foe
+  'siphon']; // siphon (v35, Crimson Staff): takes 1.5× damage
 
 
 const INPUT_BUFFER = 0.15;
@@ -386,7 +387,7 @@ export class Stickman {
 
   // Multipliers used by the engine when this stickman takes / deals damage.
   get damageTakenMul() {
-    return (this.has('shrink') ? 1.5 : 1) * (this.has('enlarge') ? 1.3 : 1);
+    return (this.has('shrink') ? 1.5 : 1) * (this.has('enlarge') ? 1.3 : 1) * (this.has('siphon') ? 1.5 : 1);
   }
 
   get damageDealtMul() {

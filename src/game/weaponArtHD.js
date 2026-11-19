@@ -746,6 +746,98 @@ export const HD = {
     if (rdy) { glow(c, rdy, 14); circle(c, 0, -1.42, 0.04, rdy); noGlow(c); }
   },
 
+  // ---- Bloodlust v35 ----
+  // Blood Magic (design-reference/blood_magic.jpg): no object, just blood magic gathered at the
+  // hand: a dark crimson glow, droplets orbiting in streaks and drips falling away. Animated (t),
+  // so it is redrawn every frame; the core takes the ready ability's colour.
+  bloodMagic(c, team, rdy, t = 0) {
+    c.save();
+    c.scale(2, 2); // (v35.1: twice the size)
+    const cy = -0.16;
+    const dot = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
+    const g = c.createRadialGradient(0, cy, 0.02, 0, cy, 0.38);
+    g.addColorStop(0, 'rgba(255,90,100,0.85)');
+    g.addColorStop(0.45, 'rgba(200,16,46,0.5)');
+    g.addColorStop(1, 'rgba(120,0,20,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(0, cy, 0.38, 0, TAU); c.fill();
+    // blood streaks swirling round the hand
+    c.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      const a = t * (3 + (i % 3)) + (i * TAU) / 6, r = 0.14 + (i % 3) * 0.06;
+      const pt = (da) => [Math.cos(a - da) * r, cy + Math.sin(a - da) * r * 0.8];
+      c.strokeStyle = i % 2 ? 'rgba(224,20,47,0.9)' : 'rgba(138,10,30,0.9)'; c.lineWidth = 0.03 + (i % 2) * 0.015;
+      c.beginPath(); const [x0, y0] = pt(0.9); c.moveTo(x0, y0);
+      for (let k = 1; k <= 6; k++) { const [x, y] = pt(0.9 - k * 0.15); c.lineTo(x, y); }
+      c.stroke();
+      const [hx, hy] = pt(0);
+      dot(hx, hy, 0.032, '#ff3a4f');
+    }
+    // drips falling from the hand (the weapon frame points up the arm, so they fall toward +y)
+    for (let i = 0; i < 4; i++) {
+      const k = (t * 0.9 + i / 4) % 1;
+      c.globalAlpha = 1 - k;
+      c.fillStyle = '#b0102a';
+      c.beginPath(); c.ellipse(Math.sin(i * 2.3) * 0.16, cy + 0.12 + k * 0.42, 0.024, 0.04, 0, 0, TAU); c.fill();
+      c.globalAlpha = 1;
+    }
+    glow(c, rdy ?? '#ff1a3a', 16);
+    dot(0, cy, 0.075, rdy ?? '#ff4f6a');
+    noGlow(c);
+    dot(-0.02, cy + 0.02, 0.03, 'rgba(255,230,230,0.8)');
+    c.restore();
+  },
+
+  // Crimson Staff (design-reference/Crimson_Staff.webp): a black, gently twisting shaft with
+  // leather binding under the head, a cluster of dark red roses, and a glossy red crescent horn
+  // wound with black ribbon. The hearts of the roses light up in the ready ability's colour.
+  crimsonStaff(c, team, rdy) {
+    const black = '#22222a';
+    // twisting shaft
+    shape(c, () => {
+      c.moveTo(-0.05, 0.3);
+      c.bezierCurveTo(-0.1, -0.3, 0.06, -0.7, -0.02, -1.0);
+      c.bezierCurveTo(-0.09, -1.2, 0.0, -1.35, -0.05, -1.5);
+      c.lineTo(0.05, -1.5);
+      c.bezierCurveTo(0.1, -1.35, 0.01, -1.2, 0.08, -1.0);
+      c.bezierCurveTo(0.16, -0.7, 0.0, -0.3, 0.05, 0.3);
+    }, black, 0.04, [-0.1, 0.16]);
+    wrap(c, -0.065, 0.065, 0.12, -0.12, team, 0.08); // team-coloured grip
+    // leather binding under the head
+    rect(c, -0.075, -1.3, 0.085, -1.55, '#2e2a2c');
+    c.strokeStyle = 'rgba(255,255,255,0.18)'; c.lineWidth = 0.015;
+    for (let y = -1.33; y > -1.55; y -= 0.05) { c.beginPath(); c.moveTo(-0.07, y); c.lineTo(0.08, y - 0.025); c.stroke(); }
+    // crescent horn: from behind the roses, curving up and over to the right
+    const horn = '#e8261e';
+    shape(c, () => {
+      c.moveTo(-0.16, -1.62);
+      c.bezierCurveTo(-0.34, -1.95, -0.2, -2.38, 0.38, -2.42);
+      c.bezierCurveTo(0.0, -2.28, -0.1, -2.0, 0.04, -1.66);
+    }, horn, 0.04, [-0.3, 0.38]);
+    c.strokeStyle = O; c.lineWidth = 0.035;
+    for (const [x, y] of [[-0.24, -1.78], [-0.24, -1.94], [-0.19, -2.1], [-0.08, -2.24], [0.08, -2.33]]) {
+      c.beginPath(); c.moveTo(x - 0.06, y + 0.05); c.lineTo(x + 0.1, y - 0.06); c.stroke();
+    }
+    c.fillStyle = 'rgba(255,255,255,0.5)'; c.beginPath(); c.ellipse(-0.17, -1.95, 0.02, 0.12, 0.1, 0, TAU); c.fill();
+    // the small back horn on the right
+    shape(c, () => { c.moveTo(0.18, -1.6); c.quadraticCurveTo(0.34, -1.72, 0.36, -1.9); c.quadraticCurveTo(0.28, -1.74, 0.12, -1.66); }, horn, 0.035, [0.12, 0.36]);
+    // leaves and buds
+    for (const [x, y, a] of [[-0.28, -1.58, -0.6], [0.3, -1.52, 0.5], [0.05, -1.82, 0.1]]) ellipse(c, x, y, 0.07, 0.14, '#3d5e2c', a);
+    for (const [x, y] of [[-0.3, -1.8], [0.34, -1.62]]) { ellipse(c, x, y, 0.055, 0.08, '#9a0f22'); poly(c, [[x - 0.05, y + 0.05], [x, y + 0.11], [x + 0.05, y + 0.05]], '#4f7a3a'); }
+    // the rose cluster
+    const rose = (x, y, r) => {
+      circle(c, x, y, r, '#8e0d1f');
+      c.strokeStyle = '#5a0612'; c.lineWidth = 0.022;
+      c.beginPath(); c.arc(x, y, r * 0.65, 0.4, 5.3); c.stroke();
+      c.beginPath(); c.arc(x + r * 0.08, y - r * 0.05, r * 0.32, 1.2, 6.1); c.stroke();
+      if (rdy) glow(c, rdy, 12);
+      circle(c, x + r * 0.05, y - r * 0.02, r * 0.18, rdy ?? '#c81a32');
+      noGlow(c);
+    };
+    rose(-0.16, -1.6, 0.15);
+    rose(0.17, -1.58, 0.14);
+    rose(0.0, -1.7, 0.16);
+  },
+
   // ---- Bloodlust set (v23) ----
   // Rose (design-reference/rose.jpeg): layered red petals on a thorny stem with two leaves, a
   // ribbon in the team colour; the heart of the bloom lights up in the ready ability's colour.

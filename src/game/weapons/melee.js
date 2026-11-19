@@ -19,7 +19,7 @@ export const MELEE = {
     summary: 'A double-bladed labrys. Releasing the stick launches you upward, then you plummet and explode on landing.',
     abilities: [{
       id: 'crash', name: 'Axe Crash', color: '#ff5a3c', tags: ['Burst', 'Knockback'], cooldown: 4,
-      desc: 'Drop your momentum and fly up twice as high as before, the axe raised over your head, then slam down until you touch a surface. The impact explodes in a huge blast (twice the old radius) for 18 damage and high knockback.',
+      desc: 'Leap high with the axe overhead, then slam down. The landing explodes in a huge blast with high knockback.',
       dmg: '18',
       fire(ctx) {
         const { user } = ctx;
@@ -151,7 +151,7 @@ export const MELEE = {
       dual: [{ hand: 'handL', pieces: blade(1.6, 0.06, P.saber, 0.28), art: 'saber' }, { hand: 'handR', pieces: blade(1.6, 0.06, P.saber, 0.28), art: 'saber' }],
       staff: main([{ hx: 0.06, hy: 1.4, cy: 0.2, hit: P.saber }, grip(0.3)], { art: 'saberstaff' }),
     },
-    summary: 'Two team-coloured lightsabers: quick whole-arm slashes and a five-bolt Electric Discharge that cuts through terrain and weapons.',
+    summary: 'Two team-coloured lightsabers: quick whole-arm slashes and a five-bolt Electric Discharge that cuts through terrain.',
     primary: {
       name: 'Form Swap', cooldown: 0.4,
       fire(ctx) {
@@ -184,7 +184,7 @@ export const MELEE = {
     summary: 'A spiked ball on a chain. Its single ability anchors the head in place with a big shockwave, leaving you hanging from the handle.',
     abilities: [{
       id: 'lock', name: 'Anchor Lock', color: '#b06bff', tags: ['Knockback', 'Mobility', 'AoE'], cooldown: 3, dmg: '6',
-      desc: 'Pin the flail head where it is with a big shockwave (6 damage, twice the old radius). The chain lets out and you swing from the handle around the anchored head: stall mid-air or swing round to change direction.',
+      desc: 'Pin the flail head in place with a shockwave, then swing around it on the chain to stall or change direction.',
       fire(ctx) {
         const { user } = ctx;
         const head = user.chainBody;
@@ -285,7 +285,7 @@ export const MELEE = {
     abilities: [
       {
         id: 'dragon', name: 'Dragon', color: '#3c8cff', tags: ['Summon', 'Control', 'Knockback'], cooldown: 3.5,
-        desc: 'Release a dragon for 2.5 seconds that flies toward your cursor (or where you aim), homing in on enemies it passes close to. Its head and its whole body bite, dealing solid damage and knockback, and it flies straight past weapons.',
+        desc: 'Release a dragon for 2.5 s that flies toward your aim and homes in on nearby enemies, straight past weapons.',
         fire(ctx) {
           const { user, engine } = ctx;
           const SPEED = 17;
@@ -329,7 +329,7 @@ export const MELEE = {
     name: 'Lance', category: 'melee', hit: P.lance, select: 'random',
     attach: main([{ hx: 0.06, hy: 1.3, cy: 1.0, hit: P.lanceHandle }, { hx: 0.16, hy: 0.4, cy: 2.5, hit: P.lance }]),
     summary: 'A long jousting lance that thrusts from the elbow, fires a big electric orb through anything, and parries melee hits coming from where it points.',
-    passiveDesc: 'Parry: a melee hit from the direction the lance is pointing is parried (no damage), bumping the attacker back. Ready again after 6 s.',
+    passiveDesc: 'Parry: melee hits from where the lance points are blocked and the attacker is bumped back. 6 s cooldown.',
     abilities: [
       {
         id: 'orb', name: 'Electric Orb', color: '#3cd8ff', tags: ['Control', 'Stun'], cooldown: 4,
@@ -413,7 +413,7 @@ export const MELEE = {
     abilities: [
       {
         id: 'red', name: 'Loose Chuck', color: '#ff3c3c', tags: ['Skill Shot', 'Versatile'], cooldown: 5,
-        desc: 'One nunchuck loosens and boosts you in its direction, letting you whip it at long range for 4.5 s. You must swing it yourself.',
+        desc: 'One nunchuck comes loose and boosts you along. Whip it at long range for 4.5 s.',
         fire(ctx) {
           const { user } = ctx;
           user.addVelocity(Vec2.mul(ctx.dir, 10));
@@ -450,7 +450,7 @@ export const MELEE = {
     abilities: [
       {
         id: 'stone', name: 'Stone', color: '#9aa3ad', tags: ['Defense', 'Zoning'], cooldown: 3, dmg: '4 every 0.3 s (spike)',
-        desc: 'Place a big stone block that stops bullets, has a team-coloured spike underneath (4 damage every 0.3 s) and works as a stepping platform. It breaks after a few hits.',
+        desc: 'Place a stone block with a spike underneath. It stops bullets, works as a platform and breaks after a few hits.',
         fire(ctx) {
           const b = placeBlock(ctx, { style: 'stone', hp: 5, life: 8 });
           zone(ctx, { follow: () => Vec2.add(b.pos, v2(0, -0.8 * BLOCK)), r: 0.55 * BLOCK, life: 8, every: 0.3, damage: 0.04, exact: true, push: 45, style: 'none' });
@@ -532,7 +532,7 @@ export const MELEE = {
     summary: 'A reaper\'s scythe, held backwards, that fires big returning soul orbs.',
     abilities: [{
       id: 'soul', name: 'Soul Orb', color: '#9a6bff', tags: ['Skill Shot', 'Damage', 'Control', 'AoE'], cooldown: 6, dmg: '5 every 0.125 s',
-      desc: 'Fire a big, very fast soul orb that passes through terrain and weapons, hurting enemies it touches (5 damage every 0.125 s). At max distance it flies back to the Scythe, dragging caught enemies along.',
+      desc: 'Fire a fast soul orb through terrain. It hurts what it touches, then flies back, dragging enemies with it.',
       fire(ctx) {
         const { user } = ctx;
         const p = shoot(ctx, { speed: 33, r: 0.525, life: 4, returnAfter: 0.7, returnSpeed: 36, pierce: true, hitEvery: 0.125, tick: true, damage: 0.05, exact: true, push: 8, style: 'soul', color: '#b48cff', trail: 12, blockable: false, reflectable: false, terrain: 'pass' });
@@ -550,7 +550,7 @@ export const MELEE = {
     abilities: [
       {
         id: 'green', name: 'Enlargement', color: '#3cff6a', tags: ['Defense', 'Mobility'], cooldown: 3.5,
-        desc: 'The shield grows bigger and steadier. You can\'t aim it, but it sends projectiles back and stuns whoever it hits. In the air it boosts you up and slows your fall.',
+        desc: 'The shield grows bigger and locks in place. It reflects projectiles, stuns on hit, and slows your fall in the air.',
         fire(ctx) {
           const { user } = ctx;
           user.setWeaponScale(1.9);
@@ -634,7 +634,7 @@ export const MELEE = {
     summary: 'A quarterstaff that extends like the Monkey King\'s Ruyi Jingu Bang, and can call up a clone of its wielder.',
     abilities: [{
       id: 'expand', name: 'Staff Expansion', color: '#ffd23c', tags: ['Zoning', 'Defense', 'Mobility'], cooldown: 3,
-      desc: 'Extend the staff to the second-longest melee reach. Pins enemies, blocks bullets and arrows, and releasing it downward can vault you back to safety.',
+      desc: 'Extend the staff to the second-longest melee reach. Pins enemies, and releasing it downward can vault you back to safety.',
       fire(ctx) {
         ctx.user.setWeaponScale(2.3, 1);
         if (ctx.dir.y < -0.5) ctx.user.addVelocity(v2(0, 9));
@@ -665,7 +665,7 @@ export const MELEE = {
     abilities: [
       {
         id: 'blue', name: 'String Aura', color: '#3c8cff', tags: ['Defense', 'Counter', 'Zoning'], cooldown: 4,
-        desc: 'Create a zone around you; anything entering it (enemies, weapons or projectiles) is instantly struck by a quick yoyo attack that pushes it away.',
+        desc: 'Create a zone around you. Anything entering it is struck and pushed away by the yoyo.',
         fire(ctx) {
           zone(ctx, { follow: () => ctx.user.center, r: 3.2, life: 4, every: 0.25, damage: 0.045, push: 60, projectiles: 'destroy', style: 'ring', color: '#6ba8ff' });
         },

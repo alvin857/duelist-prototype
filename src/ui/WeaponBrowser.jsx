@@ -6,6 +6,7 @@ import { RandomPreview, WeaponPreview } from './Previews.jsx';
 
 // Every weapon in one grid with a search bar and filters at the side (no category tabs): each
 // card carries its type ribbon, and the original weapons a "Classic" tag. Shared by the Weapons screen and the weapon picker.
+// v35: cleaner cards: name, type and (for a named set) its badge; no ability dots.
 //   Set and type filters match any selected value; role filters match weapons whose specials have all the
 //   selected roles. Each filter shows how many weapons it would leave.
 // onSelect(key): card pressed. current / randomOn: highlight. onRandom: show a "Random" card.
@@ -114,19 +115,20 @@ export default function WeaponBrowser({ color, current, randomOn = false, onSele
             <div className="sl-wcard-text"><b>Random</b><small>every round</small></div>
           </button>
         )}
-        {list.map(({ key, type, classic, named }) => {
+        {list.map(({ key, type, named }, i) => {
           const locked = owned && !owned.has(key);
           return (
             <button key={key} className={`sl-wcard ${key === current && !randomOn ? 'current' : ''} ${locked ? 'locked' : ''}`}
               onClick={() => (locked && lockPick ? onLocked?.(key) : onSelect(key))} aria-disabled={locked && lockPick ? true : undefined}>
               {locked && <span className="sl-wcard-lock" title="Unlock it in the shop"><LockGlyph /></span>}
-              <div className="sl-wcard-art"><WeaponPreview weaponKey={key} color={color} /></div>
+              <div className="sl-wcard-art" style={{ '--bob': `${-((i * 0.73) % 3.2).toFixed(2)}s` }}><WeaponPreview weaponKey={key} color={color} hoverAnim={false} /></div>
               <div className="sl-wcard-text">
                 <b>{WEAPONS[key].name}</b>
-                <small>{type}{classic ? ' · classic' : ' · new'}</small>
-                {named && <span className="sl-wset" style={{ '--set': SET_INFO[named].color }}>{SET_INFO[named].name}</span>}
+                <span className="sl-wcard-meta" style={{ '--cat': CATEGORY_COLORS[type] }}>
+                  <i />{type}
+                  {named && <span className="sl-wset" style={{ '--set': SET_INFO[named].color }}>{SET_INFO[named].name}</span>}
+                </span>
               </div>
-              <div className="sl-wcard-dots">{WEAPONS[key].kit.specials.map((a) => <i key={a.id} style={{ background: a.color }} />)}</div>
             </button>
           );
         })}

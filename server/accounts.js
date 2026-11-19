@@ -57,7 +57,12 @@
 //   server asks blocks()). POST /api/report { name, reason, note } appends to REPORTS_FILE
 //   (default reports.jsonl next to the accounts file), a few per day per account.
 //   Gifts: POST /api/gift/check { key } (which friends already own it), /api/gift { name, key }
-//   buys a shop cosmetic for a friend; they see it in friendsView().gifts until /api/gift/seen.
+//   hands one of your own tradable cosmetics to a friend (v35.4: free, and you lose it); they see it
+//   in friendsView().gifts until /api/gift/seen.
+//   Market (v35.5, src/game/market.js): POST /api/sell { key } sells a copy back; GET /api/market,
+//   POST /api/market/{list { key, price }, buy { id, price }, cancel { id }, seen}.
+//   Trades (v35.4): POST /api/trade/items { name }, /api/trade/send { name, give, want },
+//   /api/trade/{accept,decline,cancel} { id }; open trades are in friendsView().trades.
 //   Ranked seasons (src/game/seasons.js): u.ranked = { season, rp, peak, games, wins }, reset when
 //   a new season starts (the old one goes to u.seasonHistory). creditRanked() is called by the
 //   game server after rated online matches; season rewards are granted on reaching their tier.
@@ -75,10 +80,11 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { BOX_COST, COIN_PACKS, STARTER_WEAPONS, boxPool, matchCoins } from '../src/game/economy.js';
+import { BOX_COST, COIN_PACKS, CRATES, STARTER_WEAPONS, cratePool, matchCoins } from '../src/game/economy.js';
+import { LISTING_DAYS, MARKET_LEVEL, MAX_LISTINGS, priceRange, sellValue, sellable, sellerGets } from '../src/game/market.js';
 import { createCheckout, paymentsOn, verifyWebhook } from './payments.js';
 import { WEAPONS, WEAPON_KEYS } from '../src/game/weapons/index.js';
-import { COSMETIC, COSMETICS, COSMETIC_KEYS, HALLOWEEN_KOS, SLOTS, WEAPON_PRICE, basePrice, cleanLooks, dealOffers, forSale, nextOfferReset, offerDay, offerPrice, priceOf } from '../src/game/cosmetics/catalog.js';
+import { COSMETIC, COSMETICS, COSMETIC_KEYS, HALLOWEEN_KOS, SLOTS, TRADE_MAX_ITEMS, WEAPON_PRICE, WHEELS, basePrice, cleanLooks, dealOffers, forSale, nextOfferReset, offerDay, offerPrice, priceOf, spinWheel, tradable } from '../src/game/cosmetics/catalog.js';
 import { GOOGLE_CLIENT_ID, verifyGoogleToken } from './google.js';
 import { QUESTS, QUEST_BY_ID, QUEST_KINDS, STREAK_CHARM, STREAK_REWARDS, WIN_ROUNDS, questPeriod, streakReward } from '../src/game/quests.js';
 import { SEASON_REWARDS, TIER, TIERS, rpChange, seasonAt, tierOf } from '../src/game/seasons.js';
@@ -217,6 +223,109 @@ function unlink(a, b) {
   if (!a || !b) return;
   const ka = keyOf(a), kb = keyOf(b);
   for (const f of ['friends', 'friendIn', 'friendOut']) { a[f] = without(a[f], kb); b[f] = without(b[f], ka); }
+  db.trades = (db.trades ?? []).filter((t) => !((t.from === ka && t.to === kb) || (t.from === kb && t.to === ka))); // v35.4
+}
+
+// ---- v35.4: trades between friends (cosmetics only) ------------------------------------------
+// db.trades: [{ id, from, to, give: [keys from gives], want: [keys from gets], at }]. The receiver
+// accepts or declines, the sender can cancel; offers lapse after TRADE_TTL. Everything is checked
+// again on accept (both still friends, both still own what they're giving, neither already has
+// what they'd get), then the items swap in one go.
+const TRADE_TTL = 7 * 864e5;
+const TRADE_MAX_OUT = 5; // offers one player can have waiting
+const TRADE_MAX_IN = 10;
+const ownsC = (u, k) => (u.cosmetics ?? []).includes(k);
+// Take a cosmetic off an account (and off the fighter, if worn).
+function loseCosmetic(u, k) {
+  u.cosmetics = without(u.cosmetics, k);
+  for (const [slot, v] of Object.entries(u.equipped ?? {})) if (v === k) delete u.equipped[slot];
+}
+// v35.5: duplicates. u.cosmetics stays the list of items owned (one entry each); u.extra counts the
+// copies beyond the first ({ key: n }). copiesOf / addCopy / takeCopy are the only ways in and out.
+const extraOf = (u) => Object.fromEntries(Object.entries(u.extra ?? {}).filter(([k, n]) => n > 0 && COSMETIC[k]));
+const copiesOf = (u, k) => (ownsC(u, k) ? 1 + (u.extra?.[k] ?? 0) : 0);
+function addCopy(u, k) {
+  u.cosmetics ??= [];
+  if (!ownsC(u, k)) u.cosmetics.push(k);
+  else { u.extra ??= {}; u.extra[k] = (u.extra[k] ?? 0) + 1; }
+}
+// Take one copy away; the last one leaves the collection (and comes off the fighter). Returns false
+// if there was none.
+function takeCopy(u, k) {
+  if (!ownsC(u, k)) return false;
+  if ((u.extra?.[k] ?? 0) > 0) { u.extra[k]--; if (!u.extra[k]) delete u.extra[k]; } else loseCosmetic(u, k);
+  return true;
+}
+function liveTrades() {
+  const now = Date.now();
+  db.trades = (db.trades ?? []).filter((t) => now - t.at < TRADE_TTL && db.users[t.from] && db.users[t.to]);
+  return db.trades;
+}
+// Why a trade can't go through right now, or null.
+function tradeProblem(t) {
+  const a = db.users[t.from], b = db.users[t.to];
+  if (!a || !b) return 'That player is gone';
+  if (!(a.friends ?? []).includes(t.to)) return 'You’re not friends any more';
+  if (blocks(a, b)) return 'This trade can’t happen';
+  if (![...t.give, ...t.want].every((k) => tradable(COSMETIC[k]))) return 'Something in this trade can’t be traded';
+  if (!t.give.every((k) => ownsC(a, k))) return `${a.name} no longer has everything they offered`;
+  if (!t.want.every((k) => ownsC(b, k))) return `${b.name} no longer has everything asked for`;
+  return null; // (v35.5: duplicates are fine)
+}
+// ---- v35.5: the marketplace -------------------------------------------------------------------
+// db.market: { listings: [{ id, seller, key, price, at }], sales: [{ key, price, at }] }. A listed
+// copy is held by the market (it's out of the seller's collection) until it sells, is taken down,
+// or lapses after LISTING_DAYS (then it goes back to the seller).
+function liveListings() {
+  db.market ??= { listings: [], sales: [] };
+  const now = Date.now(), ttl = LISTING_DAYS * 864e5;
+  const lapsed = db.market.listings.filter((l) => now - l.at >= ttl || !db.users[l.seller]);
+  if (lapsed.length) {
+    for (const l of lapsed) if (db.users[l.seller]) addCopy(db.users[l.seller], l.key);
+    db.market.listings = db.market.listings.filter((l) => !lapsed.includes(l));
+    persist();
+  }
+  return db.market.listings;
+}
+// Per item: the cheapest few listings and how many there are, plus recent sale prices.
+function marketView(u) {
+  const listings = liveListings();
+  const me = u ? keyOf(u) : null;
+  const items = {};
+  for (const l of [...listings].sort((a, b) => a.price - b.price || a.at - b.at)) {
+    const it = (items[l.key] ??= { count: 0, listings: [] });
+    it.count++;
+    if (it.listings.length < 8) it.listings.push({ id: l.id, price: l.price, seller: db.users[l.seller]?.name ?? '?', mine: l.seller === me });
+  }
+  const week = Date.now() - 7 * 864e5;
+  for (const sale of db.market.sales) {
+    if (sale.at < week) continue;
+    const it = (items[sale.key] ??= { count: 0, listings: [] });
+    (it.recent ??= []).push(sale.price);
+  }
+  for (const it of Object.values(items)) {
+    if (!it.recent) continue;
+    const r = it.recent.slice(-20);
+    it.sold = it.recent.length; // sales in the last 7 days
+    it.last = r[r.length - 1];
+    it.avg = Math.round(r.reduce((n, x) => n + x, 0) / r.length);
+    delete it.recent;
+  }
+  return {
+    items,
+    mine: u ? listings.filter((l) => l.seller === me).map((l) => ({ id: l.id, key: l.key, price: l.price, at: l.at })) : [],
+    sold: u ? (u.marketSold ?? []).slice().reverse() : [],
+    unseen: u ? (u.marketSold ?? []).filter((x) => x.at > (u.marketSeen ?? 0)).length : 0,
+    level: u ? levelOf(u) : 0,
+  };
+}
+
+// Trades as one player sees them: give / get from their side.
+function tradesView(u) {
+  const me = keyOf(u);
+  const view = (t, out) => ({ id: t.id, with: db.users[out ? t.to : t.from].name, give: out ? t.give : t.want, get: out ? t.want : t.give, at: t.at, ok: !tradeProblem(t) });
+  const list = liveTrades();
+  return { incoming: list.filter((t) => t.to === me).map((t) => view(t, false)), outgoing: list.filter((t) => t.from === me).map((t) => view(t, true)) };
 }
 function befriend(a, b) {
   unlink(a, b);
@@ -242,6 +351,7 @@ function friendsView(u) {
     invites: invitesFor(u),
     blocked: list('blocked').map(person),
     gifts: (u.giftsIn ?? []).filter((g) => !g.seen && COSMETIC[g.key]).map((g) => ({ from: db.users[g.from]?.name ?? g.fromName ?? 'A friend', key: g.key, at: g.at })),
+    trades: tradesView(u),
     max: MAX_FRIENDS,
   };
 }
@@ -576,7 +686,7 @@ const publicView = (u) => {
   grant(u);
   return {
     name: u.name, admin: false, coins: u.coins, owned: u.owned, kills: u.kills ?? 0, google: !!u.google, hasPassword: !!u.hash,
-    cosmetics: u.cosmetics, equipped: cleanLooks(u.equipped, new Set(u.cosmetics)), halloweenKos: halloweenKos(u),
+    cosmetics: u.cosmetics, copies: extraOf(u), equipped: cleanLooks(u.equipped, new Set(u.cosmetics)), halloweenKos: halloweenKos(u),
     profile: profileOf(u),
     invite: inviteView(u),
   };
@@ -819,6 +929,9 @@ async function route(req, res, path) {
     return send(res, 200, { token: newSession(u), account: publicView(u) });
   }
 
+  // v35.5: anyone can browse the market (guests too); trading on it needs an account.
+  if (path === 'market' && req.method === 'GET') return send(res, 200, marketView(userFor(req)));
+
   const u = userFor(req);
   const acct = () => (u ? publicView(u) : ADMIN);
   if (!u && !PLAYTEST) return send(res, 401, { error: 'Not signed in' });
@@ -958,17 +1071,96 @@ async function route(req, res, path) {
     return send(res, 200, { ...result, xp: xp.xp, xpParts: xp.parts, levelUp, account: acct() });
   }
 
-  // The classic box: a classic weapon the account doesn't own yet.
+  // Weapon crates: a weapon from the crate's pool the account doesn't own yet (body.crate:
+  // 'classic', the default, or v35.3 'bloodlust').
   if (path === 'box') {
-    const pool = boxPool(new Set(u ? u.owned : WEAPON_KEYS));
-    if (!pool.length) return send(res, 400, { error: 'You already own every classic weapon' });
-    if (u.coins < BOX_COST) return send(res, 400, { error: `The classic box costs ${BOX_COST} coins` });
+    const crate = CRATES[body.crate ?? 'classic'];
+    if (!crate) return send(res, 400, { error: 'No such crate' });
+    if (!u) return send(res, 400, { error: 'The playtest admin owns everything already' });
+    const pool = cratePool(body.crate ?? 'classic', new Set(u.owned));
+    if (!pool.length) return send(res, 400, { error: `You already own every weapon in the ${crate.name}` });
+    if (u.coins < crate.cost) return send(res, 400, { error: `The ${crate.name} costs ${crate.cost} coins` });
     const weapon = pool[randomBytes(4).readUInt32BE() % pool.length];
-    u.coins -= BOX_COST;
+    u.coins -= crate.cost;
     u.owned.push(weapon);
     boardCache = null;
     persist();
     return send(res, 200, { weapon, name: WEAPONS[weapon].name, account: acct() });
+  }
+
+  // Cosmetic wheels (v35.3; v35.6 three tiers over every cosmetic, catalog.js WHEELS): a rarity with
+  // the wheel's odds, then any shop cosmetic of that rarity (duplicates possible).
+  if (path === 'wheel') {
+    if (!u) return send(res, 400, { error: 'The playtest admin owns everything already' });
+    const wheel = WHEELS[body.wheel]; // v35.6: 'basic' | 'elite' | 'luxury'
+    if (!wheel) return send(res, 400, { error: 'No such wheel' });
+    if (u.coins < wheel.price) return send(res, 400, { error: `A spin costs ${wheel.price} coins` });
+    const won = spinWheel(body.wheel, { rand: () => randomBytes(4).readUInt32BE() / 2 ** 32 });
+    if (!won) return send(res, 400, { error: 'Nothing on this wheel right now' });
+    const dupe = ownsC(u, won.key);
+    u.coins -= wheel.price;
+    addCopy(u, won.key);
+    statsOf(u).coinsSpent = (statsOf(u).coinsSpent ?? 0) + wheel.price;
+    boardCache = null;
+    persist();
+    return send(res, 200, { key: won.key, rarity: won.rarity, dupe, account: acct() });
+  }
+
+  // ---- v35.5: sell back and the marketplace (src/game/market.js) ----
+  // sell { key }: one copy back to the game for half its price.
+  if (path === 'sell') {
+    if (!u) return send(res, 400, { error: 'The playtest admin can’t sell' });
+    const key = body.key;
+    if (!sellable(key)) return send(res, 400, { error: 'That can’t be sold' });
+    if (!takeCopy(u, key)) return send(res, 400, { error: 'You don’t have that' });
+    const coins = sellValue(key);
+    u.coins += coins;
+    boardCache = null;
+    persist();
+    return send(res, 200, { coins, account: acct() });
+  }
+  if (path.startsWith('market/')) {
+    if (!u) return send(res, 400, { error: 'The playtest admin can’t use the market' });
+    const done = (extra = {}) => { persist(); return send(res, 200, { ...marketView(u), ...extra, account: acct() }); };
+    const me = keyOf(u);
+    if (path === 'market/list') {
+      const key = body.key, price = Math.round(Number(body.price));
+      if (!sellable(key)) return send(res, 400, { error: 'That can’t be sold' });
+      if (levelOf(u) < MARKET_LEVEL) return send(res, 400, { error: `Reach level ${MARKET_LEVEL} to sell on the market` });
+      const [lo, hi] = priceRange(key);
+      if (!Number.isFinite(price) || price < lo || price > hi) return send(res, 400, { error: `Price it between ${lo} and ${hi} coins` });
+      if (liveListings().filter((l) => l.seller === me).length >= MAX_LISTINGS) return send(res, 400, { error: `You can have ${MAX_LISTINGS} items listed at once` });
+      if (!takeCopy(u, key)) return send(res, 400, { error: 'You don’t have that' });
+      db.market.listings.push({ id: randomBytes(6).toString('hex'), seller: me, key, price, at: Date.now() });
+      return done();
+    }
+    if (path === 'market/seen') { u.marketSeen = Date.now(); return done(); }
+    const l = liveListings().find((x) => x.id === body.id);
+    if (!l) return send(res, 400, { error: 'That listing is gone (sold or taken down)' });
+    if (path === 'market/cancel') {
+      if (l.seller !== me) return send(res, 400, { error: 'Not your listing' });
+      db.market.listings = db.market.listings.filter((x) => x !== l);
+      addCopy(u, l.key);
+      return done();
+    }
+    if (path === 'market/buy') {
+      if (l.seller === me) return send(res, 400, { error: 'That’s your own listing' });
+      if (Number(body.price) !== l.price) return send(res, 400, { error: 'The price changed: have another look' });
+      if (u.coins < l.price) return send(res, 400, { error: `That costs ${l.price} coins` });
+      const seller = db.users[l.seller];
+      db.market.listings = db.market.listings.filter((x) => x !== l);
+      u.coins -= l.price;
+      addCopy(u, l.key);
+      const got = sellerGets(l.price);
+      if (seller) {
+        seller.coins += got;
+        seller.marketSold = [...(seller.marketSold ?? []), { key: l.key, price: l.price, got, buyer: u.name, at: Date.now() }].slice(-30);
+      }
+      db.market.sales = [...db.market.sales, { key: l.key, price: l.price, at: Date.now() }].slice(-3000);
+      boardCache = null;
+      return done({ bought: l.key });
+    }
+    return send(res, 404, { error: 'Not found' });
   }
 
   if (path === 'coins/checkout') {
@@ -1035,29 +1227,70 @@ async function route(req, res, path) {
     return send(res, 200, { ...questsView(u), account: acct(), coins, charm });
   }
 
+  // v35.4: a gift is one of your own cosmetics, handed over: free, and you no longer have it.
   if (path === 'gift/check' || path === 'gift') {
     if (!u) return send(res, 400, { error: 'The playtest admin can’t send gifts' });
     const c = COSMETIC[body.key];
-    if (!c || !forSale(c)) return send(res, 400, { error: 'Only items in the shop can be gifted' });
-    const price = priceOf(c);
+    if (!tradable(c)) return send(res, 400, { error: 'That can’t be gifted' });
+    if (!ownsC(u, c.key)) return send(res, 400, { error: `You don’t have ${c.name}` });
     if (path === 'gift/check') {
-      const friends = (u.friends ?? []).map((k) => db.users[k]).filter(Boolean).map((f) => ({ ...person(f), owns: (f.cosmetics ?? []).includes(c.key) }));
-      return send(res, 200, { price, friends });
+      const friends = (u.friends ?? []).map((k) => db.users[k]).filter(Boolean).map((f) => ({ ...person(f), owns: ownsC(f, c.key) }));
+      return send(res, 200, { friends });
     }
     const t = db.users[String(body.name ?? '').toLowerCase()];
     if (!t || !(u.friends ?? []).includes(keyOf(t))) return send(res, 400, { error: 'You can only send gifts to friends' });
     if (blocks(u, t)) return send(res, 400, { error: `You can’t send ${t.name} a gift` });
-    t.cosmetics ??= [];
-    if (t.cosmetics.includes(c.key)) return send(res, 400, { error: `${t.name} already has ${c.name}` });
-    if (u.coins < price) return send(res, 400, { error: `That costs ${price} coins` });
-    u.coins -= price;
-    t.cosmetics.push(c.key);
+    takeCopy(u, c.key);
+    addCopy(t, c.key); // (v35.5: a duplicate if they have it already)
     t.giftsIn = [...(t.giftsIn ?? []), { from: keyOf(u), fromName: u.name, key: c.key, at: Date.now() }].slice(-20);
     statsOf(u).gifts++;
     boardCache = null;
     persist();
-    return send(res, 200, { account: acct(), to: t.name });
+    return send(res, 200, { account: acct() });
   }
+
+  // v35.4: trades. trade/items { name }: what each side could put in; trade/send { name, give, want };
+  // trade/{accept,decline,cancel} { id }. Each answers with the friends view (+ account).
+  if (path.startsWith('trade/')) {
+    if (!u) return send(res, 400, { error: 'The playtest admin can’t trade' });
+    const me = keyOf(u);
+    const done = () => { persist(); return send(res, 200, { ...friendsView(u), account: acct() }); };
+    if (path === 'trade/items' || path === 'trade/send') {
+      const t = db.users[String(body.name ?? '').toLowerCase()];
+      if (!t || t === u || !(u.friends ?? []).includes(keyOf(t))) return send(res, 400, { error: 'You can only trade with friends' });
+      if (blocks(u, t)) return send(res, 400, { error: `You can’t trade with ${t.name}` });
+      const mine = (u.cosmetics ?? []).filter((k) => tradable(COSMETIC[k]));
+      const theirs = (t.cosmetics ?? []).filter((k) => tradable(COSMETIC[k]));
+      if (path === 'trade/items') return send(res, 200, { mine, theirs, mineCopies: extraOf(u), theirsCopies: extraOf(t), max: TRADE_MAX_ITEMS });
+      const list = (v) => (Array.isArray(v) ? [...new Set(v.filter((k) => typeof k === 'string'))] : []);
+      const give = list(body.give), want = list(body.want);
+      if (!give.length && !want.length) return send(res, 400, { error: 'Pick something to trade' });
+      if (give.length > TRADE_MAX_ITEMS || want.length > TRADE_MAX_ITEMS) return send(res, 400, { error: `Up to ${TRADE_MAX_ITEMS} items on each side` });
+      if (!give.every((k) => mine.includes(k)) || !want.every((k) => theirs.includes(k))) return send(res, 400, { error: 'Those items can’t be traded' });
+      if (give.some((k) => want.includes(k))) return send(res, 400, { error: 'You can’t swap an item for itself' });
+      const trades = liveTrades();
+      if (trades.filter((x) => x.from === me).length >= TRADE_MAX_OUT) return send(res, 400, { error: `You have ${TRADE_MAX_OUT} trades waiting: cancel one first` });
+      if (trades.filter((x) => x.to === keyOf(t)).length >= TRADE_MAX_IN) return send(res, 400, { error: `${t.name} has too many trades waiting` });
+      trades.push({ id: randomBytes(6).toString('hex'), from: me, to: keyOf(t), give, want, at: Date.now() });
+      return done();
+    }
+    const trade = liveTrades().find((x) => x.id === body.id);
+    if (!trade) return send(res, 400, { error: 'That trade is no longer open' });
+    const drop = () => { db.trades = db.trades.filter((x) => x !== trade); };
+    if (path === 'trade/cancel') { if (trade.from !== me) return send(res, 400, { error: 'Not your trade' }); drop(); return done(); }
+    if (trade.to !== me) return send(res, 400, { error: 'Not your trade' });
+    if (path === 'trade/decline') { drop(); return done(); }
+    if (path !== 'trade/accept') return send(res, 404, { error: 'Not found' });
+    const why = tradeProblem(trade);
+    if (why) { drop(); persist(); return send(res, 400, { error: `${why}, so the trade was called off` }); }
+    const from = db.users[trade.from];
+    for (const k of trade.give) { takeCopy(from, k); addCopy(u, k); }
+    for (const k of trade.want) { takeCopy(u, k); addCopy(from, k); }
+    drop();
+    boardCache = null;
+    return done();
+  }
+
   if (path === 'gift/seen') {
     if (u) { u.giftsIn = (u.giftsIn ?? []).map((g) => ({ ...g, seen: true })); persist(); }
     return send(res, 200, u ? friendsView(u) : {});
@@ -1223,8 +1456,9 @@ function shopItem(kind, key, fromOffer = false) {
   if (kind === 'weapon' && WEAPONS[key]) {
     return { price: WEAPON_PRICE, owned: (u) => u.owned.includes(key), give: (u) => u.owned.push(key) };
   }
-  const c = kind === 'cosmetic' ? COSMETIC[key] : null;
-  if (c && (fromOffer ? priceOf(c) != null : forSale(c))) {
+  // v35.3: cosmetics can't be bought outright any more (wheels instead), only from a daily offer.
+  const c = kind === 'cosmetic' && fromOffer ? COSMETIC[key] : null;
+  if (c && priceOf(c) != null) {
     return { price: priceOf(c), owned: (u) => u.cosmetics.includes(key), give: (u) => u.cosmetics.push(key) };
   }
   return null;

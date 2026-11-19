@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { equip, giftCheck, sendGift, useAccount } from '../account/account.js';
-import { COSMETICS, HALLOWEEN_KOS, RARITIES, RARITY_ORDER, SLOTS, SLOT_NAMES, SLOT_SINGULAR, forSale, howToGet, released } from '../game/cosmetics/catalog.js';
+import { countOf, equip, giftCheck, sellBack, sendGift, useAccount } from '../account/account.js';
+import { sellValue, sellable } from '../game/market.js';
+import { COSMETICS, HALLOWEEN_KOS, RARITIES, RARITY_ORDER, SLOTS, SLOT_NAMES, SLOT_SINGULAR, forSale, howToGet, released, tradable } from '../game/cosmetics/catalog.js';
 import { Avatar } from './Profile.jsx';
-import { CoinGlyph } from './sleek.jsx';
 import LookPreview from './LookPreview.jsx';
-import { Modal, ScreenHeader } from './sleek.jsx';
+import { CoinGlyph, Modal, ScreenHeader } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
 
 // Skins (v19): every cosmetic with a search bar and filters. Each card's border is its rarity
@@ -39,12 +39,13 @@ export function CosmeticDetail({ c, onClose, onShop, action, blackout = true }) 
   const owned = a.cosmetics.has(c.key);
   const worn = a.looks[c.slot] === c.key;
   const canEquip = owned && (a.status === 'signed-in' || a.status === 'playtest');
+  const have = countOf(a, c.key);
   return (
     <Modal onClose={onClose} className="sk-detail" label={c.name}>
       <div className="sk-detail-head" style={{ '--rar': RARITIES[c.rarity].color }}>
         <div className="sk-detail-art"><LookPreview looks={owned ? { ...a.looks, [c.slot]: c.key } : { [c.slot]: c.key }} focus={c.slot === 'trail' ? 'full' : c.slot} locked={blackout && !owned} animate /></div>
         <div className="sk-detail-title">
-          <span className="sl-kicker">{SLOT_SINGULAR[c.slot]}{owned ? '' : ' · locked'}</span>
+          <span className="sl-kicker">{SLOT_SINGULAR[c.slot]}{owned ? (have > 1 ? ` · you have ${have}` : '') : ' · locked'}</span>
           <h2>{c.name}</h2>
           <RarityTag rarity={c.rarity} />
           {c.desc && <p>{c.desc}</p>}
@@ -61,7 +62,7 @@ export function CosmeticDetail({ c, onClose, onShop, action, blackout = true }) 
           </div>
         )}
       </div>
-      {forSale(c) && a.status === 'signed-in' && <GiftBox c={c} />}
+      {tradable(c) && owned && a.status === 'signed-in' && !a.offline && <GiftBox c={c} />}
       <div className="shop-actions">
         {action}
         {!action && canEquip && (
@@ -69,37 +70,71 @@ export function CosmeticDetail({ c, onClose, onShop, action, blackout = true }) 
         )}
         {!action && !owned && forSale(c) && onShop && <button className="sl-btn primary" onClick={onShop}>Go to the shop</button>}
       </div>
+      {!action && owned && sellable(c.key) && a.status === 'signed-in' && !a.offline && <SellBack c={c} have={have} worn={worn} />}
     </Modal>
   );
 }
 
+// v35.5: sell one copy back to the game for half its price (confirm when it's the last one).
+function SellBack({ c, have, worn }) {
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const go = async () => {
+    setBusy(true); setSure(false); setMsg(null);
+    try { const r = await sellBack(c.key); setMsg({ ok: true, text: `Sold for ${r.coins} coins.` }); } catch (e) { setMsg({ ok: false, text: e.message }); }
+    setBusy(false);
+  };
+  return (
+    <div className="gift-box sell-box">
+      {sure ? (
+        <>
+          <span className="sl-note warn">That’s your only {c.name}{worn ? ' and you’re wearing it' : ''}. Sell it?</span>
+          <button className="sl-btn small danger" disabled={busy} onClick={go}>Sell it</button>
+          <button className="sl-btn small" onClick={() => setSure(false)}>No</button>
+        </>
+      ) : (
+        <button className="sl-btn small" disabled={busy} onClick={() => (have > 1 ? go() : setSure(true))}>
+          Sell {have > 1 ? 'a duplicate' : 'it'} back · <CoinGlyph size={13} />{sellValue(c.key)}
+        </button>
+      )}
+      <span className="sl-note">Or set your own price in the Market.</span>
+      {msg && <p className={`sl-note ${msg.ok ? 'fr-ok' : 'warn'}`}>{msg.text}</p>}
+    </div>
+  );
+}
+
 // v31: buy this cosmetic for a friend (shop items only).
+// v35.4: give one of your cosmetics to a friend. It's free, and it leaves your collection.
 function GiftBox({ c }) {
-  const a = useAccount();
   const [open, setOpen] = useState(false);
   const [data, setData] = useState(null);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [sure, setSure] = useState(null); // friend being confirmed
   const show = async () => {
     setOpen(true); setMsg(null);
     try { setData(await giftCheck(c.key)); } catch (e) { setMsg({ ok: false, text: e.message }); }
   };
   const gift = async (name) => {
-    setBusy(true); setMsg(null);
-    try { await sendGift(name, c.key); setMsg({ ok: true, text: `Sent ${c.name} to ${name}! 🎁` }); setData(await giftCheck(c.key)); } catch (e) { setMsg({ ok: false, text: e.message }); }
+    setBusy(true); setMsg(null); setSure(null);
+    try { await sendGift(name, c.key); setMsg({ ok: true, text: `Gave ${c.name} to ${name}! 🎁` }); setData(null); } catch (e) { setMsg({ ok: false, text: e.message }); }
     setBusy(false);
   };
   if (!open) return <div className="gift-box"><button className="sl-btn small" onClick={show}>🎁 Gift to a friend</button></div>;
   return (
     <div className="gift-box open">
-      <span className="sl-label">Gift {c.name} · <CoinGlyph size={14} />{data?.price ?? '…'} <small>(you have {a.coins ?? 0})</small></span>
+      <span className="sl-label">Give {c.name} to a friend</span>
+      <p className="sl-note">It’s free, but it leaves your collection.</p>
       {data && !data.friends.length && <p className="sl-note">Add friends first (main menu → Friends).</p>}
       {data?.friends.length > 0 && (
         <ul className="gift-friends">
           {data.friends.map((f) => (
             <li key={f.name}>
               <Avatar avatar={f.avatar} size={28} /><b>{f.name}</b>
-              <button className="sl-btn small primary" disabled={busy || f.owns || (a.coins ?? 0) < data.price} onClick={() => gift(f.name)}>{f.owns ? 'Has it' : 'Send'}</button>
+              {sure === f.name
+                ? <><button className="sl-btn small danger" disabled={busy} onClick={() => gift(f.name)}>Give it away?</button><button className="sl-btn small" onClick={() => setSure(null)}>No</button></>
+                : <button className="sl-btn small primary" disabled={busy || f.owns} onClick={() => setSure(f.name)}>{f.owns ? 'Has it' : 'Give'}</button>}
             </li>
           ))}
         </ul>
@@ -184,7 +219,9 @@ export default function Skins({ onBack, onShop }) {
         </aside>
         <main className="sk-grid">
           {list.map((c) => (
-            <CosmeticCard key={c.key} c={c} locked={!a.cosmetics.has(c.key)} worn={a.looks[c.slot] === c.key} onClick={() => setOpen(c.key)} />
+            <CosmeticCard key={c.key} c={c} locked={!a.cosmetics.has(c.key)} worn={a.looks[c.slot] === c.key} onClick={() => setOpen(c.key)}>
+              {countOf(a, c.key) > 1 && <span className="mk-count">×{countOf(a, c.key)}</span>}
+            </CosmeticCard>
           ))}
           {!list.length && (
             <div className="sl-empty"><p>No skin matches.</p><button className="sl-textbtn" onClick={clear}>Clear filters</button></div>

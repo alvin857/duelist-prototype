@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ui } from '../audio/sound.js';
-import { buy, buyCoins, buyOffer, canEarn, flipOffer, loadOffers, openBox, useAccount } from '../account/account.js';
-import { COSMETIC, COSMETICS, RARITIES, RARITY_ORDER, WEAPON_PRICE, forSale, priceOf } from '../game/cosmetics/catalog.js';
+import { buy, buyCoins, buyOffer, canEarn, flipOffer, loadOffers, openBox, spinWheel, useAccount } from '../account/account.js';
+import { COSMETIC, RARITIES, WEAPON_PRICE, WHEELS, WHEEL_KEYS, wheelCount, wheelOdds, wheelPool } from '../game/cosmetics/catalog.js';
+import { sellValue } from '../game/market.js';
 import { COLORS } from '../game/engine.js';
-import { BOX_COST, COIN_PACKS, boxPool, packBonus } from '../game/economy.js';
+import { COIN_PACKS, CRATES, cratePool, packBonus } from '../game/economy.js';
 import { WEAPONS } from '../game/weapons/index.js';
 import { WeaponDetail } from './Catalog.jsx';
 import { termsUrl } from '../account/api.js';
@@ -21,44 +22,70 @@ import { uiBurst } from './uiParticles.js';
 //                 don't own at 10–50 % off (bigger discounts are rarer). Flip them one at a time.
 //   Weapons       the classic crate (BOX_COST: a classic weapon you don't own yet, the server rolls
 //                 it) and every weapon at WEAPON_PRICE
-//   Cosmetics     every cosmetic on sale, priced by rarity
+//   Weapons       v35.3: also the Bloodlust crate (economy.js CRATES)
+//   Cosmetics     v35.3: a wheel per cosmetic type (catalog.js WHEELS); no direct cosmetic buys
 //   Coins         (v22) coin packs for real money, paid on Stripe's page (server/payments.js)
 
-// Classic crate art (v22): a wooden crate drawn after the crate in design-reference/crates.png
-// (our own drawing: planks in a frame, a diagonal brace, a stencilled stickman). Each face is drawn
-// flat (48 × 50) and skewed onto the cube.
+// Crate art (v22): a wooden crate drawn after the crate in design-reference/crates.png (our own
+// drawing: planks in a frame, a diagonal brace, a stencilled symbol). Each face is drawn flat
+// (48 × 50) and skewed onto the cube. v35.3: the Bloodlust crate is dark crimson wood with
+// Hemograsp's bloody hand on it (design-reference/hemograsp_shoot .png).
 const FACE = { left: 'matrix(1 0.4583 0 1 12 30)', right: 'matrix(1 -0.4583 0 1 60 52)', top: 'matrix(1 -0.4583 1 0.4583 12 30)' };
-function CrateFace({ side, shade }) {
+const CRATE_LOOK = {
+  classic: { wood: ['#e2ae68', '#c98d48', '#b07434'], plank: '#7a4a1c', frame: '#c58a45', edge: '#4a2a0c', ink: '#3a2008', dark: '#2a1404' },
+  bloodlust: { wood: ['#8e2a2e', '#6e1820', '#4e0e16'], plank: '#3a060c', frame: '#b8323c', edge: '#22040a', ink: '#1a0206', dark: '#120104' },
+};
+// The stencilled stickman on the classic crate.
+const StickSymbol = ({ ink }) => (
+  <g fill="none" stroke={ink} strokeWidth="3.2" strokeLinecap="round" opacity="0.45">
+    <circle cx="24" cy="15" r="4.6" fill={ink} stroke="none" />
+    <path d="M24 20 L23 32 M23.5 24 L15 28 M23.5 24 L32 20 M23 32 L17 42 M23 32 L29 42" />
+  </g>
+);
+// Hemograsp's severed hand in blood red: the stump at the top dripping, fingers reaching down.
+const HandSymbol = () => (
+  <g strokeLinecap="round" strokeLinejoin="round" transform="translate(24 24.5) scale(1.08) translate(-24 -26)">
+    {[[14.5, 30, 12.5, 39.5], [20.5, 32, 20, 43], [27, 32, 28, 43], [32.5, 29.5, 34.5, 38.5]].map(([x1, y1, x2, y2], i) => (
+      <g key={i}>
+        <path d={`M${x1} ${y1} L${x2} ${y2}`} stroke="#1a0206" strokeWidth="7" />
+        <path d={`M${x1} ${y1} L${x2} ${y2}`} stroke="#e0142f" strokeWidth="4.8" />
+      </g>
+    ))}
+    <path d="M13 21 L6 29" stroke="#1a0206" strokeWidth="7" /><path d="M13 21 L6 29" stroke="#e0142f" strokeWidth="4.8" />
+    <path d="M15.5 9 Q13 20 12 30 Q23.5 36 35 30 Q33 20 31.5 9 Z" fill="#d0142c" stroke="#1a0206" strokeWidth="1.6" />
+    <path d="M18.5 15 L17.5 28 M23.5 15 L23.5 29 M28.5 15 L29.5 28" stroke="#8a0a1e" strokeWidth="1.2" />
+    <ellipse cx="23.5" cy="9" rx="8" ry="2.8" fill="#ff4a5a" stroke="#1a0206" strokeWidth="1.4" />
+    <path d="M19.5 9 L19.5 3.5 M27.5 9 L27.5 5" stroke="#e0142f" strokeWidth="1.8" />
+    <circle cx="19.5" cy="3" r="1.5" fill="#e0142f" /><circle cx="27.5" cy="4.6" r="1.3" fill="#e0142f" />
+  </g>
+);
+function CrateFace({ side, shade, look, kind }) {
   const h = side === 'top' ? 48 : 50;
   return (
     <g transform={FACE[side]}>
-      <rect width="48" height={h} fill="url(#crateWood)" />
-      {[9.5, 19, 28.5, 38].map((x) => <line key={x} x1={x} y1="0" x2={x} y2={h} stroke="#7a4a1c" strokeWidth="0.9" opacity="0.7" />)}
-      {side === 'right' && <path d={`M7 ${h - 7} L41 7`} stroke="#c58a45" strokeWidth="7" strokeLinecap="square" />}
-      {side === 'left' && (
-        <g fill="none" stroke="#3a2008" strokeWidth="3.2" strokeLinecap="round" opacity="0.45">
-          <circle cx="24" cy="15" r="4.6" fill="#3a2008" stroke="none" />
-          <path d="M24 20 L23 32 M23.5 24 L15 28 M23.5 24 L32 20 M23 32 L17 42 M23 32 L29 42" />
-        </g>
-      )}
-      <rect x="2.5" y="2.5" width="43" height={h - 5} fill="none" stroke="#c58a45" strokeWidth="5" />
-      <rect x="0.6" y="0.6" width="46.8" height={h - 1.2} fill="none" stroke="#4a2a0c" strokeWidth="1.2" />
-      {shade > 0 && <rect width="48" height={h} fill="#2a1404" opacity={shade} />}
+      <rect width="48" height={h} fill={`url(#crateWood-${kind})`} />
+      {[9.5, 19, 28.5, 38].map((x) => <line key={x} x1={x} y1="0" x2={x} y2={h} stroke={look.plank} strokeWidth="0.9" opacity="0.7" />)}
+      {side === 'right' && <path d={`M7 ${h - 7} L41 7`} stroke={look.frame} strokeWidth="7" strokeLinecap="square" />}
+      {side === 'left' && (kind === 'bloodlust' ? <HandSymbol /> : <StickSymbol ink={look.ink} />)}
+      <rect x="2.5" y="2.5" width="43" height={h - 5} fill="none" stroke={look.frame} strokeWidth="5" />
+      <rect x="0.6" y="0.6" width="46.8" height={h - 1.2} fill="none" stroke={look.edge} strokeWidth="1.2" />
+      {shade > 0 && <rect width="48" height={h} fill={look.dark} opacity={shade} />}
     </g>
   );
 }
-function CrateArt() {
+function CrateArt({ kind = 'classic' }) {
+  const look = CRATE_LOOK[kind];
   return (
     <svg className="shop-box-art" viewBox="0 0 120 110" aria-hidden="true">
       <defs>
-        <linearGradient id="crateWood" x1="0" x2="1" y1="0" y2="1">
-          <stop offset="0" stopColor="#e2ae68" /><stop offset="0.55" stopColor="#c98d48" /><stop offset="1" stopColor="#b07434" />
+        <linearGradient id={`crateWood-${kind}`} x1="0" x2="1" y1="0" y2="1">
+          <stop offset="0" stopColor={look.wood[0]} /><stop offset="0.55" stopColor={look.wood[1]} /><stop offset="1" stopColor={look.wood[2]} />
         </linearGradient>
       </defs>
-      <CrateFace side="left" shade={0} />
-      <CrateFace side="right" shade={0.25} />
-      <CrateFace side="top" shade={-1} />
-      <path d="M60 8 L108 30 L108 80 L60 102 L12 80 L12 30 Z M12 30 L60 52 L108 30 M60 52 V102" fill="none" stroke="#3a2008" strokeWidth="1.6" strokeLinejoin="round" />
+      <CrateFace side="left" shade={0} look={look} kind={kind} />
+      <CrateFace side="right" shade={0.25} look={look} kind={kind} />
+      <CrateFace side="top" shade={-1} look={look} kind={kind} />
+      <path d="M60 8 L108 30 L108 80 L60 102 L12 80 L12 30 Z M12 30 L60 52 L108 30 M60 52 V102" fill="none" stroke={look.ink} strokeWidth="1.6" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -69,7 +96,8 @@ const CARD = 132; // card width + gap (px), matches .reel-card in style.css
 const SPIN_MS = 3600;
 
 // The opening: a reel of the weapons still to win that spins and stops on the prize.
-function Opening({ result, pool, onClose, onAgain, canAgain }) {
+function Opening({ crate = 'classic', result, pool, onClose, onAgain, canAgain }) {
+  const info = CRATES[crate];
   const [phase, setPhase] = useState('spinning');
   const [reel] = useState(() => {
     const list = pool.length ? pool : [result.weapon];
@@ -92,15 +120,16 @@ function Opening({ result, pool, onClose, onAgain, canAgain }) {
       setPhase('done');
       ui('go');
       const r = winRef.current?.getBoundingClientRect();
-      if (r) uiBurst(r.left + r.width / 2, r.top + r.height / 2, { colors: ['#ffd23f', '#ffffff', '#2fb0ff', '#8fe9ff'], n: 60, speed: 900, stars: 0.5 });
+      const colors = crate === 'bloodlust' ? ['#ff2d4a', '#c8102e', '#ffffff', '#ff8fa0'] : ['#ffd23f', '#ffffff', '#2fb0ff', '#8fe9ff'];
+      if (r) uiBurst(r.left + r.width / 2, r.top + r.height / 2, { colors, n: 60, speed: 900, stars: 0.5 });
     }, SPIN_MS + 80);
     return () => clearTimeout(id);
   }, []);
   const w = WEAPONS[result.weapon];
   const done = phase === 'done';
   return (
-    <Modal onClose={onClose} closable={done} className="shop-open" label="Classic crate">
-      <ModalHead kicker="Opening" title="Classic crate" onClose={onClose} closeDisabled={!done} />
+    <Modal onClose={onClose} closable={done} className={`shop-open crate-${crate}`} label={info.name}>
+      <ModalHead kicker="Opening" title={info.name} onClose={onClose} closeDisabled={!done} />
       <div className={`reel ${phase}`}>
         <div className="reel-strip" ref={stripRef}>
           {reel.map((k, i) => (
@@ -118,7 +147,7 @@ function Opening({ result, pool, onClose, onAgain, canAgain }) {
       <div className="shop-actions">
         <button className="sl-btn" onClick={onClose} disabled={!done}>Done</button>
         <button className="sl-btn primary" onClick={onAgain} disabled={!done || !canAgain}>
-          Open another <CoinGlyph />{BOX_COST}
+          Open another <CoinGlyph />{info.cost}
         </button>
       </div>
     </Modal>
@@ -254,40 +283,43 @@ function DailyOffers({ a, onOpen, offers, setOffers }) {
 
 // ---- Weapons ------------------------------------------------------------------------------------
 
-function ClassicCrate({ a }) {
+function Crate({ a, crate }) {
+  const info = CRATES[crate];
   const [opening, setOpening] = useState(null); // { result, pool }
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const pool = boxPool(a.owned);
+  const pool = cratePool(crate, a.owned);
   const soldOut = pool.length === 0;
   const admin = a.status === 'playtest';
-  const affordable = admin || (a.coins ?? 0) >= BOX_COST;
-  const canBuy = canEarn(a) && !soldOut && affordable && !busy;
+  const affordable = admin || (a.coins ?? 0) >= info.cost;
+  const canBuy = canEarn(a) && !admin && !soldOut && affordable && !busy;
 
   const open = async () => {
     setError('');
     setBusy(true);
     const before = pool;
-    try { setOpening({ result: await openBox(), pool: before }); } catch (e) { setError(e.message); }
+    try { setOpening({ result: await openBox(crate), pool: before }); } catch (e) { setError(e.message); }
     setBusy(false);
   };
 
   return (
     <>
-      <article className={`sl-panel shop-item ${soldOut ? 'sold-out' : ''}`}>
-        <div className="shop-item-art"><CrateArt /></div>
+      <article className={`sl-panel shop-item crate-${crate} ${soldOut ? 'sold-out' : ''}`}>
+        <div className="shop-item-art"><CrateArt kind={crate} /></div>
         <div className="shop-item-body">
-          <h2 className="shop-item-name">Classic crate</h2>
+          <h2 className="shop-item-name">{info.name}</h2>
           <button className="sl-btn primary shop-buy" onClick={open} disabled={!canBuy}>
-            {soldOut ? 'Sold out' : !canEarn(a) ? (a.offline ? 'Offline' : 'Sign in to buy') : <>Buy <CoinGlyph />{BOX_COST}</>}
+            {soldOut ? 'Sold out' : !canEarn(a) ? (a.offline ? 'Offline' : 'Sign in to buy') : <>Buy <CoinGlyph />{info.cost}</>}
           </button>
-          <p className="shop-crate-line">Roll a unique classic weapon!</p>
+          <p className="shop-crate-line">{info.line}</p>
+          <p className="sl-note">{soldOut ? 'You own them all.' : `${pool.length} of ${info.weapons.length} left to win`}</p>
           {error && <p className="sl-note warn">{error}</p>}
         </div>
       </article>
       {opening && (
         <Opening
           key={opening.result.weapon + opening.pool.length}
+          crate={crate}
           result={opening.result}
           pool={opening.pool}
           canAgain={canBuy}
@@ -302,7 +334,10 @@ function ClassicCrate({ a }) {
 function WeaponsTab({ a, onOpen }) {
   return (
     <section className="shop-weapons">
-      <ClassicCrate a={a} />
+      <div className="shop-crates">
+        <Crate a={a} crate="classic" />
+        <Crate a={a} crate="bloodlust" />
+      </div>
       <div className="shop-section-head">
         <h2>All weapons</h2>
         <span className="sl-note">Any weapon for <CoinGlyph />{WEAPON_PRICE.toLocaleString('en-US')}</span>
@@ -312,27 +347,167 @@ function WeaponsTab({ a, onOpen }) {
   );
 }
 
-// ---- Cosmetics ----------------------------------------------------------------------------------
+// ---- Cosmetics: wheels (v35.3) ------------------------------------------------------------------
+// Cosmetics aren't sold outright: three wheels (v35.6: Basic, Elite, Luxury, catalog.js WHEELS) each
+// draw from every cosmetic. The slices are rarities sized by their odds; a spin lands on one and
+// gives a random cosmetic of that rarity (duplicates possible).
 
-function CosmeticsTab({ a, onOpen }) {
-  const list = COSMETICS.filter((c) => forSale(c))
-    .sort((x, y) => RARITY_ORDER.indexOf(y.rarity) - RARITY_ORDER.indexOf(x.rarity) || x.name.localeCompare(y.name));
+// Slices of a wheel: [{ rarity, pct, from, to }] (degrees clockwise from the top).
+function slices(odds) {
+  const total = odds.reduce((n, [, w]) => n + w, 0);
+  let at = 0;
+  return odds.map(([rarity, w]) => {
+    const deg = (w / total) * 360;
+    const out = { rarity, pct: (w / total) * 100, from: at, to: at + deg };
+    at += deg;
+    return out;
+  });
+}
+const pctText = (p) => (p >= 10 || Number.isInteger(p) ? `${Math.round(p)}%` : `${p.toFixed(1)}%`);
+
+function WheelArt({ odds, rotation = 0, spinMs = 0, size = 150, rim = '#141826' }) {
+  const parts = slices(odds);
+  const pt = (deg, r) => { const a = ((deg - 90) * Math.PI) / 180; return [50 + Math.cos(a) * r, 50 + Math.sin(a) * r]; };
+  const arc = ({ from, to }) => {
+    if (to - from >= 359.99) return 'M50 4 A46 46 0 1 1 49.99 4 Z';
+    const [x0, y0] = pt(from, 46), [x1, y1] = pt(to, 46);
+    return `M50 50 L${x0} ${y0} A46 46 0 ${to - from > 180 ? 1 : 0} 1 ${x1} ${y1} Z`;
+  };
+  return (
+    <div className="wheel" style={{ width: size, height: size }}>
+      <svg viewBox="0 0 100 100" className="wheel-disc" aria-hidden="true"
+        style={{ transform: `rotate(${rotation}deg)`, transition: spinMs ? `transform ${spinMs}ms cubic-bezier(0.15, 0.85, 0.2, 1)` : 'none' }}>
+        <circle cx="50" cy="50" r="49.5" fill={rim} />
+        <circle cx="50" cy="50" r="47" fill="#141826" />
+        {parts.map((p) => <path key={p.rarity} d={arc(p)} fill={RARITIES[p.rarity].color} stroke="#141826" strokeWidth="1.2" />)}
+        {parts.filter((p) => p.to - p.from >= 24).map((p) => {
+          const mid = (p.from + p.to) / 2;
+          const [x, y] = p.to - p.from >= 359.99 ? [50, 30] : pt(mid, 31);
+          const turn = p.to - p.from >= 359.99 ? 0 : mid > 90 && mid < 270 ? mid + 180 : mid; // never upside down
+          return <text key={p.rarity} x={x} y={y} className="wheel-label" transform={`rotate(${turn} ${x} ${y})`}>{pctText(p.pct)}</text>;
+        })}
+        <circle cx="50" cy="50" r="9" fill="#141826" stroke="#ffffff" strokeOpacity="0.7" strokeWidth="1.5" />
+      </svg>
+      <span className="wheel-pointer" aria-hidden="true" />
+    </div>
+  );
+}
+
+function WheelSpin({ wheel, odds, result, onClose, onAgain, canAgain }) {
+  const SPIN = 3800;
+  const [phase, setPhase] = useState('spinning');
+  const [rotation, setRotation] = useState(0);
+  const winRef = useRef(null);
+  const info = WHEELS[wheel];
+  const c = COSMETIC[result.key];
+  useLayoutEffect(() => {
+    const p = slices(odds).find((x) => x.rarity === result.rarity);
+    const at = p.from + (p.to - p.from) * (0.2 + Math.random() * 0.6);
+    requestAnimationFrame(() => setRotation(360 * 6 + (360 - at)));
+    ui('ready');
+    const id = setTimeout(() => {
+      setPhase('done');
+      ui('go');
+      const r = winRef.current?.getBoundingClientRect();
+      const col = RARITIES[result.rarity].color;
+      if (r) uiBurst(r.left + r.width / 2, r.top + r.height / 2, { colors: [col, '#ffffff', '#ffd23f'], n: 60, speed: 900, stars: 0.5 });
+    }, SPIN + 120);
+    return () => clearTimeout(id);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const done = phase === 'done';
+  return (
+    <Modal onClose={onClose} closable={done} className={`shop-open wheel-open wheel-${wheel}`} label={`${info.name} wheel`}>
+      <ModalHead kicker="Spinning" title={`${info.name} wheel`} onClose={onClose} closeDisabled={!done} />
+      <div className="wheel-stage">
+        <WheelArt odds={odds} rotation={rotation} spinMs={SPIN} size={250} rim={info.color} />
+        <div className={`wheel-prize ${done ? 'shown' : ''}`} ref={winRef}>
+          {done ? <CosmeticCard c={c} locked={false} /> : <span className="sl-note">…</span>}
+        </div>
+      </div>
+      <div className="shop-result" aria-live="polite">
+        {done ? (
+          <>
+            <span className="sl-kicker"><RarityTag rarity={result.rarity} />{result.dupe && <span className="wheel-dupe">Duplicate</span>}</span>
+            <b>{c.name}</b>
+            {result.dupe && <span className="sl-note">Sell it in the Market, or back to the game for <CoinGlyph size={13} />{sellValue(result.key)}.</span>}
+          </>
+        ) : <span className="sl-note">…</span>}
+      </div>
+      <div className="shop-actions">
+        <button className="sl-btn" onClick={onClose} disabled={!done}>Done</button>
+        <button className="sl-btn primary" onClick={onAgain} disabled={!done || !canAgain}>Spin again <CoinGlyph />{info.price}</button>
+      </div>
+    </Modal>
+  );
+}
+
+function WheelCard({ a, wheel, i }) {
+  const info = WHEELS[wheel];
+  const [spin, setSpin] = useState(null); // { result, odds }
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false); // v35.7: asked before a spin that can only give a duplicate
+  const odds = wheelOdds(wheel);
+  const fresh = wheelPool(wheel, a.cosmetics).length; // items you don't have yet
+  const total = wheelCount(wheel);
+  const soldOut = !odds.length;
+  const affordable = (a.coins ?? 0) >= info.price;
+  const canSpin = canEarn(a) && a.status !== 'playtest' && !soldOut && affordable && !busy;
+  const allOwned = fresh === 0;
+  const go = async () => {
+    setConfirm(false); setError(''); setBusy(true);
+    const before = odds;
+    try { setSpin({ result: await spinWheel(wheel), odds: before, n: Date.now() }); } catch (e) { setError(e.message); }
+    setBusy(false);
+  };
+  const shown = odds;
+  return (
+    <>
+    <article className={`sl-panel wheel-card wheel-${wheel} ${soldOut ? 'sold-out' : ''}`} style={{ animationDelay: `${i * 60}ms`, '--wheel': info.color }}>
+      <WheelArt odds={shown} size={190} rim={info.color} />
+      <div className="wheel-card-body">
+        <h3>{info.name}</h3>
+        <ul className="wheel-odds">
+          {slices(shown).map((p) => <li key={p.rarity} style={{ '--rar': RARITIES[p.rarity].color }}><i />{RARITIES[p.rarity].name}<b>{pctText(p.pct)}</b></li>)}
+        </ul>
+        <span className="sl-note">{total} cosmetics · {fresh ? `${fresh} new for you` : 'you have them all'}</span>
+        {confirm ? (
+          <div className="wheel-warn" role="alert">
+            <p>You already own every cosmetic on this wheel, so this spin will give you a <b>duplicate</b>. You can sell it in the Market or back to the game for half its value.</p>
+            <div className="wheel-warn-actions">
+              <button className="sl-btn primary" onClick={go} disabled={!canSpin}>Spin anyway <CoinGlyph />{info.price}</button>
+              <button className="sl-btn" onClick={() => setConfirm(false)}>Cancel</button>
+            </div>
+          </div>
+        ) : (
+          <button className="sl-btn primary shop-buy" onClick={() => (allOwned ? setConfirm(true) : go())} disabled={!canSpin}>
+            {soldOut ? 'Sold out' : !canEarn(a) ? (a.offline ? 'Offline' : 'Sign in to spin') : <>Spin <CoinGlyph />{info.price}</>}
+          </button>
+        )}
+        {allOwned && !confirm && canEarn(a) && <p className="sl-note wheel-all">⚠ You own everything on this wheel: spins give duplicates.</p>}
+        {canEarn(a) && !soldOut && !affordable && a.status !== 'playtest' && <p className="sl-note">You need {(info.price - (a.coins ?? 0)).toLocaleString('en-US')} more coins.</p>}
+        {error && <p className="sl-note warn">{error}</p>}
+      </div>
+    </article>
+    {spin && (
+      <WheelSpin key={spin.n} wheel={wheel} odds={spin.odds} result={spin.result} canAgain={canSpin}
+        onClose={() => setSpin(null)} onAgain={() => { setSpin(null); if (allOwned) setConfirm(true); else go(); }} />
+    )}
+    </>
+  );
+}
+
+function CosmeticsTab({ a }) {
   return (
     <section>
       <div className="shop-section-head">
-        <h2>Cosmetics</h2>
-        <span className="sl-note">Cosmetics do not affect gameplay.</span>
+        <h2>Cosmetic wheels</h2>
+        <span className="sl-note">Spin for a cosmetic. Duplicates can be sold in the Market. Cosmetics do not affect gameplay.</span>
       </div>
-      <div className="sk-grid shop-cosmetics">
-        {list.map((c) => {
-          const owned = a.cosmetics.has(c.key);
-          return (
-            <CosmeticCard key={c.key} c={c} locked={false} onClick={() => onOpen({ kind: 'cosmetic', key: c.key })}>
-              <span className="sk-card-price">{owned ? 'Owned' : <><CoinGlyph />{priceOf(c).toLocaleString('en-US')}</>}</span>
-            </CosmeticCard>
-          );
-        })}
+      <div className="shop-wheels">
+        {WHEEL_KEYS.map((w, i) => <WheelCard key={w} a={a} wheel={w} i={i} />)}
       </div>
+      <p className="sl-note">Every wheel draws from all cosmetics: hats, capes, gloves, charms, emotes, victory poses and finishers. A spin lands on a rarity with the odds shown, then gives a random cosmetic of that rarity, which can be one you already have.</p>
     </section>
   );
 }
@@ -429,12 +604,14 @@ export default function Shop({ onBack, tab: startTab = 'offers' }) {
   if (open) {
     const card = open.i != null ? offers?.cards[open.i] : null;
     const isOffer = !!card?.flipped;
-    const price = isOffer ? card.price : open.kind === 'weapon' ? WEAPON_PRICE : priceOf(COSMETIC[open.key]);
+    const price = isOffer ? card.price : WEAPON_PRICE;
     const owned = open.kind === 'weapon' ? a.owned.has(open.key) : a.cosmetics.has(open.key);
     const purchase = async () => {
       if (isOffer) { const res = await buyOffer(open.i); setOffers(res); } else await buy(open.kind, open.key);
     };
-    const action = owned ? null : <BuyButton a={a} price={price} was={isOffer ? card.base : null} owned={false} onBuy={purchase} />;
+    // v35.3: a cosmetic can only be bought from a daily offer (otherwise: the wheels)
+    const buyable = !owned && (isOffer || open.kind === 'weapon');
+    const action = buyable ? <BuyButton a={a} price={price} was={isOffer ? card.base : null} owned={false} onBuy={purchase} /> : null;
     detail = open.kind === 'weapon'
       ? <WeaponDetail weaponKey={open.key} onClose={() => setOpen(null)} action={action ?? <button className="sl-btn" disabled>Owned</button>} />
       : <CosmeticDetail c={COSMETIC[open.key]} onClose={() => setOpen(null)} action={action} blackout={false} />;
@@ -454,7 +631,7 @@ export default function Shop({ onBack, tab: startTab = 'offers' }) {
       <main className="shop-main">
         {tab === 'offers' && <DailyOffers a={a} offers={offers} setOffers={setOffers} onOpen={setOpen} />}
         {tab === 'weapons' && <WeaponsTab a={a} onOpen={setOpen} />}
-        {tab === 'cosmetics' && <CosmeticsTab a={a} onOpen={setOpen} />}
+        {tab === 'cosmetics' && <CosmeticsTab a={a} />}
         {tab === 'coins' && <CoinsTab a={a} />}
       </main>
       {detail}

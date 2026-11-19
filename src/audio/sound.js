@@ -161,7 +161,7 @@ const VOICE = {
   football: ['ball', 1], basketball: ['ball', 0.85], snowball: ['snow', 1], lollipop: ['candy', 1], iceCream: ['icy', 1],
   shield: ['shield', 1], boots: ['boots', 1], lightWheels: ['boots', 1.3], yoyo: ['string', 1], harp: ['string', 1.5],
   guitar: ['string', 0.7], hoverboard: ['wood', 0.8], umbrella: ['wood', 1.3], paintBrush: ['wood', 1.5], magnet: ['heavy', 1.6],
-rose: ['wood', 1.6], claws: ['blade', 1.3], cross: ['wood', 0.85],
+rose: ['wood', 1.6], claws: ['blade', 1.3], cross: ['wood', 0.85], bloodMagic: ['magic', 0.6], crimsonStaff: ['magic', 0.7],
     portalGun: ['gun', 1.2], shuriken: ['spin', 1.2], boomerang: ['spin', 0.75], cards: ['spin', 1.6],
   kunai: ['throw', 1.3], bomb: ['throw', 0.7], shell: ['throw', 1], potion: ['glass', 1], spring: ['boing', 1],
   gun: ['gun', 1], sniper: ['gun', 0.7], armCannon: ['gun', 0.85], bazooka: ['gun', 0.6], plasmaGuns: ['magic', 0.8],

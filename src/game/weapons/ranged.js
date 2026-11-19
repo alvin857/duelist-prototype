@@ -16,7 +16,7 @@ export const RANGED = {
     abilities: [
       {
         id: 'red', name: 'Charged Blast', color: '#ff3c3c', tags: ['Burst', 'Skill Shot'], cooldown: 4,
-        desc: 'Charge a massive red blast (you hold still) and fire it. It is one of the fastest projectiles and lasts 1 s, dealing huge damage.',
+        desc: 'Hold still to charge a massive red blast, one of the fastest shots in the game.',
         fire(ctx) {
           ctx.user.addStatus('bind', 1);
           watch(ctx, 1, () => false, () => shoot({ ...ctx, tip: ctx.user.weaponTip, dir: ctx.user.aim }, { speed: 40, r: 0.35, life: 1, damage: PP.powerRed * 0.8, push: 90, style: 'orb', color: '#ff3c3c', trail: 8 }));
@@ -24,7 +24,7 @@ export const RANGED = {
       },
       {
         id: 'green', name: 'Sticky Bomb', color: '#3cff6a', tags: ['Skill Shot', 'Control'], cooldown: 4,
-        desc: 'Lob a gravity-affected sticky bomb that phases through platforms. It latches onto the enemy, nudges them around for 3 s, then explodes and launches them.',
+        desc: 'Lob a sticky bomb that latches onto the enemy, then explodes after 3 s and launches them.',
         fire(ctx) {
           shoot(ctx, {
             speed: 12, gravity: 0.6, r: 0.22, life: 4, damage: PP.greenGrenade, push: 5, stick: true, terrain: 'pass', style: 'bomb', color: '#3cff6a',
@@ -36,7 +36,7 @@ export const RANGED = {
       },
       {
         id: 'yellow', name: 'Anti-Gravity Bomb', color: '#ffe23c', tags: ['Control', 'Zoning', 'AoE'], cooldown: 4,
-        desc: 'Fire a slow glowing bomb. After 3 s or on collision it raises a thin anti-gravity pillar for 7 s that forces anything touching it upward.',
+        desc: 'Fire a slow bomb that raises an anti-gravity pillar for 7 s, pushing anything touching it upward.',
         fire(ctx) {
           const pillar = (pos) => zone(ctx, { pos, seg: [Vec2.add(pos, v2(0, -6)), Vec2.add(pos, v2(0, 6))], width: 0.45, life: 7, affects: 'all', style: 'pillar', color: '#ffe23c', force: () => v2(0, 40) });
           shoot(ctx, { speed: 5, r: 0.28, life: 3, damage: DMG.min, push: 5, style: 'orb', color: '#ffe23c', onExpire: (p, r, pos) => pillar(pos) });
@@ -51,7 +51,7 @@ export const RANGED = {
     summary: 'An automatic launcher that fires homing bananas.',
     abilities: [{
       id: 'banana', name: 'Homing Banana', color: '#ffe23c', tags: ['Homing', 'Poke', 'Control'], cooldown: 2,
-      desc: 'Shoot a homing banana. If it hits, the opponent slips and spins briefly before it explodes; otherwise it explodes after a while.',
+      desc: 'Shoot a homing banana. On a hit the enemy slips and spins before it explodes.',
       fire(ctx) {
         shoot(ctx, {
           speed: 9, r: 0.25, life: 3, homing: 2.5, homingDelay: 0.2, damage: PP.banana, push: 10, style: 'banana', spin: 8,
@@ -93,7 +93,7 @@ export const RANGED = {
     abilities: [{
       id: 'shock', name: 'Shock-Merang', color: '#ffe23c', tags: ['Knockback', 'Poke'], cooldown: 0.6,
       requires: (user) => (user.statusData.boomHits ?? 0) >= 3,
-      desc: 'After a few hits the boomerang grows bigger; the enlarged throw releases shockwaves that knock back enemies and projectiles until it hits or returns.',
+      desc: 'After a few hits the boomerang grows, and its next throw sends out shockwaves that knock back enemies and shots.',
       fire(ctx) {
         ctx.user.statusData.boomHits = 0;
         const p = throwWeapon2(ctx, { scale: 1.6 });
@@ -132,7 +132,7 @@ export const RANGED = {
     abilities: [
       {
         id: 'red', name: 'Explosive Card', color: '#ff3c3c', tags: ['Burst', 'AoE'], cooldown: 2.5,
-        desc: 'The card explodes on an enemy, projectile or after a while. Its trail grows the longer it flies, increasing damage, area and knockback.',
+        desc: 'An exploding card. The longer it flies, the bigger its damage, area and knockback.',
         fire(ctx) {
           shoot(ctx, { speed: 15, gravity: 0.35, w: 0.3, h: 0.2, life: 3, damage: DMG.low, push: 10, style: 'card', color: '#ff3c3c', trail: 30,
             onExpire: (p, r, pos) => explode(ctx, pos, { r: 1.2 + p.age, damage: PP.card * (0.6 + p.age), push: 40 + p.age * 40, color: '#ff6a3c' }) });
@@ -148,7 +148,7 @@ export const RANGED = {
       },
       {
         id: 'green', name: 'Trap Card', color: '#3cff6a', tags: ['Control', 'Defense'], cooldown: 2.5,
-        desc: 'On hit the card freezes in place and ties a green rope to the enemy (or their weapon / a projectile), restraining it. Light damage.',
+        desc: 'The card freezes in place and ropes the enemy (or a weapon or shot) to it.',
         fire(ctx) {
           shoot(ctx, { speed: 16, gravity: 0.35, w: 0.3, h: 0.2, life: 3, damage: DMG.low, push: 5, style: 'card', color: '#3cff6a',
             onHit: (p, t, pos, body) => {
@@ -195,7 +195,7 @@ export const RANGED = {
     abilities: [
       {
         id: 'red', name: 'Tornado', color: '#ff3c3c', tags: ['Control', 'Zoning', 'Homing'], cooldown: 4,
-        desc: 'Summon a tornado that drifts through walls toward the nearest enemy at a steady pace, lifting anyone it catches. Lasts 4 s.',
+        desc: 'Summon a tornado that drifts through walls toward the nearest enemy, lifting anyone it catches. Lasts 4 s.',
         fire(ctx) {
           const { user, engine } = ctx;
           // 0.4 s spin-up where it forms, then 3.6 s chasing: 4 s in all.
@@ -331,7 +331,7 @@ export const RANGED = {
       },
       {
         id: 'green', name: 'Grabber', color: '#3cff6a', tags: ['Summon', 'Control', 'Mobility'], cooldown: 4,
-        desc: 'Summon a grabber cursor that slows to a stop and holds anything that touches it, damaging grabbed enemies. You can also grab it to swing or fly.',
+        desc: 'Summon a grabber cursor that holds and hurts anything it touches. You can grab it to swing or fly.',
         fire(ctx) {
           summon(ctx, { pos: ctx.user.weaponTip, vel: Vec2.mul(ctx.dir, 7), life: 4, style: 'grabber', r: 0.4, onUpdate: (s) => {
             s.v = Vec2.mul(s.v, 0.94);
@@ -347,7 +347,7 @@ export const RANGED = {
       },
       {
         id: 'purple', name: 'Recycle Bin', color: '#b06bff', tags: ['Summon', 'Control'], cooldown: 5,
-        desc: 'Shoot out a bouncy recycle bin that traps the opponent or their projectiles, then launches its contents in the direction it faces a few seconds later.',
+        desc: 'Shoot a bouncy recycle bin that traps the enemy or their shots, then launches them out.',
         fire(ctx) {
           const dir = Vec2.clone(ctx.dir);
           shoot(ctx, { speed: 9, gravity: 0.8, r: 0.5, solid: true, bounce: 0.6, life: 4, damage: DMG.low, push: 0, style: 'trash', hitsProjectiles: true,
@@ -459,7 +459,7 @@ export const RANGED = {
     abilities: [
       {
         id: 'red', name: 'Roped Rocket', color: '#ff3c3c', tags: ['Control', 'Skill Shot'], cooldown: 3,
-        desc: 'Launch a rocket that ropes onto any opponent it hits and drags them along its path. It falls fast at first, then floats; weak bounce, little damage.',
+        desc: 'Launch a rocket that ropes onto an enemy and drags them along its path.',
         fire(ctx) {
           shoot(ctx, { speed: 14, gravity: 0.9, r: 0.22, life: 3, solid: true, bounce: 0.3, damage: DMG.low, push: 10, pierce: true, style: 'rocket', color: '#ff3c3c',
             onHit: (p, t) => { if (!p.data) { p.data = 1; tether(ctx, { a: { body: p.body }, b: { body: t.parts.torsoLower.body }, len: 0.6, k: 120, life: 2.5, color: '#ffffff' }); p.body.setGravityScale(-0.3); } } });
@@ -467,7 +467,7 @@ export const RANGED = {
       },
       {
         id: 'green', name: 'Net Shot', color: '#3cff6a', tags: ['Control', 'Defense'], cooldown: 3,
-        desc: 'Fire two pebbles with a rope between them. Anyone touching the rope gets stuck briefly; it also captures projectiles. Lasts ~4.5 s.',
+        desc: 'Fire two pebbles joined by a rope. Anyone touching the rope gets stuck, and it catches projectiles.',
         fire(ctx) {
           const a = shoot(ctx, { dir: rot(ctx.dir, 0.18), speed: 13, r: 0.12, life: 4.5, drag: 1.2, damage: DMG.min, push: 0, pierce: true, style: 'pebble' });
           const b = shoot(ctx, { dir: rot(ctx.dir, -0.18), speed: 13, r: 0.12, life: 4.5, drag: 1.2, damage: DMG.min, push: 0, pierce: true, style: 'pebble' });
@@ -560,7 +560,7 @@ export const RANGED = {
       },
       {
         id: 'blue', name: 'Blue Charge', color: '#3c8cff', tags: ['Summon', 'Stun', 'Zoning'], cooldown: 5,
-        desc: 'Throw a steerable bolt that creates a thundercloud on impact. The cloud strikes 9 times, paralysing and damaging, slowly follows the target, and can be ridden.',
+        desc: 'Throw a steerable bolt that leaves a thundercloud. It strikes 9 times, paralysing, and slowly follows the target.',
         fire(ctx) {
           shoot(ctx, { speed: 12, r: 0.25, life: 1.6, damage: DMG.low, push: 10, style: 'lightningball', color: '#3c8cff',
             onUpdate: (p) => p.body.setLinearVelocity(Vec2.add(Vec2.mul(p.vel, 0.92), Vec2.mul(ctx.user.aim, 1))),

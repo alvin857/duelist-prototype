@@ -43,6 +43,7 @@ const ICONS = {
   skins: 'M8.5 3 12 5l3.5-2L21 6.5 18.5 11 17 10v10H7V10l-1.5 1L3 6.5zM12 7.2 9.3 5.6 5.7 7.1l.6 1.1L9 6.7V18h6V6.7l2.7 1.5.6-1.1-3.6-1.5z',
   quests: 'M6 3h10l3 3v15H6zm2 5v2h2V8zm4 0v2h5V8zm-4 4v2h2v-2zm4 0v2h5v-2zm-4 4v2h2v-2zm4 0v2h5v-2z',
   friends: 'M9 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zm7.5 1.5a2.75 2.75 0 1 1 0 5.5 2.75 2.75 0 0 1 0-5.5zM2 19c0-3.3 3.1-6 7-6s7 2.7 7 6v1H2zm15.2-6.4c2.7.3 4.8 2.4 4.8 5v1.4h-4.2c0-2.5-.2-4.6-.6-6.4z',
+  market: 'M3 4h18l1.2 5.2a3 3 0 0 1-5.2 2.3 3 3 0 0 1-5 0 3 3 0 0 1-5 0A3 3 0 0 1 1.8 9.2zM4 13.4a4.6 4.6 0 0 0 2 .1V19h12v-5.5a4.6 4.6 0 0 0 2-.1V21H4zM9 14.5h6V19H9z',
   news: 'M4 5h13v13a1 1 0 0 0 2 0V8h2v10a3 3 0 0 1-3 3H6a2 2 0 0 1-2-2zm2 2v4h9V7zm0 6v2h9v-2zm0 4v2h9v-2z',
 };
 
@@ -319,7 +320,7 @@ function PhoneArms({ phone }) {
   );
 }
 
-export default function MainMenu({ legacy = false, phone: phoneOn = true, apps: appsOn = true, onMode, onOnline, onSettings, onCatalog, onSkins, onQuests, onNews, onAccount, onShop, onLeaderboard, onFriends, onSeason, onPolls }) {
+export default function MainMenu({ legacy = false, phone: phoneOn = true, apps: appsOn = true, onMode, onOnline, onSettings, onCatalog, onSkins, onQuests, onNews, onAccount, onShop, onMarket, onLeaderboard, onFriends, onSeason, onPolls }) {
   const friends = useFriends();
   const phoneRef = useRef(null);
   const framed = useFramed();
@@ -368,9 +369,10 @@ export default function MainMenu({ legacy = false, phone: phoneOn = true, apps: 
                   <AppIcon icon="skins" label="Skins" colors={['#ff9ad0', '#d8408f']} onClick={onSkins} />
                   <AppIcon icon="quests" label="Quests" colors={['#6fe39a', '#1f9e55']} onClick={onQuests} />
                   <AppIcon icon="leaderboard" label="Ranks" colors={['#ffe066', '#e0a100']} onClick={onLeaderboard} />
-                  <AppIcon icon="friends" label="Friends" colors={['#6fd8ff', '#1a8fe0']} badge={friends.incoming.length} onClick={onFriends} />
+                  <AppIcon icon="friends" label="Friends" colors={['#6fd8ff', '#1a8fe0']} badge={friends.incoming.length + (friends.trades?.incoming.length ?? 0)} onClick={onFriends} />
                   <AppIcon icon="news" label="News" colors={['#9aa8ff', '#5560e0']} dot={newsUnread()} onClick={() => onNews('news')} />
                   <AppIcon icon="settings" label="Settings" colors={['#b4bfd0', '#5f6b82']} onClick={onSettings} />
+                  {onMarket && <AppIcon icon="market" label="Market" colors={['#7dffb0', '#13a05a']} onClick={onMarket} />}
                 </div>
                 <Dock />
               </>
@@ -384,9 +386,10 @@ export default function MainMenu({ legacy = false, phone: phoneOn = true, apps: 
               <Tile icon="skins" clip="skins" label="Skins" onClick={onSkins} />
               <Tile icon="quests" clip="quests" label="Quests" onClick={onQuests} />
               <Tile icon="leaderboard" clip="leaderboard" label="Leaderboard" onClick={onLeaderboard} />
-              <Tile icon="friends" label="Friends" badge={friends.incoming.length} onClick={onFriends} />
+              <Tile icon="friends" label="Friends" badge={friends.incoming.length + (friends.trades?.incoming.length ?? 0)} onClick={onFriends} />
               <Tile icon="news" clip="news" label="News" unread={newsUnread()} onClick={() => onNews('news')} />
               <Tile icon="settings" clip="settings" label="Settings" onClick={onSettings} />
+              {onMarket && <Tile icon="market" label="Market" onClick={onMarket} />}
             </div>
             <SiteLinks />
             </>

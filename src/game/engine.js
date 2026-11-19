@@ -10,6 +10,8 @@ import { energyShield } from './fx.js';
 import { updateCamera } from './camera.js';
 import { ArenaRuntime, LavaRock, SUDDEN, bridgeAt, hazardAt } from './hazards.js';
 import { CREDIT_WINDOW, GUN_LADDER, RESPAWN_TIME } from './modes.js';
+
+const ASSIST_WINDOW = 10; // s: hurting a fighter this recently counts as an assist on their K.O. (v35)
 import { Stickman } from './stickman.js';
 import { WEAPONS, WEAPON_KEYS } from './weapons/index.js';
 import { COSMETIC } from './cosmetics/catalog.js';
@@ -264,6 +266,8 @@ export class Engine {
     const a = fa.getUserData();
     const b = fb.getUserData();
     if (!a || !b) return;
+    // v35.2: shots pass through weapons, so solid ones (bombs, balls) don't bounce off them either.
+    if (!begin && ((a.kind === 'proj' && b.kind === 'weapon') || (a.kind === 'weapon' && b.kind === 'proj'))) contact.setEnabled(false);
     const point = () => contact.getWorldManifold(null)?.points?.[0];
     if (begin) {
       if (a.kind === 'proj') a.proj.contactBegin(b, fb, point());
@@ -405,7 +409,19 @@ export class Engine {
     if (amount > 0) {
       const power = this.party && !exact ? attacker?.weapon.kit?.power ?? 1 : 1; // per-weapon balance
       const mul = this.settings.DamageMultiplier * target.damageTakenMul * (exact ? 1 : attacker?.damageDealtMul ?? 1) * power;
-      const dealt = amount * mul;
+      let dealt = amount * mul;
+      // v35: who hurt this fighter, and when (assists for Life Absorb)
+      if (attacker && attacker !== target) (target.hurtBy ??= new Map()).set(attacker.owner ?? attacker, this.time);
+      // v35: a temporary blood shield (Crimson Staff's Bloodpact) soaks damage first
+      if (target.shieldHp > 0 && this.time < target.shieldUntil && !this.settings.InstantKO) {
+        const soak = Math.min(target.shieldHp, dealt);
+        target.shieldHp -= soak;
+        dealt -= soak;
+        this.addEffect({ kind: 'num', x: p.x, y: p.y + 0.9, text: String(Math.max(1, Math.round(soak * 100))), fill: '#ff8fa0', life: 0.7, max: 0.7 });
+        this.spark(p, '#ff4f6a', 6, { speed: 4, shape: 'dot', life: 0.4 });
+        if (target.shieldHp <= 1e-4) this.breakShield(target);
+        if (dealt <= 1e-6) return;
+      }
       target.hp = this.settings.InstantKO ? 0 : Math.max(0, target.hp - dealt);
       if (zone) target.addStatus('stun', zone === 'head' ? 0.36 : 0.12); // S_PlayerStun
       this.spark(p, target.color, 8 + Math.round(push / 10), { shape: 'streak' });
@@ -432,6 +448,36 @@ export class Engine {
       }
       this.onEvent({ type: 'hit', hp: this.players.map((q) => q.hp) });
     }
+  }
+
+  // v35: restore health (Blood Magic's bolt, Life Absorb), capped at full, with a green number.
+  heal(target, amount) {
+    if (!target?.alive || amount <= 0) return 0;
+    const gained = Math.min(1 - target.hp, amount);
+    if (gained <= 1e-4) return 0;
+    target.hp += gained;
+    const p = target.headPos;
+    this.addEffect({ kind: 'num', x: p.x, y: p.y + 0.8, text: `+${Math.max(1, Math.round(gained * 100))}`, fill: '#7dff8a', life: 0.9, max: 0.9 });
+    this.spark(target.center, '#ff4f6a', 8, { speed: 2.5, dir: 'up', life: 0.6, shape: 'dot', gravity: -0.6 });
+    this.onEvent({ type: 'hit', hp: this.players.map((q) => q.hp) });
+    return gained;
+  }
+
+  // v35: a temporary shield of `amount` HP for `seconds` (absorbed before health; a new one
+  // replaces the old). The bubble drawn round them is a zone the caller passes in.
+  giveShield(target, amount, seconds, bubble = null) {
+    if (!target?.alive) return;
+    this.breakShield(target);
+    target.shieldHp = amount;
+    target.shieldMax = amount;
+    target.shieldUntil = this.time + seconds;
+    target.shieldBubble = bubble;
+  }
+
+  breakShield(target) {
+    target.shieldHp = 0;
+    if (target.shieldBubble?.alive) { target.shieldBubble.life = 0; this.spark(target.center, '#ff4f6a', 12, { speed: 6, shape: 'streak', life: 0.4 }); }
+    target.shieldBubble = null;
   }
 
   // Finish a fighter off outright (v23 executes: Rose's Vinely Execute, Cross's Judgement): no
@@ -696,6 +742,10 @@ export class Engine {
     let by = attacker && attacker !== target ? attacker : null;
     if (!by && target.lastHit && this.time - target.lastHit.t < CREDIT_WINDOW && target.lastHit.by !== target) by = target.lastHit.by;
     if (by && !this.roundOver) this.stats.kills[by.id]++;
+    // v35: takedown passives (Life Absorb) for the killer and everyone who hurt them recently
+    const credit = new Set(by ? [by.owner ?? by] : []);
+    for (const [f, t] of target.hurtBy ?? []) if (this.time - t < ASSIST_WINDOW && f !== target) credit.add(f);
+    for (const f of credit) if (f.alive && !this.allied(f, target)) f.weapon.onTakedown?.(f, this, target, f === (by?.owner ?? by));
     if (by && !ringOut) this.finisher(by.owner ?? by, target.center);
     this.onEvent({ type: 'elim', player: target.id, by: by?.id ?? null, ringOut });
     if (!this.gun || this.gunWinner !== null) return;

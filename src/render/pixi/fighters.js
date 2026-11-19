@@ -272,7 +272,7 @@ class FighterView {
     drawCape(looksPass(cape, pxPerUnit), p, time); cape.end();
     const hc = looksPass(hat, pxPerUnit);
     drawHat(hc, p, time); drawCharm(hc, p, time); hat.end();
-    drawGloves(looksPass(gloves, pxPerUnit), p); gloves.end();
+    drawGloves(looksPass(gloves, pxPerUnit), p, time); gloves.end();
   }
 
   place(sprite, pos, angle, sc, res) {
