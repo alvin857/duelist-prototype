@@ -82,6 +82,9 @@
 //   (UPDATE: the deployed git commit) its items go back to a fresh account's. Taken off the list,
 //   the account gets its real things back. Testers aren't on the leaderboard, and can't move items
 //   or coins to other players (market, gifts, trades).
+//   Players online (v36): every open game sends POST /api/hello { id (random, per tab), site: 'web'
+//   | 'itch' } about every 30 s while it's visible; GET /api/admin/online counts the tabs heard from
+//   in the last ONLINE_WINDOW, by site (admins only).
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { execSync } from 'node:child_process';
@@ -870,6 +873,31 @@ function leaderboard(me) {
 }
 
 const REPORT_REASONS = ['name', 'cheating', 'harassment', 'other'];
+
+// ---- Players online (v36) ----------------------------------------------------------------------
+const ONLINE_WINDOW = 75e3;
+const MAX_TABS = 50000;
+const tabs = new Map(); // tab id → { site, at, user (account key | null) }
+setInterval(() => { const now = Date.now(); for (const [id, t] of tabs) if (now - t.at > ONLINE_WINDOW) tabs.delete(id); }, 30e3).unref();
+function hello(id, site, u) {
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{8,40}$/.test(id)) return false;
+  if (!tabs.has(id) && tabs.size >= MAX_TABS) return false;
+  tabs.set(id, { site: site === 'itch' ? 'itch' : 'web', at: Date.now(), user: u ? keyOf(u) : null });
+  return true;
+}
+function onlineView() {
+  const now = Date.now();
+  const out = { total: 0, web: 0, itch: 0, signedIn: 0 };
+  const users = new Set();
+  for (const t of tabs.values()) {
+    if (now - t.at > ONLINE_WINDOW) continue;
+    out.total++;
+    out[t.site]++;
+    if (t.user) users.add(t.user);
+  }
+  out.signedIn = users.size;
+  return out;
+}
 const REVIEW_STATUSES = ['open', 'resolved', 'dismissed'];
 const REPORTS_SHOWN = 500;
 // v36: every report (newest first), with its review. Reports from before v36 have no id: theirs is
@@ -957,6 +985,10 @@ async function route(req, res, path) {
   if (path === 'config') return send(res, 200, { playtest: PLAYTEST, boxCost: BOX_COST, weaponPrice: WEAPON_PRICE, googleClientId: PLAYTEST ? null : GOOGLE_CLIENT_ID || null, payments: paymentsOn && !PLAYTEST });
   if (path === 'leaderboard') return send(res, 200, leaderboard(userFor(req)));
   if (path === 'polls' && req.method === 'GET') return send(res, 200, pollsView(userFor(req)));
+  if (path === 'hello' && req.method === 'POST') {
+    const body = await readBody(req);
+    return send(res, hello(body.id, body.site, userFor(req)) ? 200 : 400, {});
+  }
   if (path === 'profile') {
     const p = db.users[String(new URL(req.url, 'http://x').searchParams.get('name') ?? '').toLowerCase()];
     return p ? send(res, 200, { profile: profileOf(p) }) : send(res, 404, { error: 'No such player' });
@@ -1017,6 +1049,7 @@ async function route(req, res, path) {
   if (path.startsWith('admin/')) {
     if (!isAdmin(u)) return send(res, 403, { error: 'Admins only' });
     if (path === 'admin/reports' && req.method === 'GET') return send(res, 200, reportsView());
+    if (path === 'admin/online' && req.method === 'GET') return send(res, 200, onlineView());
     if (path === 'admin/reports/review' && req.method === 'POST') {
       const body = await readBody(req);
       const id = String(body.id ?? '');

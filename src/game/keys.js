@@ -3,18 +3,21 @@
 // classic jump. The mouse (P1: aim, left click primary, hold right click shield) is not rebindable.
 export const ACTIONS = [
   ['left', 'Move left'], ['right', 'Move right'], ['jump', 'Jump'], ['down', 'Shield (hold)'],
-  ['primary', 'Primary attack'], ['special', 'Special'],
+  ['primary', 'Primary attack'], ['special', 'Special'], ['emote', 'Emote'],
 ];
+// Actions only player 1 has (v36: emote, the equipped emote cosmetic).
+export const P1_ONLY = new Set(['emote']);
 
 export const DEFAULT_KEYS = [
-  { left: ['KeyA'], right: ['KeyD'], jump: ['KeyW', 'Space'], down: ['KeyS'], primary: ['KeyF', 'KeyJ'], special: ['KeyE', 'KeyG', 'KeyK'] },
-  { left: ['ArrowLeft'], right: ['ArrowRight'], jump: ['ArrowUp'], down: ['ArrowDown'], primary: ['Slash', 'Numpad1'], special: ['Period', 'Numpad2'] },
+  { left: ['KeyA'], right: ['KeyD'], jump: ['KeyW', 'Space'], down: ['KeyS'], primary: ['KeyF', 'KeyJ'], special: ['KeyE', 'KeyG', 'KeyK'], emote: ['KeyT'] },
+  { left: ['ArrowLeft'], right: ['ArrowRight'], jump: ['ArrowUp'], down: ['ArrowDown'], primary: ['Slash', 'Numpad1'], special: ['Period', 'Numpad2'], emote: [] },
 ];
 
 // Saved bindings (settings.Keys) over the defaults; anything malformed falls back.
 export function resolveKeys(saved) {
   return DEFAULT_KEYS.map((def, i) => Object.fromEntries(ACTIONS.map(([a]) => {
     const v = saved?.[i]?.[a];
+    if (i > 0 && P1_ONLY.has(a)) return [a, []];
     return [a, Array.isArray(v) && v.length && v.every((c) => typeof c === 'string') ? v : def[a]];
   })));
 }

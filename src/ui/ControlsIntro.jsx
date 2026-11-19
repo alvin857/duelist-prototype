@@ -26,6 +26,7 @@ function KeyboardRows({ player, mouse, classic }) {
     rows.push(['Special', <Keys codes={k.special} />]);
     rows.push(['Barrier', <span><i>hold </i>{mouse ? <><kbd>Right click</kbd><i> or </i></> : null}<Keys codes={k.down} /></span>]);
   }
+  if (k.emote?.length) rows.push(['Emote', <Keys codes={k.emote} />]); // v36: rebindable (P1)
   return (
     <dl className="ci-rows">
       {rows.map(([what, ...how]) => (

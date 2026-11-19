@@ -10,6 +10,7 @@ import { CHANGES, WHATS_NEW, newsUnread } from '../news.js';
 import { CoinGlyph } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
 import { Avatar, LevelBadge, RankBadge, RoleTags } from './Profile.jsx';
+import { OnlineCount } from './Reports.jsx';
 import { seasonAt, tierOf } from '../game/seasons.js';
 import { DiscordLogo, PollIcon } from './icons.jsx';
 import { timeLeft, usePolls } from '../account/polls.js';
@@ -358,7 +359,7 @@ export default function MainMenu({ legacy = false, phone: phoneOn = true, apps: 
           <div className={`io-panel io-menus ${phoneOn ? 'io-phone' : ''}`} onPointerEnter={preloadClips}>
             {phoneOn && <StatusBar />}
             <h2 className="io-head">Menus</h2>
-            <div className="io-account"><AccountBox onAccount={onAccount} /></div>
+            <div className="io-account"><AccountBox onAccount={onAccount} /><OnlineCount /></div>
             {apps ? (
               <>
                 <div className="ph-widgets">

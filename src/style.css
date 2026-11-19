@@ -1251,6 +1251,8 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 }
 .io-key:hover { background: rgba(255, 255, 255, 0.18); }
 .io-key.listening { background: #ffd23f; border-color: #9a7600; color: #06214f; text-shadow: none; animation: key-pulse 0.9s ease-in-out infinite alternate; }
+.io-key.off { opacity: 0.4; cursor: default; display: inline-flex; align-items: center; justify-content: center; }
+.io-key.off:hover { background: none; }
 @keyframes key-pulse { from { filter: brightness(1); } to { filter: brightness(1.15); } }
 .io-keys > .sl-btn { align-self: flex-start; margin-top: 6px; }
 
@@ -2607,3 +2609,9 @@ button.tr-chip:disabled { opacity: 0.45; cursor: default; }
 .report-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--sl-dim); }
 .report-actions { display: flex; gap: 6px; }
 .reports-filter { display: flex; align-items: center; gap: 8px; }
+.role-tag.vis-private, .role-tag.vis-friends { margin: 0 6px 0 0; background: rgba(255, 255, 255, 0.18); box-shadow: none; }
+.lobby-list-hidden .lobby-row { border-style: dashed; }
+.online-count { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font: 600 13px var(--sl-body); color: var(--sl-dim); }
+.online-count b { color: #fff; font: 800 14px var(--sl-display); }
+.online-count i { width: 8px; height: 8px; border-radius: 50%; background: #58d23a; box-shadow: 0 0 6px #58d23a; }
+.reports-online { justify-content: center; }

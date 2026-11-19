@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ACTIONS, DEFAULT_KEYS, keyLabel, rebind, resolveKeys } from '../game/keys.js';
+import { ACTIONS, DEFAULT_KEYS, P1_ONLY, keyLabel, rebind, resolveKeys } from '../game/keys.js';
 import { EFFECT_LEVELS } from '../render/prefs.js';
 import { AccountBody } from './AccountPanel.jsx';
 import { randomSplash } from '../splashes.js';
@@ -104,6 +104,7 @@ function KeyEditor({ saved, onChange, onHover }) {
           <span>{label}</span>
           {[0, 1].map((i) => {
             const on = listen?.i === i && listen.action === action;
+            if (i > 0 && P1_ONLY.has(action)) return <span key={i} className="io-key off" aria-label={`${label}: player 1 only`}>—</span>;
             return (
               <button key={i} className={`io-key ${on ? 'listening' : ''}`} onClick={() => setListen(on ? null : { i, action })} aria-label={`${label}, player ${i + 1}`}>
                 {on ? 'Press a key…' : keys[i][action].length ? keys[i][action].map(keyLabel).join(' / ') : '—'}

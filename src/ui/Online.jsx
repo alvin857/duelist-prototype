@@ -30,6 +30,7 @@ import { accountNow, authToken, useAccount } from '../account/account.js';
 import { apiUrl } from '../account/api.js';
 import { inviteFriends, statusText, useFriends } from '../account/friends.js';
 import { Avatar, LevelBadge, RankedLine, RoleTags } from './Profile.jsx';
+import { OnlineCount } from './Reports.jsx';
 
 const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
@@ -163,27 +164,28 @@ export default function Online({ onBack, touch, settings = {}, joinCode = null, 
 function useLobbies(on) {
   const [list, setList] = useState(null);
   const [friends, setFriends] = useState([]);
+  const [hidden, setHidden] = useState([]); // v36: admins also get private and friends-only lobbies
   useEffect(() => {
     if (!on) return undefined;
     let live = true;
     const token = authToken();
     const load = () => fetch(apiUrl('lobbies'), token ? { headers: { authorization: `Bearer ${token}` } } : undefined).then((r) => r.json())
-      .then((d) => { if (live) { setList(d.lobbies ?? []); setFriends(d.friends ?? []); } }, () => { if (live) setList((l) => l ?? []); });
+      .then((d) => { if (live) { setList(d.lobbies ?? []); setFriends(d.friends ?? []); setHidden(d.hidden ?? []); } }, () => { if (live) setList((l) => l ?? []); });
     load();
     const id = setInterval(load, 4000);
     return () => { live = false; clearInterval(id); };
   }, [on]);
-  return { list, friends };
+  return { list, friends, hidden };
 }
 
 function LobbyRow({ l, busy, onJoin }) {
   return (
     <li className={`lobby-row ${l.official ? 'official' : ''}`}>
       <div className="lobby-row-text">
-        <b>{l.official && <span className="role-tag official">Official</span>}{l.host}’s room <span className="lobby-row-code">{l.code}</span></b>
+        <b>{l.official && <span className="role-tag official">Official</span>}{l.visibility && l.visibility !== 'public' && <span className={`role-tag vis-${l.visibility}`}>{l.visibility}</span>}{l.host}’s room <span className="lobby-row-code">{l.code}</span></b>
         <small>
           {l.friends?.length ? <span className="lobby-row-friends">{l.friends.join(', ')} · </span> : null}
-          {l.quick ? 'Quick match' : 'Public room'} · {ONLINE_MODES[l.mode]?.name ?? 'Classic'}
+          {l.quick ? 'Quick match' : l.visibility === 'private' ? 'Private room' : l.visibility === 'friends' ? 'Friends room' : 'Public room'} · {ONLINE_MODES[l.mode]?.name ?? 'Classic'}
           {l.mode !== 'gunGame' ? ` · first to ${l.rounds}` : ''} · {l.arena ? ARENAS[l.arena]?.name : 'random arena'}
         </small>
       </div>
@@ -194,9 +196,16 @@ function LobbyRow({ l, busy, onJoin }) {
 }
 
 function LobbyList({ busy, onJoin }) {
-  const { list, friends } = useLobbies(true);
+  const { list, friends, hidden } = useLobbies(true);
   return (
     <section className="sl-panel online-panel online-lobbies">
+      <OnlineCount />
+      {hidden.length > 0 && (
+        <>
+          <span className="sl-label">Private &amp; friends lobbies <i className="role-tag admin">Admin</i></span>
+          <ul className="lobby-list lobby-list-hidden">{hidden.map((l) => <LobbyRow key={l.code} l={l} busy={busy} onJoin={onJoin} />)}</ul>
+        </>
+      )}
       {friends.length > 0 && (
         <>
           <span className="sl-label">Friends’ lobbies</span>

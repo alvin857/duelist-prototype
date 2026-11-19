@@ -34,7 +34,8 @@
 //   Admin lobbies (v36): an admin host can make their room Official (listed first in Open lobbies,
 //   with an OFFICIAL tag; it stops being official when an admin no longer hosts it), stretch the
 //   rules (ADMIN_RULES: more rounds, lower and higher damage) and create rooms when the server is
-//   full. Players carry their account's role tags (roles) in the lobby.
+//   full. Players carry their account's role tags (roles) in the lobby. Signed in as an admin,
+//   GET /api/lobbies also returns `hidden`: the private and friends-only rooms waiting in their lobby.
 //   Prediction: inputs carry the client's step number (sq); snapshots echo, per player, the last
 //   sq applied and how many ticks ago, so the client can reconcile its predicted fighter.
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
@@ -93,21 +94,31 @@ function privacyPage(file = PRIVACY) {
 // Open lobbies for the lobby browser (v21): public rooms waiting in their lobby with room to join.
 const openTo = (r) => r.state === 'lobby' && r.slots.length < MAX_PLAYERS && humansOf(r).length > 0;
 const accountsIn = (r) => [...r.clients.values()].map((c) => c.account?.name).filter(Boolean);
+function lobbyRow(r, friendKeys = null) {
+  const host = r.slots.find((s) => s.clientId === r.hostId);
+  return {
+    code: r.code, quick: r.quick, official: !!r.official, host: host?.name ?? 'Player', players: r.slots.length, humans: humansOf(r).length, max: MAX_PLAYERS,
+    mode: r.config.gameMode, arena: r.config.randomArena ? null : r.config.arena, rounds: r.config.settings.winScore,
+    visibility: r.public ? 'public' : r.friends ? 'friends' : 'private',
+    ...(friendKeys ? { friends: accountsIn(r).filter((n) => friendKeys.has(n.toLowerCase())) } : {}),
+  };
+}
+const byLobby = (a, b) => b.official - a.official || b.humans - a.humans || a.code.localeCompare(b.code);
 function lobbyList(friendKeys = null) {
   return [...rooms.values()]
     .filter((r) => openTo(r) && (friendKeys
       ? (r.public || r.friends) && accountsIn(r).some((n) => friendKeys.has(n.toLowerCase()))
       : r.public))
-    .map((r) => {
-      const host = r.slots.find((s) => s.clientId === r.hostId);
-      return {
-        code: r.code, quick: r.quick, official: !!r.official, host: host?.name ?? 'Player', players: r.slots.length, humans: humansOf(r).length, max: MAX_PLAYERS,
-        mode: r.config.gameMode, arena: r.config.randomArena ? null : r.config.arena, rounds: r.config.settings.winScore,
-        ...(friendKeys ? { friends: accountsIn(r).filter((n) => friendKeys.has(n.toLowerCase())) } : {}),
-      };
-    })
-    .sort((a, b) => b.official - a.official || b.humans - a.humans || a.code.localeCompare(b.code))
+    .map((r) => lobbyRow(r, friendKeys))
+    .sort(byLobby)
     .slice(0, 50);
+}
+// v36: what only admins see, the lobbies that aren't public (full ones too).
+function hiddenList() {
+  return [...rooms.values()]
+    .filter((r) => r.state === 'lobby' && humansOf(r).length > 0 && !r.public)
+    .map((r) => lobbyRow(r))
+    .sort(byLobby);
 }
 
 const server = createServer((req, res) => {
@@ -115,7 +126,8 @@ const server = createServer((req, res) => {
     res.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'cache-control': 'no-store' });
     const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1] ?? null;
     const fk = token ? friendsOf(token) : null;
-    res.end(JSON.stringify({ lobbies: lobbyList(), ...(fk?.size ? { friends: lobbyList(fk) } : {}) }));
+    const admin = !!token && isAdminPlayer(token);
+    res.end(JSON.stringify({ lobbies: lobbyList(), ...(fk?.size ? { friends: lobbyList(fk) } : {}), ...(admin ? { hidden: hiddenList() } : {}) }));
     return;
   }
   if (handleApi(req, res)) return;

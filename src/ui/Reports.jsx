@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { loadReports, reviewReport } from '../account/account.js';
+import { isAdmin, loadReports, reviewReport, useAccount } from '../account/account.js';
+import { loadOnline } from '../account/presence.js';
 import { REPORT_REASONS } from '../account/friends.js';
 import { RoleTags } from './Profile.jsx';
 import { ScreenHeader } from './sleek.jsx';
@@ -9,6 +10,27 @@ import StageMount from './stage/StageMount.jsx';
 // resolved (acted on) or dismissed, and reopened. Tapping a reported name shows just their reports.
 const TABS = [['open', 'Open'], ['resolved', 'Resolved'], ['dismissed', 'Dismissed'], ['all', 'All']];
 const REASON = Object.fromEntries(REPORT_REASONS);
+// v36 (admins): players online right now, on the website and on itch.io, refreshed every 20 s.
+export function OnlineCount({ className = '' }) {
+  const a = useAccount();
+  const admin = isAdmin(a);
+  const [n, setN] = useState(null);
+  useEffect(() => {
+    if (!admin) return undefined;
+    let live = true;
+    const load = () => loadOnline().then((d) => live && setN(d), () => {});
+    load();
+    const id = setInterval(load, 20e3);
+    return () => { live = false; clearInterval(id); };
+  }, [admin]);
+  if (!admin || !n) return null;
+  return (
+    <p className={`online-count ${className}`} title={`${n.signedIn} signed in · counts open games heard from in the last minute or so`}>
+      <i aria-hidden="true" /><b>{n.total}</b> online <span>· {n.web} website · {n.itch} itch.io</span>
+    </p>
+  );
+}
+
 const statusOf = (r) => r.review?.status ?? 'open';
 const when = (t) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -42,6 +64,7 @@ export default function Reports({ onBack }) {
       <div className="sl-bg" aria-hidden="true" />
       <ScreenHeader onBack={onBack} kicker="Admin" title="Reports"
         right={data && <span className="sl-wallet">{data.open} open · {data.total} total</span>} />
+      <OnlineCount className="reports-online" />
       <nav className="shop-tabs" role="tablist">
         {TABS.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={`shop-tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{label}</button>
