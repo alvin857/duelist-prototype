@@ -1,7 +1,7 @@
-# On every push to main (or by hand from the Actions tab): build the website and test it against
-# the real server (tools/site-test.mjs); only if that passes, update the game server (ssh to the VM,
-# which runs ./deploy.sh); and only once the server is updated, build the itch.io version and upload
-# it with butler, so itch.io never runs ahead of the server it talks to.
+# On every push to main (or by hand from the Actions tab): update the game server (ssh to the VM,
+# which runs ./deploy.sh: it builds the website, tests it with tools/site-test.mjs and only then
+# swaps it in and restarts), and only once that succeeded, build the itch.io version and upload it
+# with butler, so itch.io never runs ahead of the server it talks to (and never ships untested).
 # Needs, in the repo's Settings → Secrets and variables → Actions:
 #   secret   BUTLER_API_KEY      itch.io → Settings → API keys → Generate new API key
 #   variable ITCH_GAME           user/game, e.g. alvin857/stickman (from the game's itch.io URL)
@@ -11,8 +11,8 @@
 #   secret   DEPLOY_HOST         the VM's external IP address
 #   secret   DEPLOY_USER         the VM user that owns ~/duelist-prototype
 #   secret   DEPLOY_KNOWN_HOSTS  `ssh-keyscan -t ed25519 <DEPLOY_HOST>` (proves it's really the VM)
-# Without DEPLOY_KEY the server step is skipped (deploy by hand) and itch.io still updates.
-name: Website test, server & itch.io
+# Without DEPLOY_KEY the server step fails (nothing would test the build), so itch.io isn't updated.
+name: Deploy server & itch.io
 
 on:
   push:
@@ -25,28 +25,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  site:
-    name: Website build test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - run: npm ci
-
-      - name: Build the website
-        run: npm run build
-
-      - name: Test it on the game server
-        run: npm run test:site
-
   server:
     name: Deploy stickmen.party
-    needs: site
     runs-on: ubuntu-latest
     steps:
       - name: Run deploy.sh on the VM
@@ -56,7 +36,7 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
-          if [ -z "$DEPLOY_KEY" ]; then echo "No DEPLOY_KEY secret: skipping the server deploy (run ./deploy.sh on the VM)"; exit 0; fi
+          if [ -z "$DEPLOY_KEY" ]; then echo "::error::No DEPLOY_KEY secret: can't deploy (or test) the build"; exit 1; fi
           # Pasted secrets often carry stray spaces or line breaks: strip them (host and user can't
           # contain any; the known-hosts line keeps its inner spaces).
           DEPLOY_HOST=$(printf '%s' "$DEPLOY_HOST" | tr -d '[:space:]')
@@ -76,7 +56,7 @@ jobs:
 
   itch:
     name: Deploy to itch.io
-    needs: [site, server]
+    needs: server
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
