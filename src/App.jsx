@@ -7,7 +7,7 @@ import { COLORS } from './game/engine.js';
 import { setDisplayPrefs } from './render/prefs.js';
 import { setKeyBindings } from './game/keys.js';
 import ControlsIntro, { controlsSeen } from './ui/ControlsIntro.jsx';
-import Tutorial, { tutorialSeen } from './ui/Tutorial.jsx';
+import Coach, { markTutorialSeen, tutorialSeen } from './ui/Coach.jsx';
 import { onCrazyGames } from './site.js';
 import PerfMeter from './ui/PerfMeter.jsx';
 import KillFeed from './ui/KillFeed.jsx';
@@ -64,8 +64,9 @@ export default function App() {
     ...Object.fromEntries(MATCH_RULES.map((r) => [r.key, load('settings', {})[r.key] ?? r.def])),
     ...load('rules', {}),
   }));
-  // First-launch tutorial on CrazyGames (ui/Tutorial.jsx), over the main menu.
-  const [tutorial, setTutorial] = useState(() => onCrazyGames() && !tutorialSeen());
+  // First-launch tutorial on CrazyGames (ui/Coach.jsx): straight into a match against an Easy CPU,
+  // with a coach on screen.
+  const [coach, setCoach] = useState(false);
   // ?invite=CODE (v29): kept until the player signs in, with the account page open on it.
   const [panel, setPanel] = useState(() => {
     const code = new URLSearchParams(location.search).get('invite');
@@ -161,9 +162,12 @@ export default function App() {
   });
   const controlMode = settings.Arcade === false ? 'classic' : 'arcade';
 
-  const startMatch = () => {
+  const setupNow = setup;
+  // over: setup changes for this match only (the tutorial's); tutorial: with the coach.
+  const startMatch = (over = null, tutorial = false) => {
     if (settings.FullscreenMatches !== false) enterMatchDisplay();
     leaveMatch();
+    const setup = over ? { ...setupNow, ...over } : setupNow;
     const next = {
       settings: { ...settings, ...rules },
       pool: [...accountNow().owned],
@@ -188,9 +192,16 @@ export default function App() {
       match.reset();
       touchRef.current = [];
       setPaused(false);
-      setControls(!controlsSeen());
+      setControls(!tutorial && !controlsSeen());
+      if (tutorial) setCoach(true);
     });
   };
+  // CrazyGames, first launch: the tutorial match (an invite or instant multiplayer goes to online
+  // play instead, via crazyJoin).
+  useEffect(() => {
+    if (onCrazyGames() && !tutorialSeen()) startMatch({ mode: 'bot', botLevel: 1, cpus: 1, gameMode: 'classic' }, true);
+  }, []);
+  const endCoach = () => { if (coach) { markTutorialSeen(); setCoach(false); } };
 
   // v30: friends' "join me" invites show over every screen but matches and online play.
   const joinFriend = (code) => { setPanel(null); setWatchCode(null); setJoinCode(code); if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); };
@@ -201,7 +212,7 @@ export default function App() {
   crazyJoin.current = (j) => {
     setPanel(null); setWatchCode(null);
     if (j.code) { setCreateRoom(false); setJoinCode(j.code); } else { setJoinCode(null); setCreateRoom(true); }
-    if (screen === 'game') { leaveMatch(); setConfig(null); }
+    if (screen === 'game') { endCoach(); leaveMatch(); setConfig(null); }
     setScreen('online');
   };
   useEffect(() => onCrazyGamesJoin((j) => crazyJoin.current(j)), []);
@@ -219,7 +230,7 @@ export default function App() {
   if (screen === 'setup') {
     return withInvites(
       <Setup setup={setup} setSetup={setSetup} rules={rules} setRules={setRules} classicControls={controlMode === 'classic'}
-        onBack={() => setScreen('menu')} onGo={startMatch} />,
+        onBack={() => setScreen('menu')} onGo={() => startMatch()} />,
     );
   }
   if (screen === 'game' && config) {
@@ -240,12 +251,13 @@ export default function App() {
           paused={paused}
           onPause={() => setPaused((p) => !p)}
           onControls={() => { setPaused(false); setControls(true); }}
-          onHome={() => { leaveMatch(); setScreen('menu', () => setConfig(null)); }}
-          onRestart={startMatch}
+          onHome={() => { endCoach(); leaveMatch(); setScreen('menu', () => setConfig(null)); }}
+          onRestart={() => startMatch()}
           reward={reward}
           you={local.length === 1 ? local[0] : null}
         />
         {touch && <div className="rotate-hint" aria-hidden="true">Turn your phone sideways for a wider view</div>}
+        {coach && <Coach engineRef={engineRef} touch={touch} classic={config.controlMode === 'classic'} hidden={paused || controls || !!hud.gg} onDone={() => setCoach(false)} />}
         {controls && <ControlsIntro touch={touch} classic={config.controlMode === 'classic'} twoPlayer={config.mode === 'pvp'} onClose={() => setControls(false)} />}
         {touch && !paused && !controls && (
           config.mode === 'pvp' ? (
@@ -281,7 +293,6 @@ export default function App() {
         onFriends={() => setPanel('friends')}
         onCatalog={() => setScreen('catalog')}
       />
-      {tutorial && !panel && <Tutorial touch={touch} classic={settings.Arcade === false} onClose={() => setTutorial(false)} />}
       {panel === 'settings' && <SettingsMenu settings={settings} setSettings={setSettings} touch={touch} setTouch={setTouch} onClose={() => setPanel(null)} />}
       {panel === 'account' && <AccountPanel onClose={() => setPanel(null)} />}
       {panel === 'leaderboard' && <Leaderboard onClose={() => setPanel(null)} />}

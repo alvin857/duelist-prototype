@@ -385,6 +385,7 @@ export class Engine {
     if (this.teams && attacker && attacker !== target && this.allied(attacker, target)) return; // v31: no friendly fire
     const p = point ?? target.center;
     if (target.has('invuln')) { this.spark(p, '#ffffff', 4); return; }
+    if (this.botsHeld && !this.bots[target.id]) return; // the tutorial's lessons: players can't get hurt
     if (zone && this.parried(target, attacker, p)) return; // melee hits only
     const d = dir ? Vec2.clone(dir) : Vec2.sub(target.center, attacker?.center ?? p);
     if (d.length() > 1e-6) d.normalize();
@@ -870,7 +871,10 @@ export class Engine {
   inputFor(p, i, raw) {
     const bot = this.bots[i];
     const base = { x: 0, y: 0, jump: false, down: false, ability: false, primary: false, special: false };
-    const input = { ...base, ...(bot ? (bot instanceof ArcadeBot ? bot.update(this) : bot.update(this.foeOf(p), this)) : raw ?? {}) };
+    // botsHeld: the CPUs stand still (the first-launch tutorial, ui/Coach.jsx, while it teaches the
+    // controls); watchInput sees player 1's input each step.
+    const input = { ...base, ...(bot ? (this.botsHeld ? {} : bot instanceof ArcadeBot ? bot.update(this) : bot.update(this.foeOf(p), this)) : raw ?? {}) };
+    if (!bot && i === 0) this.watchInput?.(input);
     const foe = this.foeOf(p);
     if (!foe) return input;
     const toFoe = Vec2.sub(foe.headPos, p.center);
