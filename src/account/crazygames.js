@@ -54,6 +54,56 @@ export function setGameplay(on) {
   tell();
 }
 
+// ---- Multiplayer (their multiplayer requirements) ----
+// Chat off (game.settings.disableChat): no quick-chat sent or shown.
+let chatOff = false;
+export const chatDisabled = () => chatOff;
+const subscribe = (l) => { listeners.add(l); return () => listeners.delete(l); };
+export const useChatDisabled = () => useSyncExternalStore(subscribe, () => chatOff);
+function applySettings(s) {
+  setMuted(s?.muteAudio);
+  if (!!s?.disableChat !== chatOff) { chatOff = !!s?.disableChat; notify(); }
+}
+
+// Joining a room from CrazyGames: an invite link (inviteParams.room at startup), an invite while
+// already playing (join room listener), or instant multiplayer (straight into a new private room).
+// App.jsx handles it: { code } joins that room, { create: true } makes one.
+let pendingJoin = null;
+let joinHandler = null;
+const ROOM_CODE = /^[A-Za-z0-9]{3,12}$/;
+function deliverJoin(j) {
+  if (joinHandler) joinHandler(j); else pendingJoin = j;
+}
+export function onCrazyGamesJoin(cb) {
+  joinHandler = cb;
+  if (pendingJoin) { const j = pendingJoin; pendingJoin = null; cb(j); }
+  return () => { if (joinHandler === cb) joinHandler = null; };
+}
+const roomFrom = (params) => { const c = String(params?.room ?? '').trim(); return ROOM_CODE.test(c) ? c.toUpperCase() : null; };
+
+// The room the player is in, for CrazyGames' friends/invite features (null: left it).
+let roomNow = null; // { code, joinable }
+let roomTold = null;
+function tellRoom() {
+  if (!ready) return;
+  const key = roomNow ? `${roomNow.code}:${roomNow.joinable}` : null;
+  if (key === roomTold) return;
+  try {
+    if (roomNow) sdk.game.updateRoom({ roomId: roomNow.code, isJoinable: roomNow.joinable, inviteParams: { room: roomNow.code } });
+    else if (roomTold) sdk.game.leftRoom();
+  } catch (e) { console.warn('CrazyGames room:', e); }
+  roomTold = key;
+}
+export function reportRoom(room) {
+  roomNow = room;
+  tellRoom();
+}
+// A CrazyGames link that opens the game and joins this room (null outside CrazyGames).
+export function crazyGamesInviteLink(code) {
+  if (!ready) return null;
+  try { return sdk.game.inviteLink({ room: code }); } catch { return null; }
+}
+
 let busy = null;
 async function signInNow(force = false) {
   if (!available || (!force && skipped())) return;
@@ -77,10 +127,17 @@ export async function startCrazyGames() {
     try { sdk.game.loadingStop(); } catch { /* fine */ }
     ready = true;
     tell();
+    tellRoom();
+    try {
+      const invited = roomFrom(sdk.game.inviteParams);
+      if (invited) deliverJoin({ code: invited });
+      else if (sdk.game.isInstantMultiplayer) deliverJoin({ create: true });
+      sdk.game.addJoinRoomListener((params) => { const c = roomFrom(params); if (c) deliverJoin({ code: c }); });
+    } catch (e) { console.warn('CrazyGames invites:', e); }
     // CrazyGames can mute the game (game.settings.muteAudio); that wins over the volume settings.
     try {
-      setMuted(sdk.game.settings?.muteAudio);
-      sdk.game.addSettingsChangeListener((s) => setMuted(s?.muteAudio));
+      applySettings(sdk.game.settings);
+      sdk.game.addSettingsChangeListener(applySettings);
     } catch (e) { console.warn('CrazyGames settings:', e); }
     available = !!sdk.user?.isUserAccountAvailable;
     notify();

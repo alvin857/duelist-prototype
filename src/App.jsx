@@ -34,7 +34,7 @@ import { setMenuParticles, uiAmbient } from './ui/uiParticles.js';
 import StageMount from './ui/stage/StageMount.jsx';
 import { wipe } from './ui/stage/wipe.js';
 import useMatchEvents from './ui/useMatchEvents.js';
-import { setGameplay } from './account/crazygames.js';
+import { onCrazyGamesJoin, setGameplay } from './account/crazygames.js';
 
 // Per-viewer conveniences only; the app works the same if storage is unavailable.
 const load = (k, fallback) => {
@@ -71,6 +71,7 @@ export default function App() {
   }); // 'settings' | 'account' | 'leaderboard' (over the menu)
   const [reward, setReward] = useState(null);
   const [joinCode, setJoinCode] = useState(null); // v30: a friend's room to join from the Friends list
+  const [createRoom, setCreateRoom] = useState(false); // CrazyGames instant multiplayer: a new private room
   const [watchCode, setWatchCode] = useState(null); // v31: a friend's match to watch
   const [toast, setToast] = useState('');
   const engineRef = useRef(null);
@@ -188,6 +189,15 @@ export default function App() {
   const joinFriend = (code) => { setPanel(null); setWatchCode(null); setJoinCode(code); if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); };
   // v31: watch a friend's online match.
   const watchFriend = (code) => { setPanel(null); setJoinCode(null); setWatchCode(code); if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); };
+  // CrazyGames: invite links and instant multiplayer open online play (a room to join, or a new one).
+  const crazyJoin = useRef(null);
+  crazyJoin.current = (j) => {
+    setPanel(null); setWatchCode(null);
+    if (j.code) { setCreateRoom(false); setJoinCode(j.code); } else { setJoinCode(null); setCreateRoom(true); }
+    if (screen === 'game') { leaveMatch(); setConfig(null); }
+    setScreen('online');
+  };
+  useEffect(() => onCrazyGamesJoin((j) => crazyJoin.current(j)), []);
   const withInvites = (el) => <>{el}<JoinMe onJoin={joinFriend} /><Gifts onSkins={() => setScreen('skins')} /></>;
   if (screen === 'catalog') return withInvites(<Catalog onBack={() => setScreen('menu')} />);
   if (screen === 'shop') return withInvites(<Shop onBack={() => setScreen('menu')} tab={shopTab} />);
@@ -198,7 +208,7 @@ export default function App() {
   if (screen === 'season') return withInvites(<Season onBack={() => setScreen('menu')} onPlay={() => { if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); }} />);
   if (screen === 'news') return withInvites(<News onBack={() => setScreen('menu')} tab={newsTab} />);
   if (screen === 'skins') return withInvites(<Skins onBack={() => setScreen('menu')} onShop={() => setScreen('shop', () => setShopTab('cosmetics'))} />);
-  if (screen === 'online') return <Online onBack={() => { setJoinCode(null); setWatchCode(null); setScreen('menu'); }} touch={touch} settings={settings} joinCode={joinCode} watchCode={watchCode} />;
+  if (screen === 'online') return <Online key={`${joinCode}-${createRoom}`} onBack={() => { setJoinCode(null); setWatchCode(null); setCreateRoom(false); setScreen('menu'); }} touch={touch} settings={settings} joinCode={joinCode} watchCode={watchCode} createRoom={createRoom} />;
   if (screen === 'setup') {
     return withInvites(
       <Setup setup={setup} setSetup={setSetup} rules={rules} setRules={setRules} classicControls={controlMode === 'classic'}

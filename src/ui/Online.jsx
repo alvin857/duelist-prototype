@@ -31,7 +31,7 @@ import { apiUrl } from '../account/api.js';
 import { inviteFriends, statusText, useFriends } from '../account/friends.js';
 import { Avatar, LevelBadge, RankedLine, RoleTags } from './Profile.jsx';
 import { OnlineCount } from './Reports.jsx';
-import { setGameplay } from '../account/crazygames.js';
+import { chatDisabled, crazyGamesInviteLink, reportRoom, setGameplay, useChatDisabled } from '../account/crazygames.js';
 
 const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
@@ -40,7 +40,7 @@ const cycle = (list, cur, d) => list[(list.indexOf(cur) + d + list.length) % lis
 // Online play: connect (create / join a room by code), lobby, then the networked match.
 // v31: 2v2 quick match, Teams lobbies with "Find opponents", quick-chat, watching a friend's match
 // (watchCode), and the RP a rated match gave.
-export default function Online({ onBack, touch, settings = {}, joinCode = null, watchCode = null }) {
+export default function Online({ onBack, touch, settings = {}, joinCode = null, watchCode = null, createRoom = false }) {
   const [name, setName] = useState(() => load('netName', ''));
   const { owned, status: accountStatus, name: accountName } = useAccount();
   const [savedWeapon, setWeapon] = useState(() => load('netWeapon', 'sword'));
@@ -65,6 +65,11 @@ export default function Online({ onBack, touch, settings = {}, joinCode = null, 
   const playingNow = inGame && !match.hud.gg && room?.you !== -1; // not while watching a friend
   useEffect(() => { setGameplay(playingNow); }, [playingNow]);
   useEffect(() => () => setGameplay(false), []);
+  // CrazyGames: the room we're in (joinable while it's a lobby we play in), for their invites.
+  const roomCode = room?.code ?? null;
+  const joinable = !!room && room.state === 'lobby' && room.you !== -1 && (room.players?.length ?? 0) < 4; // 4: MAX_PLAYERS
+  useEffect(() => { reportRoom(roomCode ? { code: roomCode, joinable } : null); }, [roomCode, joinable]);
+  useEffect(() => () => reportRoom(null), []);
 
   const connect = () => {
     clientRef.current?.close();
@@ -81,7 +86,7 @@ export default function Online({ onBack, touch, settings = {}, joinCode = null, 
       onError: (msg) => { setBusy(false); setError(msg); },
       onPing: (ms) => setPing(Math.round(ms)),
       onClose: () => { setBusy(false); setRoom(null); setStart(null); setError('Disconnected from the server.'); },
-      onChat: (m) => setChat((c) => [...c, { ...m, localAt: Date.now(), key: `${m.at}-${m.slot}-${m.name}` }].slice(-30)),
+      onChat: (m) => !chatDisabled() && setChat((c) => [...c, { ...m, localAt: Date.now(), key: `${m.at}-${m.slot}-${m.name}` }].slice(-30)),
       onRanked: setRanked,
       onClosed: (msg) => { setRoom(null); setStart(null); setError(msg); },
     });
@@ -105,7 +110,8 @@ export default function Online({ onBack, touch, settings = {}, joinCode = null, 
   useEffect(() => {
     if (joinCode && !joined.current) { joined.current = true; go({ t: 'join', code: joinCode }); }
     else if (watchCode && !joined.current) { joined.current = true; go({ t: 'watch', code: watchCode }); } // v31
-  }, [joinCode, watchCode]); // eslint-disable-line react-hooks/exhaustive-deps
+    else if (createRoom && !joined.current) { joined.current = true; go({ t: 'create' }); } // CrazyGames instant multiplayer
+  }, [joinCode, watchCode, createRoom]); // eslint-disable-line react-hooks/exhaustive-deps
   const sendChat = (i) => net?.send({ t: 'chat', i });
 
   if (room && start && room.state === 'game') {
@@ -298,6 +304,8 @@ function InviteFriends({ room }) {
 // v31 quick-chat: the phrases, and the last few messages.
 export function QuickChat({ chat, onSend, compact = false }) {
   const [wait, setWait] = useState(false);
+  const off = useChatDisabled(); // CrazyGames' chat setting
+  if (off) return null;
   const send = (i) => { if (wait) return; onSend(i); setWait(true); setTimeout(() => setWait(false), 1200); };
   return (
     <div className={`quickchat ${compact ? 'compact' : ''}`}>
@@ -334,7 +342,7 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error, chat = [], onChat,
   const send = (m) => net.send(m);
   const setConfig = (patch) => send({ t: 'config', ...patch });
   const me = room.players[room.you];
-  const share = `${location.origin}${location.pathname}?room=${room.code}`;
+  const share = crazyGamesInviteLink(room.code) ?? `${location.origin}${location.pathname}?room=${room.code}`;
 
   const myWeapon = me?.weapon ?? weapon;
   const s0 = config.settings;
@@ -633,6 +641,7 @@ function NetGame({ client, start, room, match, touch, touchRef, ping, settings, 
   const color = start.players[you]?.color;
   const emote = COSMETIC[start.players[you]?.looks?.emote]?.look.emote ?? null;
   const [chatOpen, setChatOpen] = useState(false);
+  const chatOff = useChatDisabled();
   useTicker(chat.length > 0, 1000);
   const fresh = chat.filter((m) => Date.now() - m.localAt < 6000).slice(-4);
   return (
@@ -650,7 +659,7 @@ function NetGame({ client, start, room, match, touch, touchRef, ping, settings, 
           {fresh.map((m) => <li key={m.key}><b style={{ color: m.color }}>{m.name}</b> {QUICK_CHAT[m.i]}</li>)}
         </ul>
       )}
-      {!hud.gg && (
+      {!hud.gg && !chatOff && (
         <div className={`hud-chat ${chatOpen ? 'open' : ''}`}>
           <button className="sl-hud-btn hud-chat-btn" onClick={() => setChatOpen((o) => !o)} aria-label="Quick chat" aria-expanded={chatOpen}>💬</button>
           {chatOpen && <QuickChat chat={chat} onSend={(i) => { onChat(i); setChatOpen(false); }} compact />}
