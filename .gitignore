@@ -6,3 +6,4 @@ server/data/
 *.zip
 dist.new/
 dist.old/
+crazygames/

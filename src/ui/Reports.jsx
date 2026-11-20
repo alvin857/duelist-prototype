@@ -12,7 +12,7 @@ const TABS = [['open', 'Open'], ['resolved', 'Resolved'], ['dismissed', 'Dismiss
 const REASON = Object.fromEntries(REPORT_REASONS);
 // v36 (admins): players online right now, on the website and on itch.io, refreshed every 20 s.
 // Tapping it lists the signed-in accounts that are on (guests are only counted).
-const SITE = { web: 'Website', itch: 'itch.io' };
+const SITE = { web: 'Website', itch: 'itch.io', crazygames: 'CrazyGames' };
 export function OnlineCount({ className = '' }) {
   const a = useAccount();
   const admin = isAdmin(a);
@@ -38,7 +38,7 @@ export function OnlineCount({ className = '' }) {
     <div className={`online-count ${className} ${open ? 'open' : ''}`}>
       <button className="online-count-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}
         title={`${n.signedIn} signed in · counts open games heard from in the last minute or so`}>
-        <i aria-hidden="true" /><b>{n.total}</b> online <span>· {n.web} website · {n.itch} itch.io</span>
+        <i aria-hidden="true" /><b>{n.total}</b> online <span>· {n.web} website · {n.itch} itch.io{n.crazygames ? ` · ${n.crazygames} CrazyGames` : ''}</span>
       </button>
       {open && (
         <>

@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { changePassword, deleteAccount, equip, linkGoogle, pendingInvite, redeemInvite, signIn, signInWithGoogle, signOut, signOutEverywhere, signUp, coinText, useAccount } from '../account/account.js';
 import GoogleButton from './GoogleButton.jsx';
+import { crazyGamesLogin, crazyGamesToken, useCrazyGames } from '../account/crazygames.js';
 import { privacyUrl } from '../account/api.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
 import { CoinGlyph, Modal, ModalHead, Seg } from './sleek.jsx';
 import { COSMETICS } from '../game/cosmetics/catalog.js';
 import { levelColor } from '../game/levels.js';
 import { INVITE_COINS, INVITE_LEVEL, inviteLink } from '../game/invites.js';
-import { SITE_URL } from '../site.js';
+import { SITE_URL, onCrazyGames } from '../site.js';
 import { PROFANE_NAME, isProfane } from '../game/profanity.js';
 import LookPreview from './LookPreview.jsx';
 import { Avatar, AvatarPicker, FriendsSection, Highlights, LevelCard, LoadoutCard, ProfileHeader, RewardsTrack, StatGrid } from './Profile.jsx';
@@ -56,11 +57,17 @@ function SignInForm({ offline }) {
     setError('');
     try { const res = await signInWithGoogle(credential); if (res?.needName) setPending({ credential, suggestion: res.suggestion }); } catch (err) { setError(err.message); }
   };
+  const cg = useCrazyGames();
+  const crazy = async () => {
+    setError('');
+    try { await crazyGamesLogin(); } catch (err) { if (!/cancel/i.test(String(err?.code ?? err?.message ?? err))) setError(err.message ?? 'CrazyGames sign-in failed'); }
+  };
   if (pending) return <GoogleName pending={pending} onCancel={() => setPending(null)} />;
   return (
     <form className="sl-form" onSubmit={submit}>
-      <GoogleButton onCredential={google} />
-      {!offline && <div className="io-or" aria-hidden="true"><span>or</span></div>}
+      {cg && !offline && <button type="button" className="sl-btn primary cg-signin" onClick={crazy}>Sign in with CrazyGames</button>}
+      {!onCrazyGames() && <GoogleButton onCredential={google} />}
+      {!offline && (cg || !onCrazyGames()) && <div className="io-or" aria-hidden="true"><span>or</span></div>}
       <Seg label="Sign in or create an account" value={mode} onChange={(m) => { setMode(m); setError(''); }} options={[['login', 'Sign in'], ['signup', 'Create account']]} />
       <label className="sl-field"><span className="sl-label">Name</span>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={15} autoComplete="username" autoCapitalize="off" spellCheck={false} />
@@ -104,8 +111,27 @@ function GoogleLink({ linked }) {
   );
 }
 
+// CrazyGames build: link the CrazyGames account to this one (so it signs in by itself there).
+function CrazyGamesLink({ linked }) {
+  const cg = useCrazyGames();
+  const [msg, setMsg] = useState(null);
+  if (linked) return <p className="sl-note">Linked to your CrazyGames account: progress saves to it automatically.</p>;
+  if (!cg) return null;
+  const link = async () => {
+    setMsg(null);
+    try { await crazyGamesLogin(); } catch (err) { if (!/cancel/i.test(String(err?.code ?? err?.message ?? err))) setMsg(err.message ?? 'Couldn’t link CrazyGames'); }
+  };
+  return (
+    <div className="io-google-link">
+      <span className="sl-label">Save this account to your CrazyGames login</span>
+      <button className="sl-btn" onClick={link}>Link CrazyGames account</button>
+      {msg && <p className="sl-note warn">{msg}</p>}
+    </div>
+  );
+}
+
 function Manage() {
-  const { hasPassword, google } = useAccount();
+  const { hasPassword, google, crazygames } = useAccount();
   const [open, setOpen] = useState(null);
   const [credential, setCredential] = useState(null); // a fresh Google sign-in confirming the action
   const [password, setPassword] = useState('');
@@ -115,12 +141,15 @@ function Manage() {
   const [busy, setBusy] = useState(false);
   const pick = (k) => { setOpen(open === k ? null : k); setPassword(''); setCredential(null); setNext(''); setConfirm(''); setMsg(null); };
   const setting = open === 'password' || open === 'setPassword';
+  // A CrazyGames-only account (no password, no Google) confirms with a fresh CrazyGames token.
+  const viaCg = !hasPassword && !google && crazygames;
   const proof = hasPassword ? { password } : { credential };
-  const ready = (hasPassword ? password : credential) && (!setting || next.length >= 6) && (open !== 'delete' || confirm === 'DELETE');
+  const ready = (hasPassword ? password : viaCg || credential) && (!setting || next.length >= 6) && (open !== 'delete' || confirm === 'DELETE');
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setMsg(null);
     try {
+      if (viaCg) proof.cgToken = await crazyGamesToken();
       if (setting) { await changePassword(proof, next); setMsg({ text: hasPassword ? 'Password changed.' : 'Password set.' }); setOpen(null); }
       else if (open === 'everywhere') await signOutEverywhere(proof);
       else await deleteAccount(proof);
@@ -142,7 +171,7 @@ function Manage() {
             <label className="sl-field"><span className="sl-label">Current password</span>
               <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
             </label>
-          ) : credential ? <p className="sl-note">Confirmed with Google ✓</p> : (
+          ) : viaCg ? <p className="sl-note">Confirmed with your CrazyGames login.</p> : credential ? <p className="sl-note">Confirmed with Google ✓</p> : (
             <div className="io-google-link"><span className="sl-label">Confirm it’s you</span><GoogleButton onCredential={setCredential} text="continue_with" /></div>
           )}
           {setting && (
@@ -180,7 +209,8 @@ export function AccountBody() {
       </div>
       {a.offline && <p className="sl-note warn">Can’t reach the game server: playing offline, no coins until it’s back.</p>}
       <button className="sl-btn" onClick={signOut}>Sign out</button>
-      {!a.offline && a.googleClientId && <GoogleLink linked={a.google} />}
+      {!a.offline && a.googleClientId && !onCrazyGames() && <GoogleLink linked={a.google} />}
+      {!a.offline && <CrazyGamesLink linked={a.crazygames} />}
       {!a.offline && <Manage />}
     </>
   );
@@ -235,9 +265,10 @@ function InviteCard() {
   const a = useAccount();
   const inv = a.invite;
   if (!inv) return null;
-  const link = inviteLink(SITE_URL, inv.code);
+  // CrazyGames: the code only (the link would lead to stickmen.party, which their rules don't allow).
+  const link = onCrazyGames() ? null : inviteLink(SITE_URL, inv.code);
   const level = a.profile?.level.level ?? 1;
-  const share = () => navigator.share?.({ title: 'Stickmen Party', text: `Play Stickmen Party with me! Use my invite code ${inv.code}.`, url: link }).catch(() => {});
+  const share = () => navigator.share?.({ title: 'Stickmen Party', text: `Play Stickmen Party with me! Use my invite code ${inv.code}.`, ...(link ? { url: link } : {}) }).catch(() => {});
   return (
     <section className="ac-card inv-card">
       <header className="pf-section-head">
@@ -250,7 +281,7 @@ function InviteCard() {
           <b className="inv-code">{inv.code}</b>
           <div className="inv-actions">
             <CopyButton text={inv.code} label="Copy code" />
-            <CopyButton text={link} label="Copy link" />
+            {link && <CopyButton text={link} label="Copy link" />}
             {typeof navigator !== 'undefined' && navigator.share && <button className="sl-btn small" onClick={share}>Share…</button>}
           </div>
           <span className="sl-note">Your level: <InviteProgress level={level} /></span>
@@ -319,7 +350,7 @@ function AccountTab() {
           <div><span className="sl-label">Coins</span><b><CoinGlyph size={22} />{coinText(a)}</b></div>
           <div><span className="sl-label">Weapons</span><b>{a.owned.size}<small>/{WEAPON_KEYS.length}</small></b></div>
           <div><span className="sl-label">Skins</span><b>{a.cosmetics.size}<small>/{COSMETICS.length}</small></b></div>
-          <div><span className="sl-label">Sign-in</span><b className="ac-signin">{[a.hasPassword && 'Password', a.google && 'Google'].filter(Boolean).join(' + ') || '–'}</b></div>
+          <div><span className="sl-label">Sign-in</span><b className="ac-signin">{[a.hasPassword && 'Password', a.google && 'Google', a.crazygames && 'CrazyGames'].filter(Boolean).join(' + ') || '–'}</b></div>
         </div>
         {a.offline && <p className="sl-note warn">Can’t reach the game server: playing offline, no coins until it’s back.</p>}
         <button className="sl-btn" onClick={signOut}>Sign out</button>
@@ -338,7 +369,7 @@ function AccountTab() {
 // Profile tab (v27): your level and rewards track, profile picture, lifetime stats.
 function ProfileTab({ onTab }) {
   const a = useAccount();
-  if (a.status === 'playtest') return <p className="sl-note ac-narrow">Playtest server: the admin account has no profile. Sign in on stickmen.party to level up.</p>;
+  if (a.status === 'playtest') return <p className="sl-note ac-narrow">Playtest server: the admin account has no profile. Sign in on the live game to level up.</p>;
   if (a.status !== 'signed-in' || !a.profile) {
     return (
       <div className="ac-narrow pf-guest">

@@ -84,3 +84,20 @@ jobs:
           curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
           unzip -q butler.zip -d butler && chmod +x butler/butler
           ./butler/butler push itch "${{ vars.ITCH_GAME }}:html" --userversion "$(git rev-parse --short HEAD)"
+
+      # The CrazyGames copy (no links to stickmen.party / itch.io, no coin buying: their rules). It's
+      # uploaded by hand on their developer portal: download "crazygames-<commit>" from this run's
+      # Summary page; that download is the zip to upload (index.html at its top level).
+      - name: Build for CrazyGames
+        run: |
+          npx vite build --base ./ --outDir crazygames --emptyOutDir
+          test -f crazygames/index.html
+        env:
+          VITE_SERVER_URL: ${{ vars.SERVER_URL }}
+          VITE_PORTAL: crazygames
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crazygames-${{ github.sha }}
+          path: crazygames/
+          retention-days: 30

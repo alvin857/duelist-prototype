@@ -2631,6 +2631,7 @@ button.tr-chip:disabled { opacity: 0.45; cursor: default; }
 .online-pop-sites { display: flex; gap: 4px; }
 .online-pop-sites em { font: 700 10px var(--sl-body); font-style: normal; padding: 2px 6px; border-radius: 999px; background: rgba(70, 188, 255, 0.18); color: #8fd6ff; }
 .online-pop-sites em.itch { background: rgba(250, 92, 92, 0.18); color: #ff9a9a; }
+.online-pop-sites em.crazygames { background: rgba(140, 92, 250, 0.2); color: #c3a8ff; }
 /* profile: what they have equipped (v36) */
 .pf-loadout-body { display: flex; gap: 14px; align-items: stretch; margin-top: 10px; }
 .pf-loadout-figure { flex: 0 0 120px; min-height: 150px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); overflow: hidden; }

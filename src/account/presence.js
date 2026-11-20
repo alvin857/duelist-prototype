@@ -1,6 +1,6 @@
 import { api, apiUrl } from './api.js';
 import { authToken } from './account.js';
-import { onItch } from '../site.js';
+import { siteName } from '../site.js';
 
 // Players online (v36): every open game says hello to the server about every 30 s while its tab
 // is visible, with a random id for the tab and which site it's on (the website or itch.io). Admins
@@ -19,7 +19,7 @@ const id = (() => {
     return fresh;
   } catch { return newId(); } // storage blocked: one id per page load
 })();
-const site = onItch() ? 'itch' : 'web';
+const site = siteName();
 
 function hello() {
   if (document.visibilityState !== 'visible') return;

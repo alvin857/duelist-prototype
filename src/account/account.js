@@ -3,6 +3,7 @@ import { STARTER_WEAPONS } from '../game/economy.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
 import { COSMETIC_KEYS, cleanLooks } from '../game/cosmetics/catalog.js';
 import { api } from './api.js';
+import { onCrazyGames } from '../site.js';
 
 // The player's account (v11), shared by every screen:
 //   { status: 'loading' | 'playtest' | 'signed-in' | 'guest', name, coins, owned: Set, offline,
@@ -41,7 +42,7 @@ function fromServer(a, offline = false) {
   const cosmetics = new Set(a.cosmetics ?? []);
   const looks = cleanLooks(a.equipped, cosmetics);
   write(CACHE, JSON.stringify({ name: a.name, owned: a.owned, cosmetics: [...cosmetics], looks }));
-  return { status: 'signed-in', name: a.name, coins: a.coins, roles: a.roles ?? [], endless: !!a.endless, owned: new Set(a.owned), cosmetics, copies: a.copies ?? {}, looks, offline, google: !!a.google, hasPassword: a.hasPassword !== false, halloweenKos: a.halloweenKos ?? 0, profile: a.profile ?? null, invite: a.invite ?? null };
+  return { status: 'signed-in', name: a.name, coins: a.coins, roles: a.roles ?? [], endless: !!a.endless, owned: new Set(a.owned), cosmetics, copies: a.copies ?? {}, looks, offline, google: !!a.google, crazygames: !!a.crazygames, hasPassword: a.hasPassword !== false, halloweenKos: a.halloweenKos ?? 0, profile: a.profile ?? null, invite: a.invite ?? null };
 }
 
 // Whether this server offers Google sign-in (its OAuth client ID).
@@ -122,7 +123,17 @@ export async function linkGoogle(credential) {
   set(fromServer(res.account));
 }
 
+// CrazyGames build (account/crazygames.js): sign in with a CrazyGames token. The server keeps the
+// account signed in here when it's theirs (or links it), else signs in theirs.
+export async function signInWithCrazyGames(cgToken) {
+  const res = await api('crazygames', { token, body: { token: cgToken } });
+  if (res.token) { token = res.token; write(TOKEN, token); }
+  set(fromServer(res.account));
+  usePendingInvite();
+}
+
 export async function signOut() {
+  if (onCrazyGames()) { try { sessionStorage.setItem('cgSignedOut', '1'); } catch { /* fine */ } }
   api('logout', { token, body: {} }).catch(() => {});
   forget();
 }
@@ -279,8 +290,12 @@ export function useAccount() {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => state);
 }
 
+let firstLoad = Promise.resolve();
+// Resolves once the account kept on this device has been loaded.
+export const accountReady = () => firstLoad;
+
 if (typeof window !== 'undefined') {
-  refresh();
+  firstLoad = refresh();
   loadConfig();
   // Back from another tab (a coin purchase): pick up the new balance.
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.status === 'signed-in') refresh(); });

@@ -89,7 +89,7 @@
 //   PLAYTEST=1 (the cloudflared host): nobody signs in, everyone is the admin account, which owns
 //   every weapon.
 import { execSync } from 'node:child_process';
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, createPublicKey, randomBytes, scrypt, timingSafeEqual, verify as verifySignature } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -751,12 +751,54 @@ function questsView(u) {
 const publicView = (u) => {
   grant(u);
   return {
-    name: u.name, admin: false, roles: roleTags(u), endless: isTester(u), coins: u.coins, owned: u.owned, kills: u.kills ?? 0, google: !!u.google, hasPassword: !!u.hash,
+    name: u.name, admin: false, roles: roleTags(u), endless: isTester(u), coins: u.coins, owned: u.owned, kills: u.kills ?? 0, google: !!u.google, crazygames: !!u.crazygames, hasPassword: !!u.hash,
     cosmetics: u.cosmetics, copies: extraOf(u), equipped: cleanLooks(u.equipped, new Set(u.cosmetics)), halloweenKos: halloweenKos(u),
     profile: profileOf(u),
     invite: inviteView(u),
   };
 };
+// ---- CrazyGames accounts (v36) -----------------------------------------------------------------
+// The CrazyGames build signs players in with their CrazyGames account: the SDK hands the game a
+// JWT (RS256, kid "ingame-auth", payload { userId, gameId, username, … }, valid an hour), checked
+// here against CrazyGames' published keys. CRAZYGAMES_GAME_ID (the game's id on their developer
+// portal), when set, also makes sure the token was issued for this game and not another one.
+const CG_JWKS = process.env.CRAZYGAMES_JWKS || 'https://userportal.crazygames.com/.well-known/jwks.json'; // (env: tests)
+const CG_KID = 'ingame-auth';
+const CG_GAME_ID = (process.env.CRAZYGAMES_GAME_ID ?? '').trim();
+const cgKeys = { keys: new Map(), at: 0 };
+async function crazyGamesKey(kid) {
+  const stale = Date.now() - cgKeys.at > 6 * 3600e3;
+  // Refetch when old, or when the key isn't known yet (at most every 30 s).
+  if (stale || (!cgKeys.keys.has(kid) && Date.now() - cgKeys.at > 30e3)) {
+    try {
+      const r = await fetch(CG_JWKS, { signal: AbortSignal.timeout(5000) });
+      if (r.ok) {
+        const { keys = [] } = await r.json();
+        cgKeys.keys = new Map(keys.filter((k) => k.kty === 'RSA' && k.kid).map((k) => [k.kid, createPublicKey({ key: k, format: 'jwk' })]));
+        cgKeys.at = Date.now();
+      }
+    } catch { /* keep the keys we have */ }
+  }
+  return cgKeys.keys.get(kid) ?? null;
+}
+async function verifyCrazyGamesToken(jwt) {
+  if (typeof jwt !== 'string' || jwt.length > 8192) return null;
+  const parts = jwt.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const head = JSON.parse(Buffer.from(parts[0], 'base64url').toString());
+    if (head.alg !== 'RS256' || head.kid !== CG_KID) return null;
+    const key = await crazyGamesKey(head.kid);
+    if (!key || !verifySignature('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), key, Buffer.from(parts[2], 'base64url'))) return null;
+    const p = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
+    if (typeof p.exp !== 'number' || p.exp * 1000 < Date.now() - 30e3) return null;
+    if (CG_GAME_ID && String(p.gameId) !== CG_GAME_ID) return null;
+    if (typeof p.userId !== 'string' || !p.userId) return null;
+    return { id: p.userId, username: typeof p.username === 'string' ? p.username : '' };
+  } catch { return null; }
+}
+const crazyGamesUser = (id) => Object.values(db.users).find((x) => x.crazygames === id) ?? null;
+
 const googleUser = (sub) => Object.values(db.users).find((x) => x.google === sub) ?? null;
 
 // A free player name from a Google profile name ("Ana María" → "AnaMaria", "AnaMaria2", …).
@@ -881,10 +923,11 @@ const ONLINE_WINDOW = 75e3;
 const MAX_TABS = 50000;
 const tabs = new Map(); // tab id → { site, at, user (account key | null) }
 setInterval(() => { const now = Date.now(); for (const [id, t] of tabs) if (now - t.at > ONLINE_WINDOW) tabs.delete(id); }, 30e3).unref();
+const SITES = ['web', 'itch', 'crazygames'];
 function hello(id, site, u) {
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{8,40}$/.test(id)) return false;
   if (!tabs.has(id) && tabs.size >= MAX_TABS) return false;
-  tabs.set(id, { site: site === 'itch' ? 'itch' : 'web', at: Date.now(), user: u ? keyOf(u) : null });
+  tabs.set(id, { site: SITES.includes(site) ? site : 'web', at: Date.now(), user: u ? keyOf(u) : null });
   return true;
 }
 // A tab closing (POST /api/bye { id }, sent as it unloads). Ignored right after a hello from that
@@ -896,7 +939,7 @@ function bye(id) {
 // Admins only: the counts, plus who's signed in (each account once, with the sites it's on).
 function onlineView() {
   const now = Date.now();
-  const out = { total: 0, web: 0, itch: 0, signedIn: 0, guests: 0, players: [] };
+  const out = { total: 0, web: 0, itch: 0, crazygames: 0, signedIn: 0, guests: 0, players: [] };
   const users = new Map(); // account key → Set of sites
   for (const t of tabs.values()) {
     if (now - t.at > ONLINE_WINDOW) continue;
@@ -1029,7 +1072,7 @@ async function route(req, res, path) {
       return send(res, 200, { token: newSession(u), account: publicView(u) });
     }
     const u = db.users[key];
-    if (!(await passwordOk(u, password))) return send(res, 401, { error: u && !u.hash ? 'This account signs in with Google' : 'Wrong name or password' });
+    if (!(await passwordOk(u, password))) return send(res, 401, { error: u && !u.hash ? `This account signs in with ${u.google ? 'Google' : u.crazygames ? 'CrazyGames' : 'Google'}` : 'Wrong name or password' });
     return send(res, 200, { token: newSession(u), account: publicView(u) });
   }
 
@@ -1050,6 +1093,31 @@ async function route(req, res, path) {
       if (isProfane(name)) return send(res, 400, { error: PROFANE_NAME });
       if (db.users[name.toLowerCase()] || name.toLowerCase() === 'admin') return send(res, 409, { error: 'That name is taken' });
       u = { name, google: g.sub, coins: 0, owned: [...STARTER_WEAPONS], cosmetics: [], equipped: {}, created: Date.now(), sessions: [] };
+      db.users[name.toLowerCase()] = u;
+    }
+    return send(res, 200, { token: newSession(u), account: publicView(u) });
+  }
+
+  // Sign in with CrazyGames (their build only). Whoever's signed in on this device keeps playing
+  // if it's their CrazyGames account, or links it if that account has none yet and this
+  // CrazyGames account isn't linked anywhere; otherwise the CrazyGames account's own game account
+  // is signed in, made the first time (named after their CrazyGames name).
+  if (path === 'crazygames') {
+    if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+    if (PLAYTEST) return send(res, 400, { error: 'CrazyGames sign-in isn’t available on the playtest server' });
+    if (limited(ip)) return send(res, 429, { error: 'Too many attempts, wait a minute' });
+    const body = await readBody(req);
+    const cg = await verifyCrazyGamesToken(body.token);
+    if (!cg) return send(res, 401, { error: 'CrazyGames sign-in failed, try again' });
+    const current = userFor(req);
+    let u = crazyGamesUser(cg.id);
+    if (current && (current === u || (!u && !current.crazygames))) {
+      if (!u) { current.crazygames = cg.id; persist(); }
+      return send(res, 200, { account: publicView(current) });
+    }
+    if (!u) {
+      const name = suggestName(cg.username || 'Player');
+      u = { name, crazygames: cg.id, coins: 0, owned: [...STARTER_WEAPONS], cosmetics: [], equipped: {}, created: Date.now(), sessions: [] };
       db.users[name.toLowerCase()] = u;
     }
     return send(res, 200, { token: newSession(u), account: publicView(u) });
@@ -1129,7 +1197,8 @@ async function route(req, res, path) {
     if (!u) return send(res, 400, { error: 'The playtest admin account can’t be changed' });
     if (limited(ip)) return send(res, 429, { error: 'Too many attempts, wait a minute' });
     const viaGoogle = body.credential && u.google && (await verifyGoogleToken(body.credential))?.sub === u.google;
-    if (!viaGoogle && !(await passwordOk(u, String(body.password ?? '')))) return send(res, 401, { error: u.hash ? 'Wrong password' : 'Confirm with Google first' });
+    const viaCrazyGames = !viaGoogle && body.cgToken && u.crazygames && (await verifyCrazyGamesToken(body.cgToken))?.id === u.crazygames;
+    if (!viaGoogle && !viaCrazyGames && !(await passwordOk(u, String(body.password ?? '')))) return send(res, 401, { error: u.hash ? 'Wrong password' : 'Confirm with Google first' });
     const current = sha(/^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1] ?? '');
     if (path === 'password') {
       const next = String(body.newPassword ?? '');
@@ -1312,8 +1381,8 @@ async function route(req, res, path) {
     if (!u) return send(res, 400, { error: 'The playtest admin has endless coins' });
     if (isTester(u)) return send(res, 400, { error: 'Tester accounts have endless coins' });
     if (!paymentsOn) return send(res, 400, { error: 'Buying coins isn’t open yet' });
-    // Coins are sold on the official website only, not inside the itch.io build.
-    if (/(^|\.)itch\.(zone|io)$/.test(new URL(req.headers.origin || 'http://x').hostname)) return send(res, 400, { error: 'Buy coins on stickmen.party' });
+    // Coins are sold on the official website only, not inside the itch.io or CrazyGames builds.
+    if (/(^|\.)(itch\.(zone|io)|crazygames\.[a-z.]+)$/.test(new URL(req.headers.origin || 'http://x').hostname)) return send(res, 400, { error: 'Buy coins on stickmen.party' });
     const pack = COIN_PACKS.find((p) => p.id === body.pack);
     if (!pack) return send(res, 400, { error: 'No such pack' });
     if (limited(ip)) return send(res, 429, { error: 'Too many attempts, wait a minute' });

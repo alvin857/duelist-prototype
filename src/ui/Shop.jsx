@@ -8,7 +8,7 @@ import { COIN_PACKS, CRATES, cratePool, packBonus } from '../game/economy.js';
 import { WEAPONS } from '../game/weapons/index.js';
 import { WeaponDetail } from './Catalog.jsx';
 import { termsUrl } from '../account/api.js';
-import { SITE_URL, onItch } from '../site.js';
+import { SITE_URL, onCrazyGames, onItch } from '../site.js';
 import LookPreview from './LookPreview.jsx';
 import { WeaponPreview } from './Previews.jsx';
 import { CosmeticCard, CosmeticDetail, RarityTag } from './Skins.jsx';
@@ -588,11 +588,13 @@ function CoinsTab({ a }) {
 
 // ---- The shop -----------------------------------------------------------------------------------
 
-const TABS = [['offers', 'Daily offers'], ['weapons', 'Weapons'], ['cosmetics', 'Cosmetics'], ['coins', 'Coins']];
+const ALL_TABS = [['offers', 'Daily offers'], ['weapons', 'Weapons'], ['cosmetics', 'Cosmetics'], ['coins', 'Coins']];
+// CrazyGames doesn't allow outside payments, so its build has no Coins tab.
+const TABS = onCrazyGames() ? ALL_TABS.filter(([k]) => k !== 'coins') : ALL_TABS;
 
 export default function Shop({ onBack, tab: startTab = 'offers' }) {
   const a = useAccount();
-  const [tab, setTab] = useState(startTab);
+  const [tab, setTab] = useState(TABS.some(([k]) => k === startTab) ? startTab : TABS[0][0]);
   const [open, setOpen] = useState(null); // { kind, key, i? (a daily offer) }
   const [offers, setOffers] = useState(null);
 

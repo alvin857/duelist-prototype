@@ -5,7 +5,7 @@ import { privacyUrl, termsUrl } from '../account/api.js';
 import GameCanvas from '../GameCanvas.jsx';
 import { DEFAULT_SETTINGS } from '../game/constants.js';
 import { WEAPON_KEYS } from '../game/weapons/index.js';
-import { DISCORD_URL, ITCH_URL, SITE_URL, onItch } from '../site.js';
+import { DISCORD_URL, ITCH_URL, SITE_URL, onCrazyGames, onItch } from '../site.js';
 import { CHANGES, WHATS_NEW, newsUnread } from '../news.js';
 import { CoinGlyph } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
@@ -195,10 +195,11 @@ function Dock() {
       <span className={`ph-app-icon ${cls}`}>{art}</span>
     </a>
   );
+  const cg = onCrazyGames(); // CrazyGames: Discord only
   return (
     <nav className="ph-dock" aria-label="Links">
-      {link('ph-dock-web', SITE_URL, 'stickmen.party', <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />)}
-      {link('ph-dock-itch', ITCH_URL, 'itch.io: rate the game', <ItchLogo />)}
+      {!cg && link('ph-dock-web', SITE_URL, 'stickmen.party', <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />)}
+      {!cg && link('ph-dock-itch', ITCH_URL, 'itch.io: rate the game', <ItchLogo />)}
       {link('ph-dock-discord', DISCORD_URL, 'Discord: join the community', <DiscordLogo />)}
     </nav>
   );
@@ -207,6 +208,16 @@ function Dock() {
 // Links between the two homes; the one you're on says so instead.
 function SiteLinks() {
   const itch = onItch();
+  if (onCrazyGames()) {
+    return (
+      <div className="io-sites">
+        <a className="io-site io-site-discord" href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
+          <DiscordLogo />
+          <span><b>Discord</b><small>Join the community</small></span>
+        </a>
+      </div>
+    );
+  }
   return (
     <div className="io-sites">
       <a className="io-site io-site-web" href={SITE_URL} target="_blank" rel="noopener noreferrer">
