@@ -86,8 +86,9 @@ jobs:
           ./butler/butler push itch "${{ vars.ITCH_GAME }}:html" --userversion "$(git rev-parse --short HEAD)"
 
       # The CrazyGames copy (no links to stickmen.party / itch.io, no coin buying: their rules). It's
-      # uploaded by hand on their developer portal: download "crazygames-<commit>" from this run's
-      # Summary page; that download is the zip to upload (index.html at its top level).
+      # uploaded by hand on their developer portal, which wants the unzipped folder: download
+      # "crazygames-<commit>" from this run's Summary page, unzip it, and upload that folder
+      # (index.html at its top level).
       - name: Build for CrazyGames
         run: |
           npx vite build --base ./ --outDir crazygames --emptyOutDir

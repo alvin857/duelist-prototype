@@ -6,6 +6,7 @@
 // game server under their CrazyGames login, with no sign-in screen.
 import { useSyncExternalStore } from 'react';
 import { onCrazyGames } from '../site.js';
+import { setMuted } from '../audio/sound.js';
 import { accountNow, accountReady, signInWithCrazyGames } from './account.js';
 
 const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
@@ -56,6 +57,11 @@ export async function startCrazyGames() {
     if (!sdk) return;
     await sdk.init();
     if (sdk.environment === 'disabled') return;
+    // CrazyGames can mute the game (game.settings.muteAudio); that wins over the volume settings.
+    try {
+      setMuted(sdk.game.settings?.muteAudio);
+      sdk.game.addSettingsChangeListener((s) => setMuted(s?.muteAudio));
+    } catch (e) { console.warn('CrazyGames settings:', e); }
     available = !!sdk.user?.isUserAccountAvailable;
     notify();
     if (!available) return;

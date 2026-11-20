@@ -27,7 +27,12 @@ export function initAudio() {
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -14;
   comp.ratio.value = 6;
-  comp.connect(ctx.destination);
+  // Everything leaves through `outBus`, which a platform mute (setMuted) silences whatever the
+  // in-game volumes are.
+  outBus = ctx.createGain();
+  outBus.gain.value = muted ? 0 : 1;
+  outBus.connect(ctx.destination);
+  comp.connect(outBus);
   sfxBus = ctx.createGain();
   sfxBus.gain.value = vol.sfx;
   sfxBus.connect(comp);
@@ -68,6 +73,15 @@ if (typeof window !== 'undefined') {
     const b = e.target.closest?.('button.tile, button.catalog-card, button.go-btn');
     if (b && e.relatedTarget && !b.contains(e.relatedTarget)) ui('hover');
   }, true);
+}
+
+// Muted by the platform (the CrazyGames SDK's muteAudio setting): takes priority over the volume
+// settings, which can't turn the sound back on.
+let outBus = null;
+let muted = false;
+export function setMuted(m) {
+  muted = !!m;
+  if (outBus) outBus.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.02);
 }
 
 export function setVolumes({ music: m, sfx: s }) {
