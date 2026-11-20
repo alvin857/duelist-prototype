@@ -34,6 +34,7 @@ import { setMenuParticles, uiAmbient } from './ui/uiParticles.js';
 import StageMount from './ui/stage/StageMount.jsx';
 import { wipe } from './ui/stage/wipe.js';
 import useMatchEvents from './ui/useMatchEvents.js';
+import { setGameplay } from './account/crazygames.js';
 
 // Per-viewer conveniences only; the app works the same if storage is unavailable.
 const load = (k, fallback) => {
@@ -115,6 +116,8 @@ export default function App() {
     document.documentElement.classList.toggle('calm', !!settings.ReduceFlashing);
   }, [settings.UiScale, settings.TouchSize, settings.TouchOpacity, settings.LeftHanded, settings.ReduceFlashing]);
   useEffect(() => { if (screen === 'menu') leaveMatchDisplay(); }, [screen]);
+  // CrazyGames build: tell their SDK when a match is being played (not paused or over).
+  useEffect(() => { if (screen !== 'online') setGameplay(screen === 'game' && !!config && !paused && !controls); }, [screen, config, paused, controls]);
   // Scene music (in a match, the battle track starts with the first round's event).
   useEffect(() => {
     if (screen !== 'game') playMusic('menu');

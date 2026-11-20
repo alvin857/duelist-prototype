@@ -31,6 +31,7 @@ import { apiUrl } from '../account/api.js';
 import { inviteFriends, statusText, useFriends } from '../account/friends.js';
 import { Avatar, LevelBadge, RankedLine, RoleTags } from './Profile.jsx';
 import { OnlineCount } from './Reports.jsx';
+import { setGameplay } from '../account/crazygames.js';
 
 const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
@@ -60,6 +61,10 @@ export default function Online({ onBack, touch, settings = {}, joinCode = null, 
   useEffect(() => () => clientRef.current?.close(), []);
   const inGame = !!(room && start && room.state === 'game');
   useEffect(() => { if (!inGame) playMusic('menu'); }, [inGame]);
+  // CrazyGames build: gameplay while a match is on (stopped in the lobby and once it's won).
+  const playingNow = inGame && !match.hud.gg && room?.you !== -1; // not while watching a friend
+  useEffect(() => { setGameplay(playingNow); }, [playingNow]);
+  useEffect(() => () => setGameplay(false), []);
 
   const connect = () => {
     clientRef.current?.close();

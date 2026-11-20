@@ -4,6 +4,7 @@ import { EFFECT_LEVELS } from '../render/prefs.js';
 import { AccountBody } from './AccountPanel.jsx';
 import { randomSplash } from '../splashes.js';
 import { Chevron } from './sleek.jsx';
+import { onCrazyGames } from '../site.js';
 
 // Settings (v15): a drawer that slides in from the right over two thirds of the screen (all of it
 // on phones): tabs along the top, one row per setting with ‹ value › arrows, and a column
@@ -40,7 +41,7 @@ const TABS = [
     key: 'controls', label: 'Controls', keys: true, rows: [
       { key: 'Arcade', label: 'Arcade controls', kind: 'toggle', def: true, desc: 'Aim with the mouse and attack with buttons. Off: the classic drag-the-weapon controls.' },
       { key: 'touch', label: 'On-screen joysticks', kind: 'toggle', def: false, desc: 'Touch controls drawn over the game (on by default on phones and tablets).' },
-      { key: 'FullscreenMatches', label: 'Fullscreen on phones', kind: 'toggle', def: true, desc: 'On phones and tablets, go fullscreen and sideways for matches where the browser allows it (not on iPhones).' },
+      ...(onCrazyGames() ? [] : [{ key: 'FullscreenMatches', label: 'Fullscreen on phones', kind: 'toggle', def: true, desc: 'On phones and tablets, go fullscreen and sideways for matches where the browser allows it (not on iPhones).' }]), // CrazyGames does fullscreen itself
       { key: 'TouchSize', label: 'Joystick size', kind: 'step', min: 0.75, max: 1.5, step: 0.25, fmt: pct, def: 1, desc: 'Size of the on-screen sticks and buttons.' },
       { key: 'TouchOpacity', label: 'Joystick opacity', kind: 'step', min: 0.3, max: 1, step: 0.1, fmt: pct, def: 1, desc: 'Lower it to see more of the arena behind the sticks.' },
       { key: 'LeftHanded', label: 'Left-handed sticks', kind: 'toggle', def: false, desc: 'Swap the sticks: aim and attack on the left, move on the right.' },

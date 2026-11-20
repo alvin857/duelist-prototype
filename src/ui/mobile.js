@@ -1,3 +1,4 @@
+import { onCrazyGames } from '../site.js';
 // Phone and tablet behaviour that isn't layout (layout: the "Phones and tablets" rules in style.css).
 
 export const coarsePointer = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
@@ -29,7 +30,8 @@ export function safeInsets() {
 let ours = false;
 let locked = false;
 export function enterMatchDisplay() {
-  if (!coarsePointer || ours || document.fullscreenElement || !document.fullscreenEnabled) return;
+  // Not on CrazyGames: they do fullscreen themselves and don't allow games to.
+  if (onCrazyGames() || !coarsePointer || ours || document.fullscreenElement || !document.fullscreenEnabled) return;
   ours = true;
   document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })
     ?.then(() => screen.orientation?.lock?.('landscape'))

@@ -38,6 +38,22 @@ export function crazyGamesToken() {
 const skipped = () => { try { return !!sessionStorage.getItem(SIGNED_OUT); } catch { return false; } };
 const unskip = () => { try { sessionStorage.removeItem(SIGNED_OUT); } catch { /* fine */ } };
 
+// Gameplay events (their QA checks these): gameplayStart whenever a match is being played,
+// gameplayStop on every break (pause, match over, menus). Called with the state on every change;
+// only real changes reach the SDK.
+let ready = false;
+let playing = false; // what the game says
+let told = false; // what the SDK was last told
+function tell() {
+  if (!ready || playing === told) return;
+  told = playing;
+  try { if (playing) sdk.game.gameplayStart(); else sdk.game.gameplayStop(); } catch (e) { console.warn('CrazyGames gameplay:', e); }
+}
+export function setGameplay(on) {
+  playing = !!on;
+  tell();
+}
+
 let busy = null;
 async function signInNow(force = false) {
   if (!available || (!force && skipped())) return;
@@ -57,6 +73,10 @@ export async function startCrazyGames() {
     if (!sdk) return;
     await sdk.init();
     if (sdk.environment === 'disabled') return;
+    // The game's files are loaded by now (the SDK loads after them).
+    try { sdk.game.loadingStop(); } catch { /* fine */ }
+    ready = true;
+    tell();
     // CrazyGames can mute the game (game.settings.muteAudio); that wins over the volume settings.
     try {
       setMuted(sdk.game.settings?.muteAudio);
