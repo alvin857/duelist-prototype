@@ -8,6 +8,7 @@ import { setDisplayPrefs } from './render/prefs.js';
 import { setKeyBindings } from './game/keys.js';
 import ControlsIntro, { controlsSeen } from './ui/ControlsIntro.jsx';
 import Coach, { markTutorialSeen, tutorialSeen } from './ui/Coach.jsx';
+import { registerCommand } from './ui/DevConsole.jsx';
 import { onCrazyGames } from './site.js';
 import PerfMeter from './ui/PerfMeter.jsx';
 import KillFeed from './ui/KillFeed.jsx';
@@ -66,7 +67,7 @@ export default function App() {
   }));
   // First-launch tutorial on CrazyGames (ui/Coach.jsx): straight into a match against an Easy CPU,
   // with a coach on screen.
-  const [coach, setCoach] = useState(false);
+  const [coach, setCoach] = useState(0); // 0: off; else a new number for each tutorial (a fresh coach)
   // ?invite=CODE (v29): kept until the player signs in, with the account page open on it.
   const [panel, setPanel] = useState(() => {
     const code = new URLSearchParams(location.search).get('invite');
@@ -193,7 +194,7 @@ export default function App() {
       touchRef.current = [];
       setPaused(false);
       setControls(!tutorial && !controlsSeen());
-      if (tutorial) setCoach(true);
+      if (tutorial) setCoach((c) => c + 1);
     });
   };
   // CrazyGames, first launch: the tutorial match (an invite or instant multiplayer goes to online
@@ -201,7 +202,24 @@ export default function App() {
   useEffect(() => {
     if (onCrazyGames() && !tutorialSeen()) startMatch({ mode: 'bot', botLevel: 1, cpus: 1, gameMode: 'classic' }, true);
   }, []);
-  const endCoach = () => { if (coach) { markTutorialSeen(); setCoach(false); } };
+  const endCoach = () => { if (coach) { markTutorialSeen(); setCoach(0); } };
+  // Console commands (ui/DevConsole.jsx): /tutorial replays the tutorial match, /fps toggles the
+  // FPS counter.
+  const commands = useRef(null);
+  commands.current = {
+    tutorial: () => {
+      setPanel(null); setJoinCode(null); setWatchCode(null); setCreateRoom(false);
+      startMatch({ mode: 'bot', botLevel: 1, cpus: 1, gameMode: 'classic' }, true);
+    },
+    fps: () => { const on = !settings.ShowStats; setSettings((x) => ({ ...x, ShowStats: on })); return on; },
+  };
+  useEffect(() => {
+    const offs = [
+      registerCommand('tutorial', { help: 'Replay the tutorial (a match against an Easy CPU, with the coach)', run: (_, out) => { out('Starting the tutorial…'); commands.current.tutorial(); return 'close'; } }),
+      registerCommand('fps', { help: 'Show or hide the FPS and ping counter', run: (_, out) => out(`FPS counter ${commands.current.fps() ? 'on' : 'off'}`) }),
+    ];
+    return () => offs.forEach((off) => off());
+  }, []);
 
   // v30: friends' "join me" invites show over every screen but matches and online play.
   const joinFriend = (code) => { setPanel(null); setWatchCode(null); setJoinCode(code); if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); };
@@ -257,7 +275,7 @@ export default function App() {
           you={local.length === 1 ? local[0] : null}
         />
         {touch && <div className="rotate-hint" aria-hidden="true">Turn your phone sideways for a wider view</div>}
-        {coach && <Coach engineRef={engineRef} touch={touch} classic={config.controlMode === 'classic'} hidden={paused || controls || !!hud.gg} onDone={() => setCoach(false)} />}
+        {coach > 0 && <Coach key={coach} engineRef={engineRef} touch={touch} classic={config.controlMode === 'classic'} hidden={paused || controls || !!hud.gg} onDone={() => setCoach(0)} />}
         {controls && <ControlsIntro touch={touch} classic={config.controlMode === 'classic'} twoPlayer={config.mode === 'pvp'} onClose={() => setControls(false)} />}
         {touch && !paused && !controls && (
           config.mode === 'pvp' ? (

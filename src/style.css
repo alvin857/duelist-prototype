@@ -2684,3 +2684,25 @@ button.tr-chip:disabled { opacity: 0.45; cursor: default; }
 .pf-loadout-list li.empty b { color: var(--sl-dim); font-weight: 600; }
 .pf-loadout-pic { display: flex; align-items: center; gap: 6px; }
 @media (max-width: 520px) { .pf-loadout-figure { flex-basis: 90px; } }
+
+/* Debug console (ui/DevConsole.jsx): Cmd/Ctrl+Shift+C or ` */
+.dev-console {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 10000; display: flex; flex-direction: column;
+  height: min(46vh, 420px); background: rgba(4, 10, 24, 0.94); border-bottom: 2px solid #2fb0ff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); color: #dceafc;
+  font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.dev-head { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.dev-head b { color: #2fb0ff; }
+.dev-head span { flex: 1; color: #7f93b5; font-size: 12px; }
+.dev-head button { border: 0; background: none; color: #dceafc; font-size: 20px; line-height: 1; cursor: pointer; }
+.dev-out { flex: 1; overflow-y: auto; padding: 6px 12px; }
+.dev-line { white-space: pre-wrap; word-break: break-word; }
+.dev-l-cmd { color: #8fc4ff; }
+.dev-l-warn { color: #ffd23f; }
+.dev-l-error { color: #ff6b81; }
+.dev-l-log, .dev-l-info { color: #9fb0cc; }
+.dev-out-hint { color: #7f93b5; }
+.dev-in { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.dev-in span { color: #2fb0ff; font-weight: 700; }
+.dev-in input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: #fff; font: inherit; }
