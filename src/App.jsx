@@ -7,6 +7,8 @@ import { COLORS } from './game/engine.js';
 import { setDisplayPrefs } from './render/prefs.js';
 import { setKeyBindings } from './game/keys.js';
 import ControlsIntro, { controlsSeen } from './ui/ControlsIntro.jsx';
+import Tutorial, { tutorialSeen } from './ui/Tutorial.jsx';
+import { onCrazyGames } from './site.js';
 import PerfMeter from './ui/PerfMeter.jsx';
 import KillFeed from './ui/KillFeed.jsx';
 import { MoveBanner } from './ui/AbilityBanner.jsx';
@@ -14,6 +16,7 @@ import Catalog from './ui/Catalog.jsx';
 import Hud from './ui/Hud.jsx';
 import TouchControls from './ui/Joystick.jsx';
 import MainMenu from './ui/MainMenu.jsx';
+import { useFitScale } from './ui/fit.js';
 import Online from './ui/Online.jsx';
 import AccountPanel from './ui/AccountPanel.jsx';
 import Friends, { Gifts, JoinMe } from './ui/Friends.jsx';
@@ -61,6 +64,8 @@ export default function App() {
     ...Object.fromEntries(MATCH_RULES.map((r) => [r.key, load('settings', {})[r.key] ?? r.def])),
     ...load('rules', {}),
   }));
+  // First-launch tutorial on CrazyGames (ui/Tutorial.jsx), over the main menu.
+  const [tutorial, setTutorial] = useState(() => onCrazyGames() && !tutorialSeen());
   // ?invite=CODE (v29): kept until the player signs in, with the account page open on it.
   const [panel, setPanel] = useState(() => {
     const code = new URLSearchParams(location.search).get('invite');
@@ -108,14 +113,16 @@ export default function App() {
   useEffect(() => setDisplayPrefs(settings), [settings.ScreenShake, settings.Effects, settings.ReduceFlashing, settings.DamageNumbers, settings.UiScale]);
   useEffect(() => setKeyBindings(settings.Keys), [settings.Keys]);
   // Interface size and the touch controls' size / opacity / handedness, as CSS variables.
+  // Short windows (CrazyGames' embedded sizes): the interface shrinks to fit (ui/fit.js).
+  const fit = useFitScale();
   useEffect(() => {
     const root = document.documentElement.style;
-    root.setProperty('--ui-scale', String(settings.UiScale ?? 1));
+    root.setProperty('--ui-scale', String((settings.UiScale ?? 1) * fit));
     root.setProperty('--touch-scale', String(settings.TouchSize ?? 1));
     root.setProperty('--touch-opacity', String(settings.TouchOpacity ?? 1));
     document.documentElement.classList.toggle('lefty', !!settings.LeftHanded);
     document.documentElement.classList.toggle('calm', !!settings.ReduceFlashing);
-  }, [settings.UiScale, settings.TouchSize, settings.TouchOpacity, settings.LeftHanded, settings.ReduceFlashing]);
+  }, [settings.UiScale, fit, settings.TouchSize, settings.TouchOpacity, settings.LeftHanded, settings.ReduceFlashing]);
   useEffect(() => { if (screen === 'menu') leaveMatchDisplay(); }, [screen]);
   // CrazyGames build: tell their SDK when a match is being played (not paused or over).
   useEffect(() => { if (screen !== 'online') setGameplay(screen === 'game' && !!config && !paused && !controls); }, [screen, config, paused, controls]);
@@ -274,6 +281,7 @@ export default function App() {
         onFriends={() => setPanel('friends')}
         onCatalog={() => setScreen('catalog')}
       />
+      {tutorial && !panel && <Tutorial touch={touch} classic={settings.Arcade === false} onClose={() => setTutorial(false)} />}
       {panel === 'settings' && <SettingsMenu settings={settings} setSettings={setSettings} touch={touch} setTouch={setTouch} onClose={() => setPanel(null)} />}
       {panel === 'account' && <AccountPanel onClose={() => setPanel(null)} />}
       {panel === 'leaderboard' && <Leaderboard onClose={() => setPanel(null)} />}

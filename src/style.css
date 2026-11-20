@@ -837,7 +837,7 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .sl-wcard.random { --cat: #ffffff; }
 .sl-empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px 0; color: var(--sl-dim); }
 .sl-empty p { margin: 0; font: 600 16px var(--sl-body); }
-@media (max-width: 760px), (max-height: 500px) {
+@media (max-width: 760px), (max-height: 400px), (max-height: 540px) and (pointer: coarse), (max-height: 540px) and (max-width: 1020px) {
   .sl-browser { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 8px 14px 30px; }
   .sl-filters { position: sticky; z-index: 3; max-height: none; overflow: visible; padding: 8px 0; background: var(--sl-ink); }
   .sl-filters-toggle { display: inline-flex; }
@@ -1498,7 +1498,31 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 /* ---- v23: controls card (first match, and Controls in the pause menu) -------------------------- */
 .ci-card { --team: #2fb0ff; width: min(440px, 100%); text-align: left; }
 .ci-card.ci-two { width: min(720px, 100%); }
+
 .ci-card .sl-kicker, .ci-card .sl-title { text-align: center; }
+
+/* First-launch tutorial (CrazyGames build) */
+.tu-card { --team: #2fb0ff; position: relative; width: min(420px, 100%); display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.tu-skip { position: absolute; top: 12px; right: 12px; padding: 6px 12px; border: 1px solid var(--sl-line); border-radius: 999px; background: rgba(0, 0, 0, 0.25); color: #dceafc; font: 700 13px var(--sl-display); cursor: pointer; }
+.tu-skip:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.tu-icon { font-size: 44px; line-height: 1; color: #ffd23f; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35)); }
+.tu-card .sl-title { margin: 0; }
+.tu-body { min-height: 76px; display: flex; align-items: center; justify-content: center; font: 600 15px/1.45 var(--sl-body); color: #dceafc; animation: tu-in 0.25s ease-out both; }
+.tu-body p { margin: 0; }
+.tu-body b { color: #fff; }
+.tu-keys { display: grid; grid-template-columns: auto auto; align-items: center; gap: 8px 14px; margin: 0; text-align: left; }
+.tu-keys dt { font: 800 15px var(--sl-display); color: #ffd23f; }
+.tu-keys dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.tu-keys i { font-style: normal; color: var(--sl-dim); font-size: 13px; }
+.tu-keys kbd { display: inline-block; min-width: 26px; padding: 3px 8px; border-radius: 7px; background: #0b1f4d; border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.35); color: #fff; font: 800 13px var(--sl-display); text-align: center; }
+.tu-note { margin: 0; }
+.tu-dots { display: flex; gap: 6px; margin-top: 2px; }
+.tu-dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.25); transition: background 0.2s, transform 0.2s; }
+.tu-dots i.on { background: #ffd23f; transform: scale(1.25); }
+.tu-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 4px; }
+.tu-hint { margin: 0; font: 600 12px var(--sl-body); color: var(--sl-dim); }
+@keyframes tu-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tu-body { animation: none; } }
 .ci-rows { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 0; }
 .ci-rows > div {
   display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 10px; padding: 7px 10px;
@@ -1521,7 +1545,17 @@ body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, 
 .ci-note { text-align: center; margin: 4px 0 0; }
 .ci-go { width: 100%; min-height: 50px; font-size: 18px; }
 @media (max-width: 640px) { .ci-cols { grid-template-columns: 1fr; } .ci-rows:not(.ci-touch) > div { grid-template-columns: 74px 1fr; } }
-
+/* short screens (e.g. 821×462): the controls card fits without scrolling */
+@media (max-height: 400px), (max-height: 560px) and (pointer: coarse), (max-height: 560px) and (max-width: 1020px) {
+  .ci-card { gap: 6px; padding: 10px 16px; }
+  .ci-card .sl-title { font-size: 20px; }
+  .ci-rows { gap: 3px; }
+  .ci-rows > div { padding: 3px 10px; }
+  .ci-rows dt { font-size: 13px; }
+  .ci-rows dd { font-size: 12px; }
+  .ci-card .sl-note { font-size: 11px; margin: 0; }
+  .ci-card > .sl-btn { min-height: 36px; }
+}
 /* Unread news: the News tile and tab glow very slightly, or stay slightly lit without the motion */
 .news-unread { filter: brightness(1.04); }
 @media (prefers-reduced-motion: no-preference) {
@@ -1628,7 +1662,7 @@ html.lefty .touch-controls.arcade.right { left: calc(24px + var(--sal)); right: 
 }
 
 /* Phone on its side: little height, so everything spreads across the width */
-@media (orientation: landscape) and (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 400px), (orientation: landscape) and (max-height: 540px) and (pointer: coarse), (orientation: landscape) and (max-height: 540px) and (max-width: 1020px) {
   /* main menu: logo and play | menus */
   .io-layout { grid-template-columns: minmax(230px, 36%) minmax(0, 1fr); gap: 12px; min-height: 0; padding: 10px 12px; align-items: start; }
   .io-left { display: flex; gap: 8px; height: auto; min-height: 0; }
@@ -1714,7 +1748,7 @@ html.lefty .touch-controls.arcade.right { left: calc(24px + var(--sal)); right: 
   .stick-label { display: none; }
   .ability-btn { width: 60px; height: 60px; font-size: 26px; }
 }
-@media (orientation: landscape) and (max-height: 500px) and (max-width: 640px) {
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 640px) {
   .sl-setup .sl-heading { display: none; }
   .sl-mappick-name { width: 84px; }
   .sl-mappick .sl-btn.small { padding: 0 8px; font-size: 11px; }
@@ -1905,7 +1939,7 @@ html.lefty .touch-controls.arcade.right { left: calc(24px + var(--sal)); right: 
 /* v30 Phone menu (experimental, Settings → Phone menu): the Menus panel as a phone held by a
    stickman. Only on screens with room for it; elsewhere it stays the plain panel. */
 .ph-status, .ph-home, .ph-arms { display: none; }
-@media (min-width: 901px) and (min-height: 600px) {
+html.framed {
   .io-phone {
     position: relative; padding: 8px 12px 10px; border-radius: 46px; border: 11px solid #0c1019;
     background: linear-gradient(165deg, #2a7be6 0%, #1450b8 45%, #0b2f80 100%);
@@ -1934,8 +1968,8 @@ html.lefty .touch-controls.arcade.right { left: calc(24px + var(--sal)); right: 
   .io-phone, .ph-rig { transition: translate 0.1s ease-out; }
   .io-menu:has(.io-phone :is(.io-tile, .io-me, .io-site, .ph-app, .ph-widget):active) :is(.io-phone, .ph-rig) { translate: 0 3px; }
 }
-@media (min-width: 901px) and (min-height: 600px) and (prefers-reduced-motion: no-preference) {
-  html:not(.calm) .io-phone, html:not(.calm) .ph-rig { animation: ph-up 0.7s cubic-bezier(.2, .9, .3, 1) both, ph-idle 9s ease-in-out 0.7s infinite; }
+@media (prefers-reduced-motion: no-preference) {
+  html.framed:not(.calm) .io-phone, html.framed:not(.calm) .ph-rig { animation: ph-up 0.7s cubic-bezier(.2, .9, .3, 1) both, ph-idle 9s ease-in-out 0.7s infinite; }
 }
 @keyframes ph-up { from { transform: translateY(80px) rotate(2deg); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes ph-idle { 0%, 100% { transform: translateX(0) rotate(0); } 25% { transform: translateX(-6px) rotate(-0.6deg); } 75% { transform: translateX(6px) rotate(0.6deg); } } /* a slow sideways sway and tilt */
@@ -2296,7 +2330,7 @@ html:not(.calm) .season-rays { animation: season-spin 40s linear infinite; }
   html:not(.calm) .io-poll-dot { animation: poll-ping 1.6s ease-in-out infinite; }
   @keyframes poll-ping { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
 }
-@media (orientation: landscape) and (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 400px), (orientation: landscape) and (max-height: 540px) and (pointer: coarse), (orientation: landscape) and (max-height: 540px) and (max-width: 1020px) {
   .io-poll .poll-emoji { font-size: 19px !important; }
   .io-poll-text b { font-size: 13px; }
   .io-poll-text small { font-size: 10px; }

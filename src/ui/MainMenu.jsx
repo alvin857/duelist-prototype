@@ -9,6 +9,7 @@ import { DISCORD_URL, ITCH_URL, SITE_URL, onCrazyGames, onItch } from '../site.j
 import { CHANGES, WHATS_NEW, newsUnread } from '../news.js';
 import { CoinGlyph } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
+import { useFramed } from './fit.js';
 import { Avatar, LevelBadge, RankBadge, RoleTags } from './Profile.jsx';
 import { OnlineCount } from './Reports.jsx';
 import { seasonAt, tierOf } from '../game/seasons.js';
@@ -129,18 +130,6 @@ function PollTile({ onClick }) {
 // The phone laid out like a home screen, so it reads at a glance: two widgets (the season and,
 // while one is open, the poll), the menus as app icons in rows of four, and the site links in a
 // dock. Only while the phone itself is drawn (big enough screens); elsewhere the tiles stay.
-const FRAMED = '(min-width: 901px) and (min-height: 600px)';
-function useFramed() {
-  const [on, setOn] = useState(() => window.matchMedia?.(FRAMED).matches ?? false);
-  useEffect(() => {
-    const m = window.matchMedia?.(FRAMED);
-    if (!m) return undefined;
-    const f = () => setOn(m.matches);
-    m.addEventListener('change', f);
-    return () => m.removeEventListener('change', f);
-  }, []);
-  return on;
-}
 
 function SeasonWidget({ onClick }) {
   const a = useAccount();
