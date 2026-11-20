@@ -141,8 +141,9 @@ function Manage() {
   const [busy, setBusy] = useState(false);
   const pick = (k) => { setOpen(open === k ? null : k); setPassword(''); setCredential(null); setNext(''); setConfirm(''); setMsg(null); };
   const setting = open === 'password' || open === 'setPassword';
-  // A CrazyGames-only account (no password, no Google) confirms with a fresh CrazyGames token.
-  const viaCg = !hasPassword && !google && crazygames;
+  // A CrazyGames-only account (no password, no Google) confirms with a fresh CrazyGames token, as
+  // does any account without a password on CrazyGames (no Google sign-in there).
+  const viaCg = !hasPassword && crazygames && (!google || onCrazyGames());
   const proof = hasPassword ? { password } : { credential };
   const ready = (hasPassword ? password : viaCg || credential) && (!setting || next.length >= 6) && (open !== 'delete' || confirm === 'DELETE');
   const submit = async (e) => {
@@ -357,7 +358,7 @@ function AccountTab() {
       </section>
       <section className="ac-card">
         <h3 className="ac-h">Security</h3>
-        {!a.offline && a.googleClientId && <GoogleLink linked={a.google} />}
+        {!a.offline && a.googleClientId && !onCrazyGames() && <GoogleLink linked={a.google} />}
         {!a.offline ? <Manage /> : <p className="sl-note">Account settings need the game server.</p>}
         <p className="sl-note"><a href={privacyUrl()} target="_blank" rel="noopener noreferrer">Privacy policy</a></p>
       </section>

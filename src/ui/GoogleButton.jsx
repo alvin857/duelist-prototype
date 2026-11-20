@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAccount } from '../account/account.js';
+import { onCrazyGames } from '../site.js';
 
 // Google's own "Sign in with Google" button (Google Identity Services, loaded on first use).
 // onCredential(idToken) runs when the player signs in; the server checks the token. Renders nothing
-// when the server has no Google client ID.
+// when the server has no Google client ID, and never on CrazyGames.
 const GIS = 'https://accounts.google.com/gsi/client';
 let loading = null;
 let initialized = null; // client ID GIS was initialized with
@@ -21,7 +22,12 @@ function loadGis() {
   return loading;
 }
 
-export default function GoogleButton({ onCredential, text = 'continue_with' }) {
+// Never on CrazyGames (their rules: no outside logins); their own login is used there.
+export default function GoogleButton(props) {
+  return onCrazyGames() ? null : <GisButton {...props} />;
+}
+
+function GisButton({ onCredential, text = 'continue_with' }) {
   const { googleClientId } = useAccount();
   const ref = useRef(null);
   const cb = useRef(onCredential);

@@ -1,4 +1,5 @@
 import { INVITE_COINS, INVITE_LEVEL } from '../game/invites.js';
+import { onCrazyGames } from '../site.js';
 import { useEffect, useRef, useState } from 'react';
 import { ui } from '../audio/sound.js';
 import { canEarn, claimQuest, claimStreak, loadQuests, coinText, useAccount } from '../account/account.js';
@@ -94,7 +95,7 @@ const EVENTS = [
     progress: () => null,
     status: () => 'Always on',
   },
-];
+].filter((e) => !(onCrazyGames() && e.key === 'testerCape')); // no Google sign-in on CrazyGames
 
 function Special({ data, all, a }) {
   return (
