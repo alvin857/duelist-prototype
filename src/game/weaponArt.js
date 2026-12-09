@@ -7,6 +7,7 @@ import {
   DARK, GOLD, O, STEEL, STEEL2, WOOD, WOOD2, circle, ellipse, glow, grip, lighten, line, noGlow, parseColor, poly, rect, shade, shape,
 } from './artKit.js';
 import { HD } from './weaponArtHD.js';
+import { OLYMPUS_ART } from './weaponArtOlympus.js';
 
 // Each drawer: (ctx, team colour, ready ability colour | null, time).
 export const ART = {
@@ -753,6 +754,7 @@ export const ART = {
 
 // The detailed redraws replace the first-style drawers of the same name.
 Object.assign(ART, HD);
+Object.assign(ART, OLYMPUS_ART); // v36 Olympus set
 
 // Aliases: catalog keys that share a drawer, and attachment-specific art.
 ART.boots = ART.boot;
@@ -761,6 +763,7 @@ ART.dualSaber = ART.saber;
 ART.plasmaGuns = ART.plasmaGun;
 ART.lightWheels = ART.wheel;
 ART.claws = ART.claw;
+ART.moonblades = ART.moonblade;
 
 function rainbow(t) {
   return `hsl(${(t * 120) % 360} 90% 60%)`;

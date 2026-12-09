@@ -110,7 +110,7 @@ export class Projectile extends Entity {
     const exact = this.o.exact;
     const kitMul = this.engine.party && !exact ? this.owner.weapon.kit?.projMul ?? 1 : 1; // per-weapon tuning
     const dmg = (this.o.damage ?? DMG.med) * (this.o.damageScale?.(this) ?? 1) * (this.ps > 1 && !exact ? PROJ_DAMAGE : 1) * kitMul;
-    this.engine.damage(target, dmg, { attacker: this.owner, point, dir, push: (this.o.push ?? 30) * this.scale, body, src: this.style, exact });
+    this.engine.damage(target, dmg, { attacker: this.owner, point, dir, push: (this.o.push ?? 30) * this.scale, body, src: this.style, exact, proj: true });
     this.o.onHit?.(this, target, point, body);
     return true;
   }
@@ -257,7 +257,8 @@ export class Projectile extends Entity {
 // Zone: an area effect checked every step against stickman parts and projectiles.
 // shape: { r } circle | { seg: [a, b], width } capsule | { cone: { dir, angle, range } }
 // Zone styles drawn over the fighters instead of under them (v35: Hemograsp's hand round its catch).
-export const FRONT_ZONES = new Set(['grasp']);
+// (v36: Olympus's stone shell, hearts, watching eye and mirror shine)
+export const FRONT_ZONES = new Set(['grasp', 'petrify', 'hearts', 'eyes', 'mirrorshine']);
 
 export class Zone extends Entity {
   constructor(engine, owner, o) {

@@ -4,6 +4,11 @@ import { PP } from './shapes.js';
 import { CHAR_SCALE, WEAPON_SCALE as WS } from '../constants.js';
 import { arrow } from './ranged.js';
 import { bloodBolt, bloodclot, bloodpact, crimsonBolt, furiousSlashes, hemograsp, judgement, mark, plantRose, pounce, siphon, spikyBall } from './bloodlust.js';
+import {
+  anvilDrop, crescentSnare, discThrow, enchant, entanglingGrain, featherDarts, gorgonGaze, grapeLob, heartBolt, hundredEyes, hymn,
+  inFrenzy, maenadFrenzy, moltenForge, moonlitHunt, owlSentinel, peacocksPride, reap, reflection, skyfall, sparkBolt,
+  sunbeam, thunderclap, wineFlood,
+} from './olympus.js';
 
 // Held-weapon local units → world units.
 const WEAPON_LEN = CHAR_SCALE * WS;
@@ -413,6 +418,77 @@ const KITS = {
     },
     specials: [{ id: 'bloodpact', fire: bloodpact }, { id: 'siphon', fire: siphon }],
     botRange: 14,
+  },
+
+  // Olympus set (v36, weapons/olympus.js)
+  javelin: {
+    primary: {
+      name: 'Spark Bolt', cooldown: 0.6, anim: 'shoot', needsWeapon: true, dmg: '8 (10 in the air), jumps to a second enemy',
+      desc: 'A fast bolt of lightning that jumps on to the nearest other enemy. Not while the javelin is thrown.',
+      fire: (ctx) => { sparkBolt(ctx); },
+    },
+    specials: [{ id: 'skyfall', fire: skyfall }, { id: 'thunderclap', fire: thunderclap }],
+    // a planted javelin keeps Thunderclap up next, so the second press teleports to it
+    nextSpecial: (user) => (user.olympus?.javelin ? 1 : Math.floor(Math.random() * 2)),
+    airJumps: 1, botRange: 8,
+  },
+  medusaShield: {
+    primary: lunge({ name: 'Shield Bash', cooldown: 0.5, speed: 8, desc: 'Draw the shield back, then bash forward with it.' }),
+    specials: [{ id: 'gaze', fire: gorgonGaze }, { id: 'owl', fire: owlSentinel }],
+    kbTaken: 0.85, meleeMul: 1.1, botRange: 1.8,
+  },
+  sunDisc: {
+    primary: {
+      name: 'Disc Throw', cooldown: 1, anim: 'return', needsWeapon: true, dmg: '10 out, 5 back',
+      desc: 'Throw the disc: it curves back to you, hitting on the way out and on the way back.',
+      fire: (ctx) => { discThrow(ctx); },
+    },
+    specials: [{ id: 'sunbeam', fire: sunbeam }, { id: 'hymn', fire: hymn }],
+    botRange: 7,
+  },
+  moonblades: {
+    primary: slash({ ...LIGHT, both: true, desc: 'Both crescents slash through your aim; consecutive slashes alternate overhead and uppercut.' }),
+    specials: [{ id: 'hunt', fire: moonlitHunt }, { id: 'snare', fire: crescentSnare }],
+    meleeMul: 1.2, botRange: 1.8,
+  },
+  forgeHammer: {
+    primary: slash({ ...HEAVY, name: 'Slam', cooldown: 1, desc: 'A heavy, slow swing of the forge hammer.' }),
+    specials: [{ id: 'anvil', fire: anvilDrop }, { id: 'forge', fire: moltenForge }],
+    kbTaken: 0.75, swingMul: 0.9, meleeMul: 1.5,
+  },
+  peacockFan: {
+    primary: {
+      name: 'Feather Darts', cooldown: 0.7, anim: 'shoot', dmg: '4 per feather, ×3',
+      desc: 'Flick a spread of three feather darts.',
+      fire: (ctx) => { featherDarts(ctx); },
+    },
+    specials: [{ id: 'eyes', fire: hundredEyes }, { id: 'pride', fire: peacocksPride }],
+    botRange: 6,
+  },
+  mirror: {
+    primary: {
+      name: 'Heart Bolt', cooldown: 0.6, anim: 'shoot', dmg: '8',
+      desc: 'A heart that gently homes in on the nearest enemy.',
+      fire: (ctx) => { heartBolt(ctx); },
+    },
+    specials: [{ id: 'enchant', fire: enchant }, { id: 'reflection', fire: reflection }],
+    botRange: 7,
+  },
+  goldenSickle: {
+    primary: slash({ ...LIGHT, cooldown: 0.36, desc: 'A quick swing of the sickle through your aim; consecutive slashes alternate overhead and uppercut.' }),
+    specials: [{ id: 'grain', fire: entanglingGrain }, { id: 'reap', fire: reap }],
+    meleeMul: 1.5,
+  },
+  goblet: {
+    primary: {
+      name: 'Grape Lob', cooldown: 0.8, anim: 'shoot', dmg: '9 splash',
+      desc: 'Lob a bunch of grapes that bursts in a splash of wine.',
+      fire: (ctx) => { grapeLob(ctx); },
+    },
+    specials: [{ id: 'wine', fire: wineFlood }, { id: 'frenzy', fire: maenadFrenzy }],
+    primaryCdMul: (user) => (inFrenzy(user) ? 0.7 : 1),
+    kbTaken: (user) => (inFrenzy(user) ? 0.7 : 1),
+    botRange: 6, botLob: { speed: 15, g: G },
   },
 
   // Ranged

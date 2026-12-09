@@ -22,7 +22,7 @@ import { uiBurst } from './uiParticles.js';
 //                 don't own at 10–50 % off (bigger discounts are rarer). Flip them one at a time.
 //   Weapons       the classic crate (BOX_COST: a classic weapon you don't own yet, the server rolls
 //                 it) and every weapon at WEAPON_PRICE
-//   Weapons       v35.3: also the Bloodlust crate (economy.js CRATES)
+//   Weapons       v35.3: also the Bloodlust crate (economy.js CRATES); v36: the Olympus crate
 //   Cosmetics     v35.3: a wheel per cosmetic type (catalog.js WHEELS); no direct cosmetic buys
 //   Coins         (v22) coin packs for real money, paid on Stripe's page (server/payments.js)
 
@@ -34,7 +34,13 @@ const FACE = { left: 'matrix(1 0.4583 0 1 12 30)', right: 'matrix(1 -0.4583 0 1 
 const CRATE_LOOK = {
   classic: { wood: ['#e2ae68', '#c98d48', '#b07434'], plank: '#7a4a1c', frame: '#c58a45', edge: '#4a2a0c', ink: '#3a2008', dark: '#2a1404' },
   bloodlust: { wood: ['#8e2a2e', '#6e1820', '#4e0e16'], plank: '#3a060c', frame: '#b8323c', edge: '#22040a', ink: '#1a0206', dark: '#120104' },
+  // v36: white marble with gold trim
+  olympus: { wood: ['#f6f2e8', '#e4dccb', '#c9bea6'], plank: '#b3a68a', frame: '#e8c15a', edge: '#6a5a34', ink: '#4a3e20', dark: '#2a2210' },
 };
+// The Olympus crate's symbol: Zeus's golden lightning bolt.
+const BoltSymbol = () => (
+  <path d="M28 5 L15 27 L23 27 L18 45 L34 20 L25.5 20 L31 5 Z" fill="#f2c040" stroke="#4a3e20" strokeWidth="1.8" strokeLinejoin="round" />
+);
 // The stencilled stickman on the classic crate.
 const StickSymbol = ({ ink }) => (
   <g fill="none" stroke={ink} strokeWidth="3.2" strokeLinecap="round" opacity="0.45">
@@ -66,7 +72,7 @@ function CrateFace({ side, shade, look, kind }) {
       <rect width="48" height={h} fill={`url(#crateWood-${kind})`} />
       {[9.5, 19, 28.5, 38].map((x) => <line key={x} x1={x} y1="0" x2={x} y2={h} stroke={look.plank} strokeWidth="0.9" opacity="0.7" />)}
       {side === 'right' && <path d={`M7 ${h - 7} L41 7`} stroke={look.frame} strokeWidth="7" strokeLinecap="square" />}
-      {side === 'left' && (kind === 'bloodlust' ? <HandSymbol /> : <StickSymbol ink={look.ink} />)}
+      {side === 'left' && (kind === 'bloodlust' ? <HandSymbol /> : kind === 'olympus' ? <BoltSymbol /> : <StickSymbol ink={look.ink} />)}
       <rect x="2.5" y="2.5" width="43" height={h - 5} fill="none" stroke={look.frame} strokeWidth="5" />
       <rect x="0.6" y="0.6" width="46.8" height={h - 1.2} fill="none" stroke={look.edge} strokeWidth="1.2" />
       {shade > 0 && <rect width="48" height={h} fill={look.dark} opacity={shade} />}
@@ -120,7 +126,7 @@ function Opening({ crate = 'classic', result, pool, onClose, onAgain, canAgain }
       setPhase('done');
       ui('go');
       const r = winRef.current?.getBoundingClientRect();
-      const colors = crate === 'bloodlust' ? ['#ff2d4a', '#c8102e', '#ffffff', '#ff8fa0'] : ['#ffd23f', '#ffffff', '#2fb0ff', '#8fe9ff'];
+      const colors = crate === 'bloodlust' ? ['#ff2d4a', '#c8102e', '#ffffff', '#ff8fa0'] : crate === 'olympus' ? ['#f2c040', '#ffffff', '#8fd8ff', '#e8c15a'] : ['#ffd23f', '#ffffff', '#2fb0ff', '#8fe9ff'];
       if (r) uiBurst(r.left + r.width / 2, r.top + r.height / 2, { colors, n: 60, speed: 900, stars: 0.5 });
     }, SPIN_MS + 80);
     return () => clearTimeout(id);
@@ -337,6 +343,7 @@ function WeaponsTab({ a, onOpen }) {
       <div className="shop-crates">
         <Crate a={a} crate="classic" />
         <Crate a={a} crate="bloodlust" />
+        <Crate a={a} crate="olympus" />
       </div>
       <div className="shop-section-head">
         <h2>All weapons</h2>

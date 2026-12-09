@@ -1,5 +1,5 @@
 import { CHAR_SCALE as S, RIG, WEAPON_SCALE } from '../../game/constants.js';
-import { fireTongues, flailChain, instinctEyes } from '../../game/render.js';
+import { VEIL_ALPHA, drunkBubbles, fireTongues, flailChain, instinctEyes } from '../../game/render.js';
 import { ROTATION_DEPENDENT, WeaponCanvas, WeaponTextures, tierFor } from './weaponTextures.js';
 import { drawCape, drawCharm, drawGloves, drawHat, drawLooksTrail, wearsAnything } from '../../game/cosmetics/draw.js';
 import { VectorLayer } from './vector.js';
@@ -144,6 +144,7 @@ class FighterView {
 
     const c = p.center;
     const k = p.drawScale;
+    this.inner.alpha = p.alive && p.has('veil') ? VEIL_ALPHA : 1; // v36 Moonlit Hunt
     this.inner.position.set(c.x, c.y);
     this.inner.pivot.set(c.x, c.y);
     this.inner.scale.set(k);
@@ -334,6 +335,12 @@ class FighterView {
         prev = q;
       }
       g.stroke({ color: '#b06bff', width: 0.06 * S * K, cap: 'butt' });
+    }
+    if (p.has('drunk')) {
+      for (const b of drunkBubbles(p, time)) {
+        g.circle(b.x * K, b.y * K, b.r * K).fill({ color: '#b04fd0', alpha: b.a });
+        g.circle((b.x - b.r * 0.3) * K, (b.y + b.r * 0.3) * K, b.r * 0.3 * K).fill({ color: 0xffffff, alpha: 0.6 * b.a });
+      }
     }
     if (p.has('slow')) {
       const a0 = time * 2;

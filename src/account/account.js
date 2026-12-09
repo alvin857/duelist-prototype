@@ -173,7 +173,7 @@ export async function endMatch(id, stats) {
 }
 
 // Spend BOX_COST on a weapons box: { weapon, name, duplicate }. Throws with the server's message.
-// crate: 'classic' or (v35.3) 'bloodlust' (economy.js CRATES).
+// crate: 'classic', (v35.3) 'bloodlust' or (v36) 'olympus' (economy.js CRATES).
 export async function openBox(crate = 'classic') {
   const res = await api('box', { token, body: { crate } });
   set(fromServer(res.account));

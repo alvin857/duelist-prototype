@@ -684,6 +684,19 @@ function drawFireball(ctx, p, time) {
   ctx.restore();
 }
 
+// v36: how visible a fighter under Moonlit Hunt's veil is drawn.
+export const VEIL_ALPHA = 0.16;
+
+// v36: Wine Flood's drunk fighters: three wobbling purple bubbles rising over the head.
+export function drunkBubbles(p, time) {
+  const h = p.headPos;
+  return [0, 1, 2].map((i) => {
+    const k = (time * 0.9 + i / 3) % 1;
+    // beside the head, rising (over it, the HP bar would hide them)
+    return { x: h.x + (0.6 + Math.sin(time * 5 + i * 2) * 0.15) * S, y: h.y + (-0.2 + k * 0.9) * S, r: (0.07 + 0.05 * (1 - k)) * S, a: 1 - k };
+  });
+}
+
 export function drawStickman(ctx, p, time) {
   if (p.alive && p.has('ball')) { drawFireball(ctx, p, time); return; }
   const color = p.alive ? p.color : '#8c8f99';
@@ -694,6 +707,7 @@ export function drawStickman(ctx, p, time) {
   const k = p.drawScale;
 
   ctx.save();
+  if (p.alive && p.has('veil')) ctx.globalAlpha *= VEIL_ALPHA; // v36 Moonlit Hunt
   if (k !== 1) { ctx.translate(c.x, c.y); ctx.scale(k, k); ctx.translate(-c.x, -c.y); }
   drawCape(ctx, p, time); // cosmetics (v19): cape behind, hat on the head, gloves over the weapon grip
   if (p.has('invuln') || p.has('fly')) { ctx.shadowColor = p.has('fly') ? '#ff9a2a' : '#ffffff'; ctx.shadowBlur = 22; }
@@ -788,6 +802,14 @@ function drawStatus(ctx, p, time) {
     ctx.ellipse(p.center.x, p.center.y, 0.8 * S, 1.6 * S, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+  if (p.has('drunk')) {
+    for (const b of drunkBubbles(p, time)) {
+      ctx.globalAlpha = b.a;
+      ctx.fillStyle = '#b04fd0'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.arc(b.x - b.r * 0.3, b.y + b.r * 0.3, b.r * 0.3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
   if (p.has('slow')) {
     ctx.strokeStyle = 'rgba(60,255,106,0.8)';

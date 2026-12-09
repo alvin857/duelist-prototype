@@ -16,6 +16,8 @@ export const boxPool = (owned) => BOX_WEAPONS.filter((k) => !owned.has(k));
 export const CRATES = {
   classic: { name: 'Classic crate', cost: BOX_COST, weapons: BOX_WEAPONS, line: 'Roll a unique classic weapon!' },
   bloodlust: { name: 'Bloodlust crate', cost: 400, weapons: WEAPON_KEYS.filter((k) => WEAPONS[k].set === 'bloodlust'), line: 'Roll a unique Bloodlust weapon!' },
+  // v36
+  olympus: { name: 'Olympus crate', cost: 400, weapons: WEAPON_KEYS.filter((k) => WEAPONS[k].set === 'olympus'), line: 'Roll a unique Olympus weapon!' },
 };
 export const cratePool = (crate, owned) => (CRATES[crate]?.weapons ?? []).filter((k) => !owned.has(k));
 

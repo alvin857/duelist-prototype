@@ -86,7 +86,7 @@ export function updateAbilities(user, dt, buttons, ctx, announce) {
     if (buttons.primary && ab.pcd <= 0 && !blocked && !primary.none && (!primary.requires || primary.requires(user))) {
       ctx.engine.sound?.('attack', user.weaponTip, { w: user.weaponKey });
       const res = primary.fire(ctx);
-      ab.pcd = res?.cooldown ?? primary.cooldown;
+      ab.pcd = (res?.cooldown ?? primary.cooldown) * (def.kit.primaryCdMul?.(user) ?? 1); // (v36: Maenad Frenzy)
       user.buf.primary = 0;
     }
     const special = buttons.special ? readyAbility(user, ctx) : null;

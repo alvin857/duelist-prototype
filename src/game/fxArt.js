@@ -1,5 +1,6 @@
 import { CHAR_SCALE as S } from './constants.js';
 import { drawWeaponArt } from './weaponArt.js';
+import { OLY_PROJ, OLY_SEG, OLY_ZONE, drawAnvil, drawOwl } from './fxArtOlympus.js';
 
 // Drawing for ability entities (world coordinates, y up). Styles are keyed by the `style`
 // strings used in weapons/*.js.
@@ -676,6 +677,10 @@ function pixelBlock(c, b, w, h) {
   c.strokeStyle = O; c.lineWidth = 0.05; c.strokeRect(-w / 2, -h / 2, w, h);
 }
 
+// v36: the Olympus set's ability art (fxArtOlympus.js).
+Object.assign(PROJ, OLY_PROJ);
+Object.assign(ZONE, OLY_ZONE);
+
 export function projectileBody(c, e) {
   (PROJ[e.style] ?? PROJ.orb)(c, e);
 }
@@ -701,6 +706,7 @@ export const fxArt = {
     const o = z.o;
     if (o.seg) {
       const [a, b] = o.seg.map((f) => (typeof f === 'function' ? f() : f));
+      if (OLY_SEG[z.style]) { OLY_SEG[z.style](c, z, a, b); return; }
       const st = SEGMENT[z.style] ?? SEGMENT.wire;
       if (st.glow) glowOn(c, z.color, 16);
       c.strokeStyle = st.color(z);
@@ -751,6 +757,7 @@ export const fxArt = {
       return;
     }
     const w = b.w, h = b.h;
+    if (b.style === 'anvil') { drawAnvil(c, w, h, b.owner?.color); c.restore(); return; }
     if (b.style === 'stone' || b.style === 'piston' || b.style === 'tnt') { pixelBlock(c, b, w, h); c.restore(); return; }
     const fills = { stone: '#8d939b', piston: '#a87a4a', tnt: '#d8343a', steel: '#9aa3ad', crate: '#a0703c', prison: alpha(b.color, 0.55), energy: alpha(b.color, 0.6), wall: alpha(b.color, 0.6) };
     if (b.style === 'energy' || b.style === 'prison') glowOn(c, b.color, 16);
@@ -843,6 +850,10 @@ export function summonBody(c, s) {
         c.beginPath(); c.moveTo(-0.1, 0.24); c.quadraticCurveTo(-0.12, 0.45, 0, 0.55); c.quadraticCurveTo(0.12, 0.45, 0.1, 0.24); c.closePath(); c.fill(); c.stroke();
         c.fillStyle = '#3d5e2c'; c.beginPath(); c.moveTo(-0.11, 0.22); c.lineTo(0, 0.34); c.lineTo(0.11, 0.22); c.fill();
       }
+      break;
+    }
+    case 'owl': {
+      drawOwl(c, s.age, (s.data?.vx ?? s.v?.x ?? 1) < 0 ? -1 : 1);
       break;
     }
     case 'turret': {

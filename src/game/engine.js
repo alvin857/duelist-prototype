@@ -380,7 +380,13 @@ export class Engine {
   // src: what hit (projectile style, 'blast'...), for the hit sound; melee hits pass `zone`.
   // exact: amount is final (no per-weapon power or attacker boosts; the match damage setting and
   // the target's size still apply). label: text shown instead of the damage number.
-  damage(target, amount, { attacker, point, dir, push = 0, body, zone, src, exact, label } = {}) {
+  // v36 weapon hooks (the Olympus passives), on the weapon definition:
+  //   damageMul(owner, engine, info) → a multiplier, asked of every player's weapon for every hit
+  //                                    (the owner's own buffs, auras on allies, marks on enemies)
+  //   onHurt(owner, engine, info)    after the owner took damage      onDealt(owner, engine, info) after the owner dealt it
+  // info = { target, attacker, melee, proj, src, point, dealt }. Hits with src 'reflect' / 'burn' /
+  // 'ambush' don't call onHurt / onDealt again (no ping-pong between two reflectors).
+  damage(target, amount, { attacker, point, dir, push = 0, body, zone, src, exact, label, proj } = {}) {
     if (!target?.alive) return;
     if (this.teams && attacker && attacker !== target && this.allied(attacker, target)) return; // v31: no friendly fire
     const p = point ?? target.center;
@@ -400,7 +406,8 @@ export class Engine {
         launch.normalize();
         // Like Smash, projectiles launch less than melee hits (or zoning would keep melee out).
         const kind = zone ? 1 : src === 'blast' || src === 'boom' ? PARTY.launchBlast : src ? PARTY.launchShot : 1;
-        const speed = Math.min(PARTY.launchMax, push * PARTY.launch * growth * kind * (target.weapon.kit?.kbTaken ?? 1));
+        const kb = target.weapon.kit?.kbTaken; // a number, or (v36) a function of the fighter
+        const speed = Math.min(PARTY.launchMax, push * PARTY.launch * growth * kind * ((typeof kb === 'function' ? kb(target) : kb) ?? 1));
         target.addVelocity(Vec2.mul(launch, speed));
         // Shots cause half the hitstun, so someone closing in on a ranged fighter can keep coming.
         if (speed > PARTY.hitstunMin) target.addStatus('launched', Math.min(PARTY.hitstunMax, speed * PARTY.hitstunPerSpeed) * (zone ? 1 : 0.5));
@@ -410,7 +417,10 @@ export class Engine {
     if (amount > 0) {
       const power = this.party && !exact ? attacker?.weapon.kit?.power ?? 1 : 1; // per-weapon balance
       const mul = this.settings.DamageMultiplier * target.damageTakenMul * (exact ? 1 : attacker?.damageDealtMul ?? 1) * power;
-      let dealt = amount * mul;
+      const info = { target, attacker, melee: !!zone, proj: !!proj, src, point: p, dealt: 0 };
+      let mods = 1;
+      for (const f of this.players) if (f.weapon.damageMul) mods *= f.weapon.damageMul(f, this, info) ?? 1;
+      let dealt = amount * mul * mods;
       // v35: who hurt this fighter, and when (assists for Life Absorb)
       if (attacker && attacker !== target) (target.hurtBy ??= new Map()).set(attacker.owner ?? attacker, this.time);
       // v35: a temporary blood shield (Crimson Staff's Bloodpact) soaks damage first
@@ -424,6 +434,11 @@ export class Engine {
         if (dealt <= 1e-6) return;
       }
       target.hp = this.settings.InstantKO ? 0 : Math.max(0, target.hp - dealt);
+      if (src !== 'reflect' && src !== 'burn' && src !== 'ambush') {
+        info.dealt = dealt;
+        if (!target.isClone) this.deferred.push(() => target.weapon.onHurt?.(target, this, info));
+        if (attacker && attacker !== target && !attacker.isClone) this.deferred.push(() => attacker.weapon.onDealt?.(attacker, this, info));
+      }
       if (zone) target.addStatus('stun', zone === 'head' ? 0.36 : 0.12); // S_PlayerStun
       this.spark(p, target.color, 8 + Math.round(push / 10), { shape: 'streak' });
       this.spark(p, '#ffffff', 3 + Math.round(dealt * 40), { speed: 4, shape: 'star', life: 0.5 });

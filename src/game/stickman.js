@@ -79,7 +79,10 @@ const ACT_POSES = {
 export const STATUS = ['stun', 'bind', 'freeze', 'slow', 'float', 'fly', 'invuln', 'trip', 'shrink', 'enlarge',
   'giant', 'dash', 'parry', 'sticky', 'hidden', 'spin', 'car', 'pogo', 'slam', 'glide', 'wallride', 'hover', 'swing', 'bash', 'strike', 'launched', 'ball', 'align',
   'instinct', // instinct (v23, Claws' Primal Instinct): glowing eyes, faster toward the weakened foe
-  'siphon']; // siphon (v35, Crimson Staff): takes 1.5× damage
+  'siphon', // siphon (v35, Crimson Staff): takes 1.5× damage
+  'drunk', // drunk (v36, Goblet's Wine Flood): left and right swap
+  'veil']; // veil (v36, Moonblades' Moonlit Hunt): drawn almost invisible
+// (32 statuses fill the snapshot's 32-bit status mask, protocol.js statusMask: a 33rd needs a second mask)
 
 
 const INPUT_BUFFER = 0.15;
@@ -486,7 +489,7 @@ export class Stickman {
     passive?.(this, input, dt);
 
     const canMove = !this.has('stun') && !this.has('freeze') && !this.has('bind') && !this.has('trip');
-    const joy = canMove || this.has('bind') ? stick : new Vec2(0, 0);
+    const joy = canMove || this.has('bind') ? (this.has('drunk') ? new Vec2(-stick.x, stick.y) : stick) : new Vec2(0, 0);
     const dir = joy.length() > 1e-3 ? Vec2.mul(joy, 1 / joy.length()) : new Vec2(0, 0); // humCont: normalized
     const faceX = arcade ? this.aim.x : joy.x;
     if (Math.abs(faceX) > 0.2) this.facing = Math.sign(faceX);
@@ -591,7 +594,7 @@ export class Stickman {
 
   // Arcade jump: instant on press with a short coyote window, plus one air jump.
   jumpArcade(pressed, footing, dt) {
-    if (footing) { this.coyote = A.coyoteTime; this.airJumps = A.airJumps; } else this.coyote -= dt;
+    if (footing) { this.coyote = A.coyoteTime; this.airJumps = A.airJumps + (this.weapon.kit?.airJumps ?? 0); } else this.coyote -= dt;
     if (!pressed) return;
     let v = 0;
     if (this.coyote > 0) { v = A.jumpSpeed; this.coyote = 0; this.fx.push('jump'); } else if (this.airJumps > 0) { v = A.airJumpSpeed; this.airJumps--; this.fx.push('jump2'); }

@@ -2519,6 +2519,10 @@ html:not(.calm) .season-rays { animation: season-spin 40s linear infinite; }
 .shop-item.crate-bloodlust .shop-item-name { color: #ff8fa0; }
 .shop-item.crate-bloodlust .shop-buy { background: linear-gradient(180deg, #e0283f, #a3132b); border-color: #5a0612; }
 .shop-open.crate-bloodlust .reel-marker { background: #ff2d4a; box-shadow: 0 0 14px #ff2d4a; }
+.shop-item.crate-olympus .shop-item-art { background: radial-gradient(60% 70% at 50% 60%, rgba(242, 192, 64, 0.3), transparent 70%); }
+.shop-item.crate-olympus .shop-item-name { color: #f2d27a; }
+.shop-item.crate-olympus .shop-buy { background: linear-gradient(180deg, #f2c040, #b8862a); border-color: #5a4210; color: #2a1e06; }
+.shop-open.crate-olympus .reel-marker { background: #f2c040; box-shadow: 0 0 14px #f2c040; }
 
 .shop-wheels { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin: 14px 0; }
 .wheel-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 16px 16px; animation: sl-rise 0.45s cubic-bezier(.2, .9, .3, 1) both; }
