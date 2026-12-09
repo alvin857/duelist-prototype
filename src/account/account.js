@@ -207,7 +207,8 @@ export async function buy(kind, key) {
 }
 
 // Anyone's public profile (v27): { name, avatar, level, stats, events, favorite, ranks, … }.
-export const loadProfile = (name) => api(`profile?name=${encodeURIComponent(name)}`).then((r) => r.profile);
+// v36.1: sent with the token, so admins also get lastOnline { online, at, approx }.
+export const loadProfile = (name) => api(`profile?name=${encodeURIComponent(name)}`, { token }).then((r) => r.profile);
 
 // Today's daily offers: { resetsAt, cards: [{ flipped, kind, key, off, base, price, bought, owned }] }.
 export const loadOffers = () => api('offers', { token });

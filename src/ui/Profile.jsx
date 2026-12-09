@@ -119,6 +119,24 @@ const fmtTime = (s) => {
   return h ? `${h}h ${m}m` : `${m}m`;
 };
 const fmtDate = (t) => new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+// v36.1 (admins): "5 min ago", "3 h ago", "2 days ago", then the date.
+function fmtAgo(t) {
+  const s = Math.max(0, (Date.now() - t) / 1e3);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 30 * 86400) { const d = Math.floor(s / 86400); return `${d} day${d === 1 ? '' : 's'} ago`; }
+  return fmtDate(t);
+}
+// Only in profiles the server sent to an admin.
+function LastOnline({ info }) {
+  if (!info) return null;
+  const full = info.at ? new Date(info.at).toLocaleString() : '';
+  const text = info.online ? 'Online now'
+    : info.at ? `${info.approx ? 'Last signed in' : 'Last online'} ${fmtAgo(info.at)}`
+    : 'Last online: never seen';
+  return <span className={`pf-tag lastseen${info.online ? ' on' : ''}`} title={`Admin only${full ? ` · ${full}` : ''}`}>{text}</span>;
+}
 
 // Lifetime numbers.
 export function StatGrid({ profile: p }) {
@@ -188,6 +206,7 @@ export function ProfileHeader({ profile: p, you = false }) {
           {p.ranked?.games > 0 && <span className="pf-tag rank" style={{ '--lv': TIER[p.ranked.tier].color }}><RankBadge tier={p.ranked.tier} size={18} /> {TIER[p.ranked.tier].name}</span>}
           {p.google && <span className="pf-tag tester">Early tester</span>}
           {p.created && <span className="pf-tag dim">Joined {fmtDate(p.created)}</span>}
+          <LastOnline info={p.lastOnline} />
         </div>
       </div>
     </div>

@@ -258,6 +258,17 @@ const MAX_FRIENDS = 100;
 const MAX_PENDING = 50;
 const ONLINE_FOR = 2 * 60e3;
 const seen = new Map(); // account key → last signed-in API call (ms), not saved
+// v36.1: when an account was last online (u.lastSeen, ms), saved so it outlives restarts; admins see
+// it on profiles. Kept fresh in memory on every signed-in call and hello, written at most once a
+// minute per account.
+const LAST_SEEN_SAVE = 60e3;
+function touch(u) {
+  const now = Date.now();
+  seen.set(keyOf(u), now);
+  const due = !u.lastSeenSaved || now - u.lastSeenSaved > LAST_SEEN_SAVE;
+  u.lastSeen = now;
+  if (due) { u.lastSeenSaved = now; persist(); }
+}
 let roomOf = () => null;
 const INVITE_TTL = 3 * 60e3;
 const roomInvites = new Map(); // account key → [{ from (key), code, at }]
@@ -575,6 +586,17 @@ function favoriteWeapon(u) {
 
 const PROFILE_FRIENDS = 24;
 // What anyone may see about an account (profile tab, leaderboard clicks).
+// v36.1 (admins only): online now, or when they last were. Accounts not seen since this shipped
+// fall back to their newest sign-in (approx: true).
+function lastOnlineOf(u) {
+  const k = keyOf(u);
+  const now = Date.now();
+  let online = !!roomOf(k);
+  for (const t of tabs.values()) if (t.user === k && now - t.at <= ONLINE_WINDOW) { online = true; break; }
+  if (u.lastSeen) return { online, at: u.lastSeen, approx: false };
+  const signIn = Math.max(0, ...(u.sessions ?? []).map((s) => s.t ?? 0));
+  return { online, at: signIn || null, approx: true };
+}
 function profileOf(u) {
   const st = statsOf(u);
   const events = Object.entries(u.events ?? {}).map(([k, kos]) => {
@@ -1047,12 +1069,17 @@ async function route(req, res, path) {
   if (path === 'polls' && req.method === 'GET') return send(res, 200, pollsView(userFor(req)));
   if (path === 'hello' && req.method === 'POST') {
     const body = await readBody(req);
-    return send(res, hello(body.id, body.site, userFor(req)) ? 200 : 400, {});
+    const who = userFor(req);
+    if (who) touch(who);
+    return send(res, hello(body.id, body.site, who) ? 200 : 400, {});
   }
   if (path === 'bye' && req.method === 'POST') { bye((await readBody(req)).id); return send(res, 200, {}); }
   if (path === 'profile') {
     const p = db.users[String(new URL(req.url, 'http://x').searchParams.get('name') ?? '').toLowerCase()];
-    return p ? send(res, 200, { profile: profileOf(p) }) : send(res, 404, { error: 'No such player' });
+    if (!p) return send(res, 404, { error: 'No such player' });
+    const profile = profileOf(p);
+    if (isAdmin(userFor(req))) profile.lastOnline = lastOnlineOf(p); // v36.1: admins only
+    return send(res, 200, { profile });
   }
 
   if (path === 'signup' || path === 'login') {
@@ -1129,7 +1156,7 @@ async function route(req, res, path) {
   const u = userFor(req);
   const acct = () => (u ? publicView(u) : ADMIN);
   if (!u && !PLAYTEST) return send(res, 401, { error: 'Not signed in' });
-  if (u) { seen.set(u.name.toLowerCase(), Date.now()); testerSandbox(u); }
+  if (u) { touch(u); testerSandbox(u); }
 
   // ---- v36: admins review reports ----
   if (path.startsWith('admin/')) {

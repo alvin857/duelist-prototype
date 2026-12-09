@@ -1818,6 +1818,9 @@ html.lefty .touch-controls.arcade.right { left: calc(24px + var(--sal)); right: 
 .pf-tag { padding: 3px 9px; border-radius: 999px; font: 700 12px var(--sl-display); color: #06214f; background: var(--lv, #c9d3e0); }
 .pf-tag.tester { background: #ff9ad5; }
 .pf-tag.dim { color: var(--sl-dim); background: rgba(255, 255, 255, 0.08); }
+/* v36.1: admins see when a player was last online */
+.pf-tag.lastseen { color: #ffd98a; background: rgba(255, 200, 80, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 200, 80, 0.35); }
+.pf-tag.lastseen.on { color: #8dffb0; background: rgba(80, 255, 140, 0.14); box-shadow: inset 0 0 0 1px rgba(80, 255, 140, 0.35); }
 .pf-level { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-radius: 14px; background: linear-gradient(110deg, color-mix(in srgb, var(--lv) 22%, transparent), rgba(255, 255, 255, 0.03)); border: 1px solid color-mix(in srgb, var(--lv) 45%, transparent); }
 .pf-level-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .pf-level-top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
