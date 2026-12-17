@@ -155,7 +155,7 @@ export default function App() {
     const engine = engineRef.current;
     if (!r || r.paid || !engine) return Promise.resolve(null);
     r.paid = true;
-    const stats = { survived: engine.stats.survived[0], kills: engine.stats.kills[0], won, weapon: engine.players[0]?.weaponKey, flawless: !!r.flawless };
+    const stats = { survived: engine.stats.survived[0], kills: engine.stats.kills[0], won, weapon: engine.players[0]?.weaponKey, flawless: !!r.flawless, feats: engine.stats.feats[0] };
     return r.id.then((id) => endMatch(id, stats));
   };
   const leaveMatch = () => payout(false).then((res) => {

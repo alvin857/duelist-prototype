@@ -1,4 +1,4 @@
-import { nextSpecial } from './abilities.js';
+import { nextSpecial, recastName } from './abilities.js';
 import { ARENA_SCALE as A, CHAR_SCALE as S, CONTROL, RIG, WEAPON_SCALE } from './constants.js';
 import { fxArt } from './fxArt.js';
 import { drawGameParticles } from './particleArt.js';
@@ -165,7 +165,7 @@ export function drawUnder(ctx, f, dpr) {
 }
 
 // Flat pictures standing in the world (the market street's crowd and goods, game/bazaar.js), behind the
-// fighters: world.cutouts = [{ img, n, frame, x, y, w, h, flip }]. img: a canvas of n frames side by
+// fighters: world.cutouts = [{ img, n, frame, x, y, w, h, flip, a (opacity), add (light) }]. img: a canvas of n frames side by
 // side; x, y: the middle of the bottom edge and w, h the size, in world units.
 export function drawCutouts(ctx, f, dpr) {
   if (!f.engine.cutouts?.length) return;
@@ -175,6 +175,8 @@ export function drawCutouts(ctx, f, dpr) {
     ctx.save();
     ctx.translate(c.x, c.y);
     ctx.scale(c.flip ? -1 : 1, -1);
+    ctx.globalAlpha = c.a ?? 1;
+    if (c.add) ctx.globalCompositeOperation = 'lighter';
     ctx.drawImage(c.img, c.frame * fw, 0, fw, c.img.height, -c.w / 2, -c.h, c.w, c.h);
     ctx.restore();
   }
@@ -1057,7 +1059,7 @@ function drawAbilityPanel(ctx, p, i, w, h, nLocal, panelTop) {
 }
 
 function readyName(p) {
-  return p.weapon.kit.specials.find((s) => s.color === p.readyColor)?.name ?? '';
+  return recastName(p) ?? p.weapon.kit.specials.find((s) => s.color === p.readyColor)?.name ?? '';
 }
 
 // Energy shield charge (PlayerAbility skillBar while holding down): a ring closing around the

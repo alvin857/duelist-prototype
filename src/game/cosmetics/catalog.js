@@ -121,6 +121,7 @@ export const COSMETICS = [
   charm('swordCharm', 'Tiny Sword', 'rare', 'sword', 'A sword small enough to hang off your hip.'),
   charm('bellCharm', 'Bell Charm', 'uncommon', 'bell', 'It rings with every step.'),
   charm('cloverCharm', 'Four-Leaf Clover', 'common', 'clover', 'For luck.'),
+  charm('lanternCharm', 'Tavern Lantern', 'special', 'lantern', 'From over the tavern door. The light sways as you walk.', 'tale'),
   charm('streakCharm', 'Streak Flame', 'special', 'flame', 'A little flame that never goes out.', 'streak'),
   ...seasonItems,
   // v31: emotes
@@ -169,6 +170,7 @@ export function howToGet(c) {
   if (c.source === 'invite') return `Invite a Friend: give a friend your invite code (Account tab). When you both reach level ${INVITE_LEVEL}, you each get it plus ${INVITE_COINS.toLocaleString('en-US')} coins.`;
   if (c.source === 'discordBoost') return 'Special: boost the Stickmen Party Discord server and post your player name there. Yours while you boost.';
   if (c.source === 'free') return 'Free: every signed-in account has it.';
+  if (c.source === 'tale') return 'Finish the Barkeep’s Tale, all six chapters (Quests).';
   if (c.source === 'streak') return 'Login streak: claim your daily login reward 7 days in a row (Quests).';
   if (c.source === 'season') {
     const on = earnable(c);

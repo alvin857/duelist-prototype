@@ -18,6 +18,9 @@ export const WORLD_CATEGORY = 2;
 const PROJ_DAMAGE = 0.85;
 const UNSCALED = new Set(['weapon', 'thrust']);
 
+// A tether in this colour is drawn as a chain of links (Flail, Anchor; v40).
+export const CHAIN = '#c8d0da';
+
 export const DMG = { min: 0.02, low: 0.035, med: 0.06, high: 0.1, vhigh: 0.16, burst: 0.26 };
 const v2 = (x, y) => new Vec2(x, y);
 const unit = (v) => { const u = Vec2.clone(v); const l = u.length(); if (l > 1e-6) u.mul(1 / l); return u; };

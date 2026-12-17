@@ -1,5 +1,5 @@
 import { safeInsets } from '../mobile.js';
-import { nextSpecial } from '../../game/abilities.js';
+import { nextSpecial, recastName } from '../../game/abilities.js';
 import { MAX_HP } from '../../game/constants.js';
 import { displayPrefs } from '../../render/prefs.js';
 import { BOT_AVATAR, avatarKey, paintAvatar } from '../../game/avatars.js';
@@ -239,11 +239,13 @@ export class Hud {
     const charge = ready ? 1 : clamp01(p.charge ?? 0);
     const sc = toNum(color);
     const W = PW - BX - 14;
-    const key = `${special?.name}|${ready}`;
+    const again = recastName(p); // (v40) a special's second press
+    const label = again ?? special?.name;
+    const key = `${label}|${ready}`;
     if (pl.barKey !== key) {
-      if (ready && !pl.barKey.endsWith(`|${ready}`)) pl.readyT = 0;
+      if (ready && (again || !pl.barKey.endsWith(`|${ready}`))) pl.readyT = 0;
       pl.barKey = key;
-      pl.barLabel.text = special ? (ready ? `Ready! ${special.name}` : special.name) : '';
+      pl.barLabel.text = special ? (again ? `Again! ${again}` : ready ? `Ready! ${label}` : label) : '';
       pl.barLabel.style.fill = ready ? '#ffffff' : '#e6f1ff';
       pl.barLabel.scale.set(Math.min(1, (W - 34) / Math.max(1, pl.barLabel.width / pl.barLabel.scale.x)));
       pl.barStar.style.fill = ready ? '#ffffff' : color;

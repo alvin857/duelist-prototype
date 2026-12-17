@@ -22,6 +22,7 @@ import { CosmeticCard, RarityTag } from './Skins.jsx';
 import WeaponBrowser from './WeaponBrowser.jsx';
 import { CoinGlyph, Modal, ModalHead, ScreenHeader } from './sleek.jsx';
 import StageMount from './stage/StageMount.jsx';
+import { streetBits } from './streetBits.js';
 import { uiBurst } from './uiParticles.js';
 import './lockers.css';
 import './wardrobe.css';
@@ -47,12 +48,12 @@ const CRATE_BURST = {
 };
 
 // The opening (prizeScene.js crateScene): what's still to win rises out of the crate, then your prize.
-function Opening({ crate = 'classic', result, pool, onClose, onAgain, canAgain }) {
+export function Opening({ crate = 'classic', kicker = 'Opening', result, pool, onClose, onAgain, canAgain }) {
   const info = CRATES[crate], w = WEAPONS[result.weapon];
   const [done, setDone] = useState(false);
   return (
     <Modal onClose={onClose} closable={done} className={`shop-open crate-${crate}`} label={info.name}>
-      <ModalHead kicker="Opening" title={info.name} onClose={onClose} closeDisabled={!done} />
+      <ModalHead kicker={kicker} title={info.name} onClose={onClose} closeDisabled={!done} />
       <PrizeStage label={done ? w.name : 'The crate is opening. Press to skip.'} make={crateScene({ crate, weapon: result.weapon, pool, colors: CRATE_BURST[crate] ?? CRATE_BURST.classic })}
         still={<CrateArt kind={crate} />} prize={<div className="prize-weapon"><WeaponPreview weaponKey={result.weapon} color="#2fb4ff" /></div>}
         onDone={() => { setDone(true); ui('go'); }} />
@@ -61,9 +62,11 @@ function Opening({ crate = 'classic', result, pool, onClose, onAgain, canAgain }
       </div>
       <div className="shop-actions">
         <button className="sl-btn" onClick={onClose} disabled={!done}>Done</button>
-        <button className="sl-btn primary" onClick={onAgain} disabled={!done || !canAgain}>
-          Open another <CoinGlyph />{info.cost}
-        </button>
+        {onAgain && (
+          <button className="sl-btn primary" onClick={onAgain} disabled={!done || !canAgain}>
+            Open another <CoinGlyph />{info.cost}
+          </button>
+        )}
       </div>
     </Modal>
   );
@@ -468,7 +471,9 @@ export default function Shop({ onBack, tab: startTab = 'offers' }) {
   };
   const make = () => {
     const street = new Bazaar({ looks: a.looks, poser: mannequin, stalls: KEYS, at, onArrive: (k) => live.current(k) });
-    street.crowd = new Crowd(KEYS.map((key) => ({ key, x: street.x(key) })));
+    street.crowd = new Crowd(KEYS.map((key) => ({ key, x: street.x(key) })), { outdoors: true });
+    street.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    street.show(streetBits());
     return street;
   };
   const live = useRef(arrive);

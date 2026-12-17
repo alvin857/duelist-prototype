@@ -37,7 +37,7 @@ export function weaponPassives(w) {
     kit.kbTaken && `Sturdy: takes ${Math.round((1 - kit.kbTaken) * 100)}% less knockback.`,
     kit.laserSight && 'Laser sight shows exactly where you aim.',
   ].filter(Boolean);
-  const order = kit.choose ? kit.chooseDesc ?? 'Which special fires depends on the situation.'
+  const order = kit.orderDesc ? kit.orderDesc : kit.choose ? kit.chooseDesc ?? 'Which special fires depends on the situation.'
     : kit.specials.length < 2 ? ''
       : kit.order === 'cycle' ? 'Specials take turns, in this order.'
         : 'Specials come up in random order.';

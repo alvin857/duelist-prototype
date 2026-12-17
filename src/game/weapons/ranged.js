@@ -115,7 +115,7 @@ export const RANGED = {
   bow: {
     name: 'Bow', category: 'ranged', hit: P.bow,
     attach: main(held(0.12, 0.7, P.bow, 0.1)),
-    summary: 'Arrows that fall with distance and hit hard, one at a time or five in a row.',
+    summary: 'Arrows that fall with distance and hit hard, one at a time or in a volley from above.',
     primary: { name: 'Arrow', cooldown: 0.8, fire(ctx) { arrow(ctx); } },
     abilities: [{
       id: 'rain', name: 'Arrow Rain', color: '#ffb02e', tags: ['Damage', 'Mobility'], cooldown: 4,
@@ -231,26 +231,26 @@ export const RANGED = {
   flashlight: {
     name: 'Flashlight', category: 'ranged', hit: P.flashlight, select: 'random',
     attach: main(held(0.14, 0.4, P.flashlight, 0.3)),
-    summary: 'Short beams of hot light, a flicker that can stun, and a laser that pushes.',
+    summary: 'Short beams of hot light, a flash that blinds, and a laser that pushes.',
     abilities: [
       {
         id: 'flash', name: 'Flash', color: '#ffe23c', tags: ['Control', 'Stun'], cooldown: 3.5,
-        desc: 'Shine a flickering cone of light at your aim for 1.5 s, through walls. It flickers 4 times a second, and each flicker may stun enemies in it for 1 s.',
+        desc: 'Shine a flickering cone of light at your aim for 3 s, through walls. It flickers 4 times a second, and each flicker may stun enemies in it for 1 s.',
         dmgs: ({ a }) => `none`,
         fire(ctx) {
           const { user } = ctx;
-          zone(ctx, { follow: () => user.weaponTip, cone: { dir: () => user.aim, angle: 0.45, range: 7 }, life: 1.5, every: 0.25, style: 'beam', color: '#fff7a0',
+          zone(ctx, { follow: () => user.weaponTip, cone: { dir: () => user.aim, angle: 0.45, range: 7 }, life: 3, every: 0.25, style: 'beam', color: '#fff7a0',
             onTouch: (z, t) => { if (!t.has('stun') && Math.random() < 0.35) t.addStatus('stun', 1); } });
         },
       },
       {
         id: 'laser', name: 'Laser', color: '#ff3c3c', tags: ['Damage', 'Push'], cooldown: 3.5,
-        desc: 'Hold a red laser on your aim for 1.5 s. It burns and pushes back whoever is in it. Walls stop it.',
+        desc: 'Hold a red laser on your aim for 3 s. It burns and pushes back whoever is in it. Walls stop it.',
         dmgs: ({ a }) => `${a(PP.laserRay / 8)} every 0.15 s`,
         fire(ctx) {
           const { user } = ctx;
           const end = () => { const hitW = user.rayGround(user.weaponTip, 10, user.aim); return Vec2.add(user.weaponTip, Vec2.mul(user.aim, hitW ? hitW.dist : 10)); };
-          zone(ctx, { seg: [() => user.weaponTip, end], width: 0.25, life: 1.5, every: 0.15, damage: PP.laserRay / 8, push: 15, style: 'laser', color: '#ff3c3c', force: () => Vec2.mul(user.aim, 30) });
+          zone(ctx, { seg: [() => user.weaponTip, end], width: 0.25, life: 3, every: 0.15, damage: PP.laserRay / 8, push: 15, style: 'laser', color: '#ff3c3c', force: () => Vec2.mul(user.aim, 30) });
         },
       },
     ],
@@ -604,11 +604,11 @@ export function arrow(ctx, o = {}) {
   return shoot(ctx, { speed: 22, gravity: 0.35, w: 0.7, h: 0.08, life: 2.5, damage: PP.arrow, push: 90, style: 'arrow', stick: false, ...o });
 }
 
-function plasma(ctx, dir, life, damage = PP.plasma, color = '#ffe23c') {
+export function plasma(ctx, dir, life, damage = PP.plasma, color = '#ffe23c') {
   return shoot(ctx, { dir, speed: 24, r: 0.12, life, damage, push: 55, terrain: 'pass', blockable: false, style: 'orb', color });
 }
 
-function throwWeapon2(ctx, { onHit, scale = 1 } = {}) {
+export function throwWeapon2(ctx, { onHit, scale = 1 } = {}) {
   const { user } = ctx;
   user.addStatus('hidden', 2);
   return shoot(ctx, {

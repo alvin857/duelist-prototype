@@ -79,7 +79,7 @@ export class Predictor {
       const res = me.control(inp, this.settings, TICK, me.weapon.passive, this.mode);
       const p = this.arcade ? me.weapon.kit?.primary : null;
       me.ab.pcd = Math.max(0, me.ab.pcd - TICK);
-      if (p?.melee && res.primary && me.ab.pcd <= 0) {
+      if (p?.melee && res.primary && me.ab.pcd <= 0 && !(p.needsWeapon && me.weaponIsHidden)) {
         const ctx = { engine: this.engine, user: me, foe: null, dir: Vec2.clone(me.aim), tip: me.weaponTip, color: me.color, grounded: res.grounded };
         try { p.fire(ctx); } catch { /* a primary that needs the full engine: the server shows it */ }
         me.ab.pcd = p.cooldown;

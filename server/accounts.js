@@ -68,6 +68,9 @@
 //   game server after rated online matches; season rewards are granted on reaching their tier.
 //   Achievements (src/game/achievements.js) are worked out from the account in profileOf.
 //   Login streak: POST /api/streak/claim once a UTC day (questsView().streak).
+//   v40: four notes a day and four a week dealt from a pool (u.quests[kind].deal), one free swap a day
+//   (/api/quests/swap), a chest for claiming the day's four (/api/quests/chest) and the Barkeep's Tale
+//   (u.tale, /api/quests/tale). Feats (weapon tricks, ring-outs, …) come from the engine: creditFeats.
 //   Friend quests: invites (friendAction invite) and partyWins (creditWin with a friend teammate).
 //   Polls (v32, src/game/polls.js): db.polls = { pollId: { accountKey: optionId } }. GET
 //   /api/polls lists the polls that have started (open ones and past ones), with your vote and,
@@ -100,7 +103,7 @@ import { createCheckout, paymentsOn, verifyWebhook } from './payments.js';
 import { WEAPONS, WEAPON_KEYS } from '../src/game/weapons/index.js';
 import { COSMETIC, COSMETICS, COSMETIC_KEYS, HALLOWEEN_KOS, SLOTS, TRADE_MAX_ITEMS, WEAPON_PRICE, WHEELS, basePrice, cleanLooks, dealOffers, forSale, nextOfferReset, offerDay, offerPrice, priceOf, spinWheel, tradable } from '../src/game/cosmetics/catalog.js';
 import { GOOGLE_CLIENT_ID, verifyGoogleToken } from './google.js';
-import { QUESTS, QUEST_BY_ID, QUEST_KINDS, STREAK_CHARM, STREAK_REWARDS, WIN_ROUNDS, questPeriod, streakReward } from '../src/game/quests.js';
+import { CHEST_COINS, CHEST_CRATE, POOL, QUEST_BY_ID, STREAK_CHARM, STREAK_REWARDS, TALE, TALE_CHARM, WIN_ROUNDS, cleanFeats, dealQuest, questKind, questPeriod, streakReward } from '../src/game/quests.js';
 import { SEASON_REWARDS, TIER, TIERS, rpChange, seasonAt, tierOf } from '../src/game/seasons.js';
 import { ACHIEVEMENTS, unlocked } from '../src/game/achievements.js';
 import { POLL, POLLS, pollOpen } from '../src/game/polls.js';
@@ -633,21 +636,46 @@ function profileOf(u) {
 }
 
 // ---- Quests (v21) ------------------------------------------------------------------------------
-// u.quests = { daily: { period, kos, wins, claimed: [ids] }, weekly: { … } }, started afresh each period.
+// u.quests = { daily: { period, deal: [ids], claimed: [ids], <kind>: count, with: [weapons], swapped, chest },
+//   weekly: { …, wonWith: [weapons] } }, started afresh each period. Everything is counted from the
+//   start of the period, whatever notes were dealt, so a swapped-in note starts with what you've done.
 function questState(u, kind) {
   const period = questPeriod(kind).id;
   u.quests ??= {};
-  if (u.quests[kind]?.period !== period) u.quests[kind] = { period, claimed: [] };
-  for (const k of QUEST_KINDS) u.quests[kind][k] ??= 0;
-  return u.quests[kind];
-}
-// add: { kos, wins, invites, partyWins } counts to add
-function questProgress(u, add) {
-  for (const kind of Object.keys(QUESTS)) {
-    const q = questState(u, kind);
-    for (const k of QUEST_KINDS) q[k] += add[k] ?? 0;
+  const last = u.quests[kind];
+  if (last?.period !== period) u.quests[kind] = { period, claimed: [] };
+  const q = u.quests[kind];
+  const valid = (id, slot) => QUEST_BY_ID[id]?.slot === slot && questKind(id) === kind;
+  if (q.deal?.length !== POOL[kind].length || !q.deal.every(valid)) {
+    const owned = new Set(u.owned), was = last?.deal ?? [];
+    // (a period begun before v40 keeps its claims: each stands for one of the new notes)
+    const old = q.deal ? null : ['kos-10|kos-100', 'kos-30|kos-250', 'invite|party', 'win'].map((r) => q.claimed.some((id) => new RegExp(`^.-(${r})`).test(id)));
+    q.deal = POOL[kind].map((_, slot) => (valid(q.deal?.[slot], slot) ? q.deal[slot] : dealQuest(kind, slot, owned, (x) => was.includes(x.id))));
+    if (old) q.claimed = q.deal.filter((_, slot) => old[slot]);
+    persist();
   }
+  return q;
+}
+function taleOf(u) {
+  const t = (u.tale ??= { at: 0, n: 0 });
+  return t;
+}
+// add: { <kind>: count } (quests.js)
+function questProgress(u, add) {
+  const withs = Object.keys(add).filter((k) => k.startsWith('with:')).map((k) => k.slice(5)).filter((k) => WEAPONS[k]);
+  for (const kind of Object.keys(POOL)) {
+    const q = questState(u, kind);
+    for (const [k, n] of Object.entries(add)) if (n > 0 && !k.startsWith('with:')) q[k] = (q[k] ?? 0) + n;
+    if (withs.length) { q.with = [...new Set([...(q.with ?? []), ...withs])]; q.withs = q.with.length; }
+  }
+  const t = taleOf(u);
+  if (TALE[t.at]) t.n += add[TALE[t.at].kind] ?? 0;
   persist();
+}
+// What a player did in a match that quests count (Engine.feat), from the game server or (cleaned) from
+// a 1-player match's report.
+export function creditFeats(u, feats) {
+  if (u && feats && Object.keys(feats).length) questProgress(u, feats);
 }
 // A won game counts for the win quests when it was played to WIN_ROUNDS or more.
 // online: an online match (v27: counts its win and pays the win XP here; a 1-player match does
@@ -662,7 +690,12 @@ export function creditWin(u, rounds, { online = false, weapon = null, teammates 
     statsOf(u).teamWins++;
     if (teammates.some((t) => t && t !== u && (u.friends ?? []).includes(keyOf(t)))) questProgress(u, { partyWins: 1 });
   }
-  if (rounds >= WIN_ROUNDS) questProgress(u, { wins: 1 });
+  if (rounds >= WIN_ROUNDS) {
+    const week = questState(u, 'weekly');
+    const fresh = typeof weapon === 'string' && WEAPONS[weapon] && !(week.wonWith ?? []).includes(weapon);
+    if (fresh) week.wonWith = [...(week.wonWith ?? []), weapon];
+    questProgress(u, { wins: 1, freshWins: fresh ? 1 : 0 });
+  }
   persist();
 }
 
@@ -759,14 +792,19 @@ export function creditOnlineMatch(u, seconds) {
 
 function questsView(u) {
   const out = {};
-  for (const [kind, list] of Object.entries(QUESTS)) {
+  for (const kind of Object.keys(POOL)) {
     const q = questState(u, kind);
     out[kind] = {
       resetsAt: questPeriod(kind).resetsAt,
-      items: list.map((d) => ({ id: d.id, progress: Math.min(d.goal, q[d.kind] ?? 0), claimed: q.claimed.includes(d.id) })),
+      items: q.deal.map((id) => ({ id, progress: Math.min(QUEST_BY_ID[id].goal, q[QUEST_BY_ID[id].kind] ?? 0), claimed: q.claimed.includes(id) })),
     };
   }
   out.special = { halloweenKos: halloweenKos(u), october: new Date().getUTCMonth() === 9, google: !!u.google, ranked: rankedView(u) };
+  const day = questState(u, 'daily');
+  out.swap = day.swapped !== true; // today's free swap is still there
+  out.chest = { claimed: day.claimed.length, of: day.deal.length, open: day.chest === true, coins: cratePool(CHEST_CRATE, new Set(u.owned)).length ? 0 : CHEST_COINS };
+  const t = taleOf(u);
+  out.tale = { at: t.at, progress: Math.min(TALE[t.at]?.goal ?? 0, t.n), charm: (u.cosmetics ?? []).includes(TALE_CHARM) };
   out.streak = streakView(u);
   return out;
 }
@@ -1301,6 +1339,7 @@ async function route(req, res, path) {
       st.bestKos = Math.max(st.bestKos, kills);
       // Instant KO: on the leaderboard, but no quest progress
       addKos(u, kills, { weapon: body.weapon, quests: !m.instantKO });
+      if (!m.instantKO) creditFeats(u, cleanFeats(body.feats, { kills, rounds: m.rounds, seconds: elapsed }));
       // a win needs time for its rounds (a few seconds each at the very least)
       if (!m.instantKO && won && m.gameMode === 'classic' && elapsed >= m.rounds * 4) creditWin(u, m.rounds, { weapon: body.weapon });
       if (!m.instantKO && body.flawless === true && kills >= 1) statsOf(u).flawless++;
@@ -1568,10 +1607,10 @@ async function route(req, res, path) {
     if (!u) return send(res, 400, { error: 'The playtest admin has nothing to claim' });
     const d = QUEST_BY_ID[body.id];
     if (!d) return send(res, 400, { error: 'No such quest' });
-    const kind = Object.keys(QUESTS).find((k) => QUESTS[k].includes(d));
-    const q = questState(u, kind);
+    const q = questState(u, questKind(d.id));
+    if (!q.deal.includes(d.id)) return send(res, 400, { error: 'That note isn’t on your board any more' });
     if (q.claimed.includes(d.id)) return send(res, 400, { error: 'Already claimed' });
-    if (q[d.kind] < d.goal) return send(res, 400, { error: 'Not finished yet' });
+    if ((q[d.kind] ?? 0) < d.goal) return send(res, 400, { error: 'Not finished yet' });
     q.claimed.push(d.id);
     u.coins += d.coins;
     statsOf(u).quests++;
@@ -1579,6 +1618,50 @@ async function route(req, res, path) {
     boardCache = null;
     persist();
     return send(res, 200, { ...questsView(u), account: acct(), coins: d.coins });
+  }
+
+  // v40: swap one note a day for another from its list
+  if (path === 'quests/swap') {
+    if (!u) return send(res, 400, { error: 'The playtest admin has no quests' });
+    const d = QUEST_BY_ID[body.id], day = questState(u, 'daily');
+    const q = d && questState(u, questKind(d.id));
+    if (!q?.deal.includes(d.id)) return send(res, 400, { error: 'That note isn’t on your board any more' });
+    if (day.swapped) return send(res, 400, { error: 'You’ve already swapped a note today' });
+    if (q.claimed.includes(d.id) || (q[d.kind] ?? 0) >= d.goal) return send(res, 400, { error: 'That one’s done: claim it instead' });
+    q.deal[d.slot] = dealQuest(questKind(d.id), d.slot, new Set(u.owned), (x) => x === d || (q[x.kind] ?? 0) >= x.goal);
+    day.swapped = true;
+    persist();
+    return send(res, 200, { ...questsView(u), swapped: q.deal[d.slot] });
+  }
+
+  // v40: the chest for claiming all of today's notes
+  if (path === 'quests/chest') {
+    if (!u) return send(res, 400, { error: 'The playtest admin has nothing to open' });
+    const day = questState(u, 'daily');
+    if (day.chest) return send(res, 400, { error: 'You’ve opened today’s chest' });
+    if (day.claimed.length < day.deal.length) return send(res, 400, { error: 'Claim all of today’s notes first' });
+    day.chest = true;
+    const pool = cratePool(CHEST_CRATE, new Set(u.owned));
+    const weapon = pool.length ? pool[randomBytes(4).readUInt32BE() % pool.length] : null;
+    if (weapon) u.owned.push(weapon);
+    else { u.coins += CHEST_COINS; statsOf(u).coinsEarned += CHEST_COINS; }
+    boardCache = null;
+    persist();
+    return send(res, 200, { ...questsView(u), account: acct(), weapon, coins: weapon ? 0 : CHEST_COINS });
+  }
+
+  // v40: on to the next chapter of the Barkeep's Tale
+  if (path === 'quests/tale') {
+    if (!u) return send(res, 400, { error: 'The playtest admin has no quests' });
+    const t = taleOf(u), c = TALE[t.at];
+    if (!c) return send(res, 400, { error: 'You’ve heard the whole tale' });
+    if (t.n < c.goal) return send(res, 400, { error: 'Not finished yet' });
+    u.tale = { at: t.at + 1, n: 0 };
+    const charm = u.tale.at >= TALE.length && !u.cosmetics.includes(TALE_CHARM) ? TALE_CHARM : null;
+    if (charm) u.cosmetics.push(charm);
+    boardCache = null;
+    persist();
+    return send(res, 200, { ...questsView(u), account: acct(), charm });
   }
 
   // ---- Cosmetics and the shop (v19) ----

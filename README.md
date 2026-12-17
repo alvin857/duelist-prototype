@@ -91,7 +91,8 @@ has two setups:
     Dagger) keep their order, and Basketball still picks its move from the situation.
   - A few weapons with no ability got a special built from their own mechanics: Bomb (Mega Bomb),
     Kunai (Kunai Fan), Sniper (Recoil Blast) and Snowball (Snowman).
-  - Some kits add traits: Laser Sword and Dual Saber deflect projectiles, Hammer and Shield take
+  - Some specials can be pressed again for a follow-up, and some weapons have combos (Weapon tricks, below).
+  - Some kits add traits: Laser Sword deflects projectiles, Hammer and Shield take
     less knockback, and Sniper has a laser sight.
 - **Classic** (`src/game/weapons/{melee,ranged,special}.js`), used with arcade controls off: the
   original one-button abilities from each weapon's wiki page, chosen at random, in a cycle, on a
@@ -260,6 +261,43 @@ Most of a frame is GPU time on high-resolution screens, and building geometry on
 - Music: `prepareMusic` loads the battle track from the setup and online screens on. Both tracks are
   128 kbps MP3s; the 256 kbps ones are in git history before v38.
 
+## Weapon tricks (v40)
+35 of the original weapons had specials that were press-and-forget. `src/game/weapons/tricks.js` gives
+each something to play for (arcade mode only; Classic controls keep the original abilities):
+- **Second presses** (`openRecast` in `abilities.js`): a special's `fire()` returns `{ recast: { name, life,
+  fire, … } }`, and pressing special again in that window does the follow-up. The HUD shows "Again! <name>"
+  (`rn` in a snapshot). The cooldown counts from the first press. `bot()` says when a bot presses it.
+  Flail (Wind-Up), Anchor (Drop Anchor, Chain Shield), Dagger, Sword, Bomb, Boomerang, Kunai, Harp,
+  Guitar, Light Wheels, Magnet, Umbrella.
+- **Combos** (`TRICKS`): passives built on the `step` / `onHurt` / `onDealt` / `damageMul` weapon hooks.
+  Hit your own Pickaxe blocks, Ice Mountain or turret; blow your own Tornado; Fission; Wet Paint; Deep
+  Freeze; Riposte; Reaper; Conductor; Flow; Joust; One-Two.
+- Others scale with how well they're used (Axe Crash, Gyra-Smash, Flying Kick, Katana Dash, Arrow Rain,
+  Flash) or change how specials come up (Gauntlet: five stones, then The Snap).
+- A heavy weapon whirled by the ragdoll's arm (status `spin`) catches on the floor and thrashes. Move a
+  projectile round the fighter instead, as `windUp` does.
+- A tether coloured `CHAIN` (`fx.js`) is drawn as chain links.
+
+## Tavern and quests (v40, the Quests screen)
+The market street's room, indoors: The Crooked Lantern.
+- `src/game/quests.js`: the pool. Each board is dealt one note from each of its four lists (`POOL`), and every
+  note in a list pays the same, so the totals stay 500 a day and 2,500 a week. Notes with `needs` only go to
+  those who own the weapon. Add a quest by adding a line to a list.
+- **Feats:** quests that ask for something done in a match use `engine.feat(fighter, ...kinds)`: `cat:melee`,
+  `with:<weapon>`, `ringOuts`, `airKos`, `lowKos`, `flawless`, and `trick` / `trick:<which>` (every second press counts
+  by itself in `abilities.js`; combos call it in `weapons/tricks.js`). Online the server moves them to the account
+  as they happen (`takeFeats`); a 1-player match sends them with `match/end`, capped by `cleanFeats`.
+- **Server** (`u.quests[kind]`: `deal`, `claimed`, counts per kind; `u.tale`): `/api/quests/swap` (one a day, either board),
+  `/api/quests/chest` (all four dailies claimed: a classic weapon, or `CHEST_COINS` if they own every one),
+  `/api/quests/tale` (next chapter; the last gives `lanternCharm`). Counts run from the start of the period, so a
+  swapped-in note starts with what you've already done.
+- **Room:** `src/game/tavern.js` (`Tavern`, a `Bazaar`), art in `tavernArt.js`. The notes, lanterns, chest, posters and
+  fire show how your quests stand: `src/ui/tavernBits.js` paints them as cutouts. `Crowd` takes `keepers`.
+- **Light:** the scenery is drawn once with no light in it. Glows, moonlight, dust and sparks are additive cutouts
+  (`add`, `a`) placed last by `Tavern.shine`, so they flicker for next to nothing and batch together. Low Visual
+  effects leaves them out; reduced motion holds them still. `CANDLES` lists every flame.
+- `src/ui/Quests.jsx` / `tavern.css`: the screen.
+
 ## Market street (v39, the Shop screen)
 The locker room's layout for the shop: a street with a stall for each part of it. The player Market is
 one of them (there's no separate Market screen; the main menu's icon opens the Shop there).
@@ -270,6 +308,12 @@ one of them (there's no separate Market screen; the main menu's icon opens the S
   shown as a `cutout` (a flat picture: `drawCutouts` in `render.js`, `pixi/cutouts.js`), with no physics.
 - Cheap on purpose: `still` art is drawn once (`PixiGameRenderer.vector`); while `resting` nothing is
   simulated and the picture updates at 30 fps; `RoomView` stops off the screen or when `paused`.
+- What moves (v40): `Bazaar.decor` places smoke, pigeons, falling leaves and the lamps' light over the still
+  street, where `hangings()` in `streetArt.js` says. `src/ui/streetBits.js` paints them (`bits.js` has the
+  helpers it shares with the tavern). Low Visual effects has no light; reduced motion holds it all still.
+- Winter (v40): `winter()` in `src/game/season.js` (December to February, by the player's clock) puts snow, fairy
+  lights, a snowman and a fir tree on the street, snowflakes for leaves, and scarves on the crowd. The rest of
+  the year it goes back to the usual street by itself.
 - Crates and wheels: `src/ui/prizeArt.js` paints them in parts (lid, front, inside; disc, rim, pointer),
   for the cards' still pictures and for the openings. `prizeScene.js` plays those in PixiJS
   (`crateScene`, `wheelScene`), with one small renderer shared by all, running only while one is open.
@@ -380,7 +424,7 @@ Video → "Live preview setup screens" (`LiveSetup`, on by default); off brings 
   account (new tracking: flawless rounds, Teams wins, gifts, weapons won with).
 - **Login streak:** Quests → Daily: claim once a day (`/api/streak/claim`) for 50 → 500 coins over a
   week; the first 7-day streak gives the Streak Flame charm.
-- **Friend quests:** daily "Invite a friend into your online room", weekly "Win 3 online Teams
+- **Friend quests** (in the pool since v40): daily "Invite a friend into your online room", weekly "Win 3 online Teams
   matches with a friend on your team".
 
 ## Polls (v32)

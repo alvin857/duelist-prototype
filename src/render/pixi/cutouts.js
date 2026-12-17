@@ -16,6 +16,8 @@ export class CutoutLayer {
       if (!c) continue;
       s.texture = this.textures(c)[c.frame];
       s.position.set(c.x, c.y);
+      s.alpha = c.a ?? 1;
+      s.blendMode = c.add ? 'add' : 'normal';
       s.scale.set((c.flip ? -c.w : c.w) / s.texture.width, -c.h / s.texture.height);
     }
   }

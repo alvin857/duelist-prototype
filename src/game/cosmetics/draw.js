@@ -922,6 +922,16 @@ function drawCharmShape(ctx, look, r, dim, time, p) {
     blob(1, col('#ff5a1f')); ink(); ctx.fill();
     blob(0.62, col('#ffb02e', '#9a9080')); ctx.fill();
     blob(0.3, col('#fff27a', '#bbb')); ctx.fill();
+  } else if (kind === 'lantern') {
+    const glow = dim ? 0 : 0.3 + Math.sin(time * 5 + (p.id ?? 0)) * 0.06;
+    if (glow) { ctx.beginPath(); ctx.arc(0, -r * 0.55, r * 1.7, 0, TAU); ctx.fillStyle = `rgba(255, 200, 90, ${glow.toFixed(3)})`; ctx.fill(); }
+    ctx.beginPath(); ctx.arc(0, r * 0.35, r * 0.3, 0, Math.PI); ctx.strokeStyle = col('#4a4152'); ctx.lineWidth = r * 0.16; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-r * 0.5, 0); ctx.lineTo(r * 0.5, 0); ctx.lineTo(r * 0.62, -r * 1.15); ctx.lineTo(-r * 0.62, -r * 1.15); ctx.closePath();
+    ink(); ctx.fillStyle = col('#ffd66b'); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -r * 0.65, r * 0.17, r * 0.34, 0, 0, TAU); ctx.fillStyle = col('#ff8a2a', '#9a9080'); ctx.fill();
+    ctx.fillStyle = col('#4a4152');
+    ctx.beginPath(); ctx.moveTo(-r * 0.66, -r * 0.02); ctx.lineTo(r * 0.66, -r * 0.02); ctx.lineTo(0, r * 0.45); ctx.closePath(); ctx.fill();
+    ctx.fillRect(-r * 0.74, -r * 1.35, r * 1.48, r * 0.24);
   } else if (kind === 'medal') {
     // season medal: ribbon in the season's colour, gold disc, the season number
     ctx.beginPath(); ctx.moveTo(-r * 0.5, r * 0.2); ctx.lineTo(r * 0.5, r * 0.2); ctx.lineTo(r * 0.3, -r * 0.4); ctx.lineTo(-r * 0.3, -r * 0.4); ctx.closePath();

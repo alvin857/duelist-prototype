@@ -1,4 +1,5 @@
 import { CHAR_SCALE as S } from './constants.js';
+import { CHAIN } from './fx.js';
 import { drawWeaponArt } from './weaponArt.js';
 import { OLY_PROJ, OLY_SEG, OLY_ZONE, drawAnvil, drawOwl } from './fxArtOlympus.js';
 import { GARDEN_PROJ, GARDEN_SEG, GARDEN_SUMMON, GARDEN_ZONE, drawBale } from './fxArtGarden.js';
@@ -6,7 +7,14 @@ import { GARDEN_PROJ, GARDEN_SEG, GARDEN_SUMMON, GARDEN_ZONE, drawBale } from '.
 // Drawing for ability entities (world coordinates, y up). Styles are keyed by the `style`
 // strings used in weapons/*.js.
 const O = '#141826';
-const PORTAL_R = 1.6; // drawn half-height of a portal (matches PORTAL in weapons/special.js)
+const PORTAL_R = 2.4; // drawn half-height of a portal (matches PORTAL in weapons/special.js)
+
+// The links of a chain drawn from a to b: every other stretch of the line.
+export function chainLinks(a, b) {
+  const n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / (0.34 * S)));
+  const at = (t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  return Array.from({ length: n }, (_, i) => [at((i + 0.18) / n), at((i + 0.72) / n)]);
+}
 
 const glowOn = (c, color, blur = 14) => { c.shadowColor = color; c.shadowBlur = blur; };
 const glowOff = (c) => { c.shadowBlur = 0; };
@@ -427,8 +435,22 @@ const ZONE = {
     }
     c.setLineDash([]);
   },
+  // Drop Anchor (v40): the ground the chains reach over.
+  mooring(c, z, r) {
+    disc(c, 0, 0, r, alpha(z.color, 0.07));
+    c.strokeStyle = alpha(z.color, 0.75); c.lineWidth = 0.09;
+    c.setLineDash([0.34, 0.2]); c.lineDashOffset = -z.age * 0.8;
+    c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.stroke();
+    c.setLineDash([]); c.lineDashOffset = 0;
+  },
+  // Arrow Rain (v40): where the volley is about to land.
+  rainmark(c, z, r) {
+    c.strokeStyle = alpha(z.color, 0.5 + 0.35 * Math.sin(z.age * 14)); c.lineWidth = 0.1;
+    c.beginPath(); c.ellipse(0, 0.1, r, r * 0.22, 0, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.ellipse(0, 0.1, r * 0.55, r * 0.12, 0, 0, Math.PI * 2); c.stroke();
+  },
   whirlpool(c, z, r) { c.strokeStyle = alpha(z.color, 0.6); c.lineWidth = 0.08; for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(0, 0, r * (0.4 + i * 0.25), z.age * 8 + i, z.age * 8 + i + 4); c.stroke(); } },
-  // Portal: a tall glowing oval (about the height of a fighter), swirling inside; black once linked.
+  // Portal: a tall glowing oval (half again a fighter's height), swirling inside; black once linked.
   portal(c, z) {
     const r = PORTAL_R;
     glowOn(c, z.color, 28);
@@ -780,6 +802,12 @@ export const fxArt = {
 
   tether(c, t) {
     const a = t.a(), b = t.b();
+    if (t.color === CHAIN) {
+      const line = (w, col, segs) => { c.lineCap = 'round'; c.lineWidth = w * S; c.strokeStyle = col; c.beginPath(); for (const [p, q] of segs) { c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); } c.stroke(); };
+      line(0.2, O, [[a, b]]);
+      line(0.1, CHAIN, chainLinks(a, b));
+      return;
+    }
     c.strokeStyle = t.color;
     c.lineWidth = 0.06 * S;
     c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();

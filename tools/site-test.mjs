@@ -2,6 +2,7 @@
 // and checks the pages, headers, API and WebSocket a deploy depends on. Exits non-zero on failure.
 //   node tools/site-test.mjs            serves dist/ (run npm run build first; CI does)
 //   STATIC_DIR=/some/build node tools/site-test.mjs
+import { QUEST_BY_ID, questTotal } from '../src/game/quests.js';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -86,6 +87,14 @@ async function run() {
   const quests = await (await get('/api/quests', auth)).json();
   check(quests.daily?.items?.length > 0 && quests.weekly?.items?.length > 0, 'quests listed');
   check((await post('/api/quests/claim', { id: quests.daily.items[0].id }, token)).status === 400, 'an unfinished quest can’t be claimed');
+  // v40: notes dealt from a pool, one swap a day, the chest and the tale
+  check(quests.daily.items.length === 4 && quests.weekly.items.length === 4 && quests.swap === true && quests.tale?.at === 0, 'four daily and four weekly notes dealt');
+  const note = quests.daily.items[1].id;
+  const swapped = await (await post('/api/quests/swap', { id: note }, token)).json();
+  check(swapped.swap === false && swapped.daily.items[1].id !== note && QUEST_BY_ID[swapped.daily.items[1].id].coins === QUEST_BY_ID[note].coins, 'a note swaps for another that pays the same');
+  check((await post('/api/quests/swap', { id: quests.daily.items[0].id }, token)).status === 400, 'only one swap a day');
+  check((await post('/api/quests/chest', {}, token)).status === 400 && (await post('/api/quests/tale', {}, token)).status === 400, 'the chest and the tale wait until they’re earned');
+  check(questTotal('daily') === 500 && questTotal('weekly') === 2500, 'quest payouts are 500 a day and 2,500 a week');
   check(Array.isArray((await (await get('/api/lobbies')).json()).lobbies), 'GET /api/lobbies');
 
   await new Promise((resolve) => {

@@ -1,6 +1,7 @@
 import { CHAR_SCALE, RIG, WEAPON_SCALE } from '../game/constants.js';
 import { Barrier, FRONT_ZONES, Projectile, Summon, Tether, Zone } from '../game/fx.js';
 import { LavaRock, drawLavaRock } from '../game/hazards.js';
+import { recastName } from '../game/abilities.js';
 import { STATUS } from '../game/stickman.js';
 import { WEAPONS } from '../game/weapons/index.js';
 
@@ -42,6 +43,8 @@ function encodePlayer(p) {
     wk: p.weaponKey, tn: p.artTint ?? null, fc: p.facing,
   };
   if (p.weaponScale.l !== 1 || p.weaponScale.w !== 1) out.ws = [r2(p.weaponScale.l), r2(p.weaponScale.w)];
+  const rn = recastName(p);
+  if (rn) out.rn = rn; // (v40) the second press on offer
   if (p.shieldTime > 0) out.sh = r2(p.shieldCharge);
   const v = p.parts.torsoLower.body.getLinearVelocity();
   out.v = [r2(v.x), r2(v.y)]; // for client-side prediction
@@ -182,7 +185,7 @@ export class PlayerView {
     this.weaponIsHidden = !!b.hd;
     this.artTint = b.tn;
     this.facing = b.fc ?? this.facing ?? 1;
-    this.ab = { next: b.nx, pcd: b.pr ? 0 : 1 };
+    this.ab = { next: b.nx, pcd: b.pr ? 0 : 1, recast: b.rn ? { open: true, name: b.rn } : null };
     this.weaponScale = b.ws ? { l: b.ws[0], w: b.ws[1] } : { l: 1, w: 1 };
   }
 

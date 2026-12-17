@@ -1,9 +1,24 @@
 // News and the changelog (v21), shown in the News screen; the main menu's "What's new" panel shows
 // the newest WHATS_NEW versions.
 //
-// NEWS: newest first. Each post: { date: 'YYYY-MM-DD', title, body } (body: a string, or an array of
+// NEWS: newest first, one post a day (merge everything from that day into it). Each post: { date: 'YYYY-MM-DD', title, body } (body: a string, or an array of
 // paragraphs), optionally list: [bullet points], plus until: 'YYYY-MM-DD' for an event, which shows as a date range. Leave it empty and the News tab says there's nothing yet.
 export const NEWS = [
+  {
+    date: '2026-12-17',
+    title: 'Meet Me at The Crooked Lantern!',
+    body: 'Quests have moved into a tavern, the shop is now a market street, and 35 classic weapons have learned new tricks.',
+    list: [
+      'Quests: four new notes a day and four a week, with new kinds of quest. Don’t like one? Swap one a day for free.',
+      'Claim all four daily notes to open the chest: a classic weapon you don’t own yet.',
+      'The Barkeep’s Tale: six chapters, with the Tavern Lantern charm at the end.',
+      'The shop: walk between five stalls, try cosmetics on before you buy, and open the new crates and wheels.',
+      'It’s snowing at the market! The street is dressed up for winter until the end of February.',
+      'Second presses: some specials can be pressed again. Your special bar says “Again!” when you can.',
+      'Flail: whirl the ball, then let it fly. Anchor: chain up everyone near, then haul them in.',
+      'Combos: bat your own TNT, upgrade your own turret, or use all five stones to earn The Snap.',
+    ],
+  },
   {
     date: '2026-12-16',
     title: 'The Garden Update!',
@@ -75,6 +90,38 @@ export const NEWS = [
 // CHANGES: newest first, [version, summary, details?]. The main menu and the changelog show the summary
 // (keep it short); details, [[heading, [bullet points]], ...], are listed in the changelog only.
 export const CHANGES = [
+  ['v40', 'Quests move into a tavern, and 35 classic weapons learn new tricks.', [
+    ['The Crooked Lantern', [
+      'The Quests screen is now a tavern you can walk around: two notice boards, the bar and a wall of WANTED posters.',
+      'You get four daily notes and four weekly ones from a big pool. They add up to 500 coins a day and 2,500 a week, whichever you get.',
+      'Swap one note a day, daily or weekly, for another that pays the same.',
+      'Claim all four daily notes to open the chest. It holds a classic weapon you don’t own, or 100 coins if you own them all.',
+      'New quests: weapon tricks, ring-outs, K.O.s in the air or on low health, flawless rounds, and winning with different weapons.',
+      'The Barkeep’s Tale: a story in six chapters. Finish it for the Tavern Lantern charm.',
+      'Your login streak is now a row of seven lanterns. Light one every day.',
+    ]],
+    ['Press again', [
+      'Some specials can now be pressed a second time. The special bar says “Again!” while you can.',
+      'Flail: Wind-Up replaces Anchor Lock. Whirl the ball, then let it fly: a longer swing hits harder, but hold on too long and you get dizzy.',
+      'Anchor: Drop Anchor replaces Anchor Spin. It chains up enemies who come near; press again to haul them in. Chain Shield can lash out, harder for every shot it stopped.',
+      'Dagger: hit with the dash, then appear behind your target. Kunai: teleport to one you’ve thrown. Sword: cut a crescent out of your rocket.',
+      'Bomb: set off the Mega Bomb yourself. Boomerang: bend its flight. Magnet: swap its poles to blast people away. Harp: fling the Orbit Note.',
+      'Guitar: Drop the Beat on enemies you’ve lifted. Umbrella: snap it shut for a Cloudburst. Light Wheels: launch into a flying kick.',
+    ]],
+    ['Combos', [
+      'Pickaxe: hit your own blocks to send them flying. Ice Cream: shatter your own Ice Mountain. Wrench: hit your turret to upgrade it, up to level 3.',
+      'Fan: blow your Tornado into a gale. Atom: shrink and enlarge the same enemy to split them. Dual Saber: deal more to enemies you’ve electrocuted.',
+      'Paint Brush: hit painted enemies to burst the paint. Snowflake: three shards freeze. Rapier: a parry doubles your next Lunge.',
+      'Scythe: swings reap souls that power up Soul Orb. Gauntlet: use all five stones, then The Snap takes half of everyone’s health.',
+      'Portal Gun: you can go through your own portals, and they’re 1.5× bigger.',
+    ]],
+    ['Rewards for playing well', [
+      'Axe Crash hits harder the further you fall. Lance hits harder the faster you move. Gyra-Smash ends in a slam that grows with every hit.',
+      'Boots: land a Flying Kick and the next is ready sooner. Boxing Gloves: every fourth punch is an uppercut. Nunchucks: hits in a row speed you up.',
+      'Katana Dash cuts everyone it passed a second time. Gun: every fifth shot is a heavy round.',
+      'Bow: Arrow Rain now falls from the sky. Flashlight: Flash always blinds if you keep it on someone, and Flash and Laser last twice as long. Plasma Guns: Rapid Fire no longer roots you, and you can fly on it.',
+    ]],
+  ]],
   ['v39', 'The shop is now a busy village market you can walk around, with the player Market as one of its stalls.', [
     ['The new shop', [
       'Five stalls on one street: daily offers, weapons, wheels, the Market and coins. Pick a stall to run to it, or walk there yourself.',

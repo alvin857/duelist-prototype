@@ -181,7 +181,7 @@ export const MELEE = {
     // pinned in place while you swing from the handle.
     icon: 'flail', // menus show the whole flail (in hand it is handle + chained head)
     attach: main([{ hx: 0.065, hy: 0.42, cy: 0.42, hit: null }], { art: 'flailHandle', chain: { from: 0.84, gap: 0.42, r: 0.32, hit: P.flail, density: 3, art: 'flailHead' } }),
-    summary: 'A spiked ball on a chain: heavy swings, and an anchor point to swing from.',
+    summary: 'A spiked ball on a chain: heavy swings, and a wind-up that gets stronger the longer you dare to hold it.',
     abilities: [{
       id: 'lock', name: 'Anchor Lock', color: '#b06bff', tags: ['Knockback', 'Mobility', 'AoE'], cooldown: 3, dmg: '6',
       desc: 'The spiked ball stops dead with a shockwave and hangs in the air. Swing round it on the chain.',
@@ -471,7 +471,10 @@ export const MELEE = {
         id: 'tnt', name: 'TNT', color: '#ff3c3c', tags: ['Burst', 'Knockback', 'AoE'], cooldown: 3, dmg: '18',
         desc: 'Place a block of TNT. It explodes when an enemy touches it, or after 2 s.',
         fire(ctx) {
-          const b = placeBlock(ctx, { style: 'tnt', life: 2, onHurt: (w) => { if (w.age > 0.3) w.expire(); }, onExpire: (w) => explode(ctx, w.pos, { r: 3 * BLOCK, damage: 0.18, exact: true, push: 120, color: '#ff6a3c' }) });
+          const b = placeBlock(ctx, { style: 'tnt', life: 2, onHurt: (w) => { if (w.age > 0.3) w.expire(); }, onExpire: (w) => {
+            if (w.batted && ctx.engine.foesOf(ctx.user).some((t) => t.partBodies.some((b) => Vec2.distance(b.getPosition(), w.pos) < 3 * BLOCK))) ctx.engine.feat(ctx.user, 'trick:tnt');
+            explode(ctx, w.pos, { r: 3 * BLOCK, damage: 0.18, exact: true, push: 120, color: '#ff6a3c' });
+          } });
           zone(ctx, { follow: () => b.pos, r: 0.85 * BLOCK, delay: 0.3, life: 2, once: true, style: 'none', onTouch: () => b.expire() });
         },
       },

@@ -81,7 +81,8 @@ export class Engine {
     this.sounds = []; // sound events for the client to play (drained each frame)
     this.score = this.roster.map(() => 0);
     // Coin stats for the whole match: seconds alive while a round is live, and K.O.s credited.
-    this.stats = { survived: this.roster.map(() => 0), kills: this.roster.map(() => 0) };
+    // feats: what each fighter did that a quest could ask for (feat).
+    this.stats = { survived: this.roster.map(() => 0), kills: this.roster.map(() => 0), feats: this.roster.map(() => ({})) };
     this.particles = [];
     this.effects = [];
     this.shake = 0;
@@ -571,6 +572,19 @@ export class Engine {
     return true;
   }
 
+  // Something a quest can ask for (game/quests.js): counted per fighter for the match. The game server
+  // moves these to the player's account as they happen (takeFeats); a 1-player match reports them at its end.
+  feat(user, ...kinds) {
+    const id = (user.owner ?? user).id, f = (this.stats.feats[id] ??= {});
+    for (const k of kinds) if (k) f[k] = (f[k] ?? 0) + 1;
+  }
+  takeFeats(id) {
+    const f = this.stats.feats[id];
+    if (!f || !Object.keys(f).length) return null;
+    this.stats.feats[id] = {};
+    return f;
+  }
+
   // Run fn after `seconds` of match time (between steps).
   timer(seconds, fn) {
     const w = { alive: true, age: 0, life: seconds, update(dt) { this.life -= dt; if (this.life <= 0) { this.alive = false; fn(); } }, destroy() {}, draw() {}, layer: 'none' };
@@ -753,6 +767,7 @@ export class Engine {
       const roundWinner = this.gun ? this.gunWinner ?? alive[0]?.id ?? null : alive[0]?.id ?? null;
       // flawless (v31): the round's winners took no damage at all
       const flawless = !this.gun && alive.length > 0 && alive.every((p) => p.hp >= 0.999) ? alive.map((p) => p.id) : [];
+      for (const p of alive) if (flawless.includes(p.id)) this.feat(p, 'flawless');
       this.onEvent({
         type: 'ko', score: [...this.score], winner: roundWinner, matchWinner: winner >= 0 ? winner : null, flawless,
         ...(this.teams ? { team, matchTeam: winner >= 0 ? this.roster[winner].team : null } : {}),
@@ -812,7 +827,11 @@ export class Engine {
   eliminated(target, attacker, ringOut = false) {
     let by = attacker && attacker !== target ? attacker : null;
     if (!by && target.lastHit && this.time - target.lastHit.t < CREDIT_WINDOW && target.lastHit.by !== target) by = target.lastHit.by;
-    if (by && !this.roundOver) this.stats.kills[by.id]++;
+    if (by && !this.roundOver) {
+      this.stats.kills[by.id]++;
+      const me = by.owner ?? by;
+      this.feat(me, `cat:${me.weapon.category}`, `with:${me.weaponKey}`, ringOut && 'ringOuts', me.alive && me.hp < 0.3 && 'lowKos', me.alive && !me.footing && !me.rayGround(me.center, 5) && 'airKos');
+    }
     // v35: takedown passives (Life Absorb) for the killer and everyone who hurt them recently
     const credit = new Set(by ? [by.owner ?? by] : []);
     for (const [f, t] of target.hurtBy ?? []) if (this.time - t < ASSIST_WINDOW && f !== target) credit.add(f);

@@ -1,5 +1,5 @@
 import { Vec2 } from 'planck';
-import { DMG, S, barrier, bullet, dash, explode, rot, shoot, summon, teleport, tether, throwWeapon, unit, v2, watch, zone } from '../fx.js';
+import { CHAIN, DMG, S, barrier, bullet, dash, explode, rot, shoot, summon, teleport, tether, throwWeapon, unit, v2, watch, zone } from '../fx.js';
 import { buriedTreasure, burrow, dirtHeave, shovelDrop } from './garden.js';
 import { D, P, PP, held, hit, main, orb, pole } from './shapes.js';
 
@@ -12,7 +12,7 @@ export const SPECIAL = {
   anchor: {
     name: 'Anchor', category: 'melee', wasSpecial: true, hit: D.special, select: 'random',
     attach: main(pole(1.4, 0.45, 0.3, hit(0.07, 10, 60, 55, 50), null, 0.06)),
-    summary: 'A ship\'s anchor on a chain: swing it, throw it, spin it, or hide behind the chain.',
+    summary: 'A ship\'s anchor on a chain: swing it, throw it, hide behind the chain, or moor it and drag people in.',
     abilities: [
       {
         id: 'red', name: 'Anchor Throw', color: '#ff3c3c', tags: ['Damage', 'Skill Shot'], cooldown: 4,
@@ -20,7 +20,7 @@ export const SPECIAL = {
         dmgs: ({ a, s }) => `${s(DMG.high)} + ${a(DMG.low)} shockwave`,
         fire(ctx) {
           const p = throwWeapon(ctx, { speed: 16, gravity: 0.6, r: 0.45, life: 2, hide: 2, damage: DMG.high, push: 60, terrain: 'die', onExpire: (q, r, pos) => explode(ctx, pos, { r: 1.6, damage: DMG.low, push: 60, color: '#9aa3ad' }) });
-          tether(ctx, { a: { point: () => ctx.user.endPoint('handL') }, b: { body: p.body }, k: 0, life: 2, color: '#9aa3ad', until: () => !p.alive }); // (the chain, only to see)
+          tether(ctx, { a: { point: () => ctx.user.endPoint('handL') }, b: { body: p.body }, k: 0, life: 2, color: CHAIN, until: () => !p.alive }); // (the chain, only to see)
         },
       },
       {
@@ -463,7 +463,7 @@ export const SPECIAL = {
   portalGun: {
     name: 'Portal Gun', category: 'melee', wasSpecial: true, hit: P.portalGun, select: 'cycle',
     attach: main(held(0.2, 0.4, P.portalGun, 0.3)),
-    summary: 'Two portals that send enemies, and their shots, from one to the other. You can\'t use them yourself.',
+    summary: 'Two portals that send enemies, and their shots, from one to the other. With both open you can go through them too.',
     abilities: [
       {
         id: 'green', name: 'Green Portal', color: '#3cff6a', tags: ['Zoning', 'Push'], cooldown: 1,
@@ -712,7 +712,7 @@ export const SPECIAL = {
   umbrella: {
     name: 'Umbrella', category: 'melee', wasSpecial: true, hit: hit(0.03, 6, 15, 15, 15), select: 'random',
     attach: main([{ hx: 0.04, hy: 0.9, cy: 0.9, hit: null }, { hx: 0.55, hy: 0.15, cy: 1.85, hit: hit(0.03, 6, 15, 15, 15) }]),
-    summary: 'An umbrella that sprays water, floats you through the air and spins into a shield.',
+    summary: 'An umbrella that sprays water, floats you through the air and opens into a shield.',
     abilities: [
       {
         id: 'red', name: 'Water Stream', color: '#3c8cff', tags: ['Damage', 'Mobility'], cooldown: 4,
@@ -786,9 +786,9 @@ function prison(ctx, pos) {
   zone(ctx, { pos: Vec2.add(pos, v2(0, 0.4)), r: 1.9, life: 5, every: 0.5, damage: PP.cage, style: 'none' });
 }
 
-// Portal sizes [TUNED]: the oval is about a fighter tall; `enter` is how close a fighter's centre
+// Portal sizes [TUNED]: the oval is half again a fighter's height (1.5× since v40); `enter` is how close a fighter's centre
 // must come to be sent through, `field` the push / pull radius of a lone portal.
-const PORTAL = { r: 1.6, enter: 2, field: 4.5 };
+const PORTAL = { r: 2.4, enter: 3, field: 4.5 };
 
 function portalShot(ctx, kind) {
   const { user, engine } = ctx;
@@ -811,12 +811,18 @@ function portalShot(ctx, kind) {
           zz.r = zz.linked ? PORTAL.r : PORTAL.field;
           if (!zz.linked) return;
           for (const t of engine.players) {
-            if (t === user || !t.alive) continue;
+            if ((t === user && !user.arcade) || !t.alive) continue;
             const sd = t.statusData;
             const near = Vec2.distance(t.center, zz.pos) <= PORTAL.enter;
             // Someone who just came out of this portal must step out of it before it takes them back.
             if (sd.portalExit === zz) { if (!near) sd.portalExit = null; continue; }
             if (!near) continue;
+            if (t === user) { // v40: your own portals carry you as well, speed and all
+              t.teleportBy(Vec2.sub(Vec2.add(other.pos, v2(0, 0.2)), t.center));
+              sd.portalExit = other;
+              engine.sound('gust', other.pos);
+              continue;
+            }
             teleport(t, Vec2.add(other.pos, v2(0, 0.2)));
             engine.damage(t, DMG.low, { attacker: user, push: 0 });
             sd.portalExit = other;

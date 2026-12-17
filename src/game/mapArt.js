@@ -1,5 +1,6 @@
 import { bridgeAt, windAt } from './hazards.js';
 import { street } from './streetArt.js';
+import { tavern } from './tavernArt.js';
 
 // Art for the hazard arenas (Space Station, Desert Ruins, Moving Train, Volcano, Sky Islands,
 // Frozen Peak, Factory, Graveyard). render.js calls, per theme:
@@ -931,4 +932,4 @@ const fitting = {
   front() {},
 };
 
-export const MAP_ART = { range, fitting, street, space, desert, train, volcano, sky, frozen, factory, graveyard };
+export const MAP_ART = { range, fitting, street, tavern, space, desert, train, volcano, sky, frozen, factory, graveyard };

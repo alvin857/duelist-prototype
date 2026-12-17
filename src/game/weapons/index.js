@@ -1,4 +1,5 @@
 import { applyArcadeKits } from './arcade.js';
+import { applyTricks } from './tricks.js';
 import { MELEE } from './melee.js';
 import { RANGED } from './ranged.js';
 import { SPECIAL } from './special.js';
@@ -23,6 +24,7 @@ for (const [key, def] of Object.entries(WEAPONS)) {
   def.select ??= def.abilities.length > 1 ? 'random' : 'single';
 }
 applyArcadeKits(WEAPONS);
+applyTricks(WEAPONS); // v40: passives that give the originals' abilities something to play for
 
 export const WEAPON_KEYS = Object.keys(WEAPONS);
 

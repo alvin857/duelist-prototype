@@ -1,5 +1,6 @@
 import { CHAR_SCALE as S } from '../../game/constants.js';
-import { projectileBody, summonBody } from '../../game/fxArt.js';
+import { chainLinks, projectileBody, summonBody } from '../../game/fxArt.js';
+import { CHAIN } from '../../game/fx.js';
 
 // Front entities (projectiles, summons, ropes) and the aim guides, in world units inside the camera
 // container, drawn over the fighters like render.js drawFrontEntities:
@@ -61,6 +62,12 @@ export class EntityLayer {
       try { e.draw(dummyCtx, art); } finally { dummyCtx.restore(); }
       if (kind === 'tether') {
         const a = rec.a(), b = rec.b();
+        if (rec.color === CHAIN) { // (fxArt.js tether)
+          ropes.moveTo(a.x * K, a.y * K).lineTo(b.x * K, b.y * K).stroke({ color: 0x141826, width: 0.2 * S * K, cap: 'round' });
+          for (const [p, q] of chainLinks(a, b)) ropes.moveTo(p.x * K, p.y * K).lineTo(q.x * K, q.y * K);
+          ropes.stroke({ color: CHAIN, width: 0.1 * S * K, cap: 'round' });
+          continue;
+        }
         ropes.moveTo(a.x * K, a.y * K).lineTo(b.x * K, b.y * K).stroke({ color: rec.color, width: 0.06 * S * K, cap: 'round' });
         continue;
       }

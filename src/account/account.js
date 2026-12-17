@@ -233,10 +233,25 @@ export async function buyCoins(pack) {
   }
 }
 
-// Quests (v21): { daily: { resetsAt, items: [{ id, progress, claimed }] }, weekly, special }.
+// Quests (v21): { daily: { resetsAt, items: [{ id, progress, claimed }] }, weekly, special, streak,
+// (v40) swap (today's is left), chest: { claimed, of, open, coins }, tale: { at, progress, charm } }.
 export const loadQuests = () => api('quests', { token });
 export async function claimQuest(id) {
   const res = await api('quests/claim', { token, body: { id } });
+  set(fromServer(res.account));
+  return res;
+}
+
+// v40: swap a note for another (once a day), open the day's chest ({ weapon } or { coins }), and turn
+// the page of the Barkeep's Tale. Each answers with the quests as they are now.
+export const swapQuest = (id) => api('quests/swap', { token, body: { id } });
+export async function openChest() {
+  const res = await api('quests/chest', { token, body: {} });
+  set(fromServer(res.account));
+  return res;
+}
+export async function nextChapter() {
+  const res = await api('quests/tale', { token, body: {} });
   set(fromServer(res.account));
   return res;
 }

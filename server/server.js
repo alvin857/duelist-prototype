@@ -44,7 +44,7 @@ import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { donePage } from './payments.js';
-import { PLAYTEST, accountFor, accountLevel, blocks, creditFlawless, creditKill, creditOnlineMatch, creditRanked, creditWin, handleApi, friendsOf, isAdminPlayer, looksFor, ownedFor, roleTags, setRoomLookup } from './accounts.js';
+import { PLAYTEST, accountFor, accountLevel, blocks, creditFeats, creditFlawless, creditKill, creditOnlineMatch, creditRanked, creditWin, handleApi, friendsOf, isAdminPlayer, looksFor, ownedFor, roleTags, setRoomLookup } from './accounts.js';
 import { ARENAS } from '../src/game/arenas.js';
 import { DEFAULT_SETTINGS } from '../src/game/constants.js';
 import { Engine, MAX_PLAYERS, rosterColors } from '../src/game/engine.js';
@@ -487,6 +487,8 @@ function tick(room, step) {
         rankMatch(room, winners, side);
       }
     }
+    // v40: what they did that quests ask for (the engine's count starts again either way)
+    for (let i = 0; i < room.slots.length; i++) { const feats = engine.takeFeats(i); if (feats && !rules.InstantKO) creditFeats(accountOf(i), feats); }
     const msg = encodeSnapshot(engine, step, events);
     if (step % 50 === 0) msg.pg = room.slots.map((s) => pingOf(room, s));
     const snap = JSON.stringify(msg);

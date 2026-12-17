@@ -3,6 +3,7 @@ import { capeRope } from '../game/cosmetics/draw.js';
 import { COSMETICS } from '../game/cosmetics/catalog.js';
 import { drawStickman } from '../game/render.js';
 import { COUNTER } from '../game/streetArt.js';
+import { winter } from '../game/season.js';
 import { displayPrefs } from '../render/prefs.js';
 import { mannequin, paintLook } from './LookPreview.jsx';
 
@@ -47,7 +48,16 @@ function stride(t) {
 // Holding something out to look at it.
 const LOOKING = { armL: 0.9, handL: 1.9, armR: -0.15, handR: 0.35, thighL: 0.14, thighR: -0.14, shinL: 0.04, shinR: -0.08, lean: 0.1 };
 
-function strip(color, looks, { walks = true } = {}) {
+// A knitted scarf for the cold, round the neck with its ends hanging behind.
+function scarf(ctx, p, [c, stripe], sway) {
+  const x = p.headPos.x - 0.03, y = p.headPos.y - 0.6;
+  const path = (w, c) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x - 0.2, y); ctx.quadraticCurveTo(x - 0.55, y - 0.25, x - 0.62 - sway, y - 0.95); ctx.moveTo(x - 0.27, y + 0.03); ctx.lineTo(x + 0.27, y); ctx.stroke(); };
+  path(0.46, '#1c1a2a'); path(0.28, c);
+  ctx.strokeStyle = stripe; ctx.lineWidth = 0.1; ctx.beginPath(); ctx.moveTo(x - 0.72 - sway, y - 0.72); ctx.lineTo(x - 0.46 - sway, y - 0.7); ctx.moveTo(x + 0.05, y - 0.11); ctx.lineTo(x + 0.05, y + 0.13); ctx.stroke();
+}
+const SCARVES = [['#e8604f', '#fff1dc'], ['#4a9be6', '#fff1dc'], ['#5fae6c', '#ffd75a'], ['#f2b84a', '#e8604f'], ['#8a6fd6', '#ffd75a'], ['#fff1dc', '#e8604f']];
+
+function strip(color, looks, { walks = true, warm = null } = {}) {
   const n = walks ? STEPS + 1 : 1;
   const img = canvas(FW * PX * n, FH * PX), ctx = img.getContext('2d');
   const p = { id: 0, looks, color, facing: 1, alive: true, hp: 1, drawScale: 1, weaponIsHidden: true, has: () => false };
@@ -67,6 +77,7 @@ function strip(color, looks, { walks = true } = {}) {
     ctx.translate(0, -0.55);
     for (let k = 0; k < 4; k++) capeRope(p, 2 + i / 8 + k / 30);
     drawStickman(ctx, p, 2 + i / 8 + 4 / 30);
+    if (warm) scarf(ctx, p, warm, walking ? 0.12 + 0.1 * Math.sin((i / STEPS) * Math.PI * 4) : 0);
   }
   return { img, n };
 }
@@ -79,17 +90,21 @@ export function goodsArt(c) {
 }
 
 export class Crowd {
-  constructor(stalls) { // stalls: [{ key, x }] (world units)
+  // stalls: [{ key, x }] (world units). keepers: { key: [color, looks] }, who stands behind a counter
+  // (at = how far from the stall's middle); people: shoppers per stall; end: how far out they walk.
+  constructor(stalls, { keepers = KEEPERS, people = 1, outdoors = false, end = stalls.at(-1).x + 14 } = {}) {
     this.stalls = stalls;
-    this.end = stalls.at(-1).x + 14;
+    this.cast = keepers;
+    this.end = end;
+    this.cold = outdoors && winter(); // wrapped up
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const n = Math.round(stalls.length * (1 + 2.4 * displayPrefs().tier.ambient)); // fewer with fewer effects
+    const n = Math.round(stalls.length * people * (1 + 2.4 * displayPrefs().tier.ambient)); // fewer with fewer effects
     this.people = Array.from({ length: n }, (_, i) => {
       const at = stalls[i % stalls.length]; // (someone at every stall to begin with)
-      const x = beside(at.x);
+      const x = Math.max(-end, Math.min(end, beside(at.x)));
       return { x, to: x, wait: range(0.5, 7), face: x < at.x ? 1 : -1, speed: range(2.4, 3.8), gone: range(0, 3), y: range(0, 0.22) };
     }).sort((a, b) => b.y - a.y);
-    this.keepers = stalls.map((s) => ({ ...s, hop: -9, turn: range(0, 6) }));
+    this.keepers = stalls.filter((s) => keepers[s.key]).map((s) => ({ ...s, hop: -9, turn: range(0, 6) }));
     this.todo = [...this.keepers, ...this.people];
     this.t = 0;
     this.last = null;
@@ -101,12 +116,12 @@ export class Crowd {
   draw() {
     if (!this.todo.length || this.looks++ % 2) return;
     const who = this.todo.shift();
-    if (who.key) { const [color, looks] = KEEPERS[who.key]; who.art = strip(color, looks, { walks: false }); return; }
+    if (who.key) { const [color, looks] = this.cast[who.key]; who.art = strip(color, looks, { walks: false, warm: this.cold ? SCARVES[this.keepers.indexOf(who) % SCARVES.length] : null }); return; }
     const looks = {};
     if (Math.random() < 0.75) looks.hat = this.hats.pop();
     if (Math.random() < 0.35) looks.cape = pick(CAPES);
     if (Math.random() < 0.3) looks.gloves = pick(GLOVES);
-    who.art = strip(COLORS[this.people.indexOf(who) % COLORS.length], looks);
+    who.art = strip(COLORS[this.people.indexOf(who) % COLORS.length], looks, { warm: this.cold && !looks.cape ? pick(SCARVES) : null });
     who.born = this.t;
   }
 
@@ -150,7 +165,7 @@ export class Crowd {
       if (p.wait > 0) return;
       // on to another stall, or just along the street
       const s = pick(this.stalls);
-      p.to = Math.random() < 0.75 ? beside(s.x) : range(-this.end, this.end);
+      p.to = Math.max(-this.end, Math.min(this.end, Math.random() < 0.75 ? beside(s.x) : range(-this.end, this.end)));
       p.look = s.x;
       return;
     }

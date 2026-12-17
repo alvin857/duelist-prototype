@@ -228,4 +228,18 @@ export function street(stalls) {
   });
 }
 
+// The Quests screen's tavern (game/tavern.js): the street's layout, indoors.
+export function tavern(spots) {
+  const hw = ((spots.length - 1) / 2) * STALL_GAP + 6.2;
+  return scaled('tavern', {
+    name: 'Tavern', theme: 'tavern', deathY: -8, spawns: [0], spawnY: 0, spawns4: [[0, 0]], minSpan: 14, pad: { x: 3, y: 1.8, lift: 1.9 },
+    stalls: spots.map((key, i) => ({ key, x: (i - (spots.length - 1) / 2) * STALL_GAP })),
+    platforms: [
+      { x: 0, y: -3, hw, hh: 3 },
+      { x: -hw - 0.5, y: 4, hw: 0.5, hh: 10 },
+      { x: hw + 0.5, y: 4, hw: 0.5, hh: 10 },
+    ],
+  });
+}
+
 export const ARENA_KEYS = Object.keys(ARENAS);
