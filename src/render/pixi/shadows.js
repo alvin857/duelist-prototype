@@ -5,7 +5,7 @@ import { ARENA_SCALE as A } from '../../game/constants.js';
 // edges. In world units inside the camera container, over the platforms and under the fighters.
 // Ground is found from the drawn platform state (platformView), so it works the same online.
 
-const K = 64; // built ×K and shown at 1/K (smooth ellipses at world scale)
+const K = 12; // built ×K and shown at 1/K (smooth ellipses at world scale)
 const REACH = 10; // world units above the ground at which the shadow has faded out
 const ALPHA = 0.42;
 

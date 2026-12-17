@@ -29,6 +29,9 @@ export class Announcer {
     this.res = null;
   }
 
+  // Anything on screen?
+  get active() { return !!this.res || this.items.length > 0; }
+
   gradient(kind) {
     const [a, b, c] = GRAD[kind] ?? GRAD.ready;
     return new this.PIXI.FillGradient({

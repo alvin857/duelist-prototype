@@ -19,6 +19,7 @@ const TABS = [
   {
     key: 'video', label: 'Video', rows: [
       { key: 'Effects', label: 'Visual effects', kind: 'choice', options: EFFECT_LEVELS, def: 'high', desc: 'Particles, shadows, glows and impact flashes. Lower it if the game stutters.' },
+      { key: 'AutoResolution', label: 'Automatic resolution', kind: 'toggle', def: true, desc: 'Draws the game a little softer when it runs slowly, and sharp again when it can.' },
       { key: 'ScreenShake', label: 'Screen shake', kind: 'toggle', def: false, desc: 'Shake the camera on heavy hits and K.O.s.' },
       { key: 'ReduceFlashing', label: 'Reduce flashing', kind: 'toggle', def: false, desc: 'Removes white screen flashes, impact flashes and the GO! / GAME! flash, and dims lightning. Recommended if flashing lights bother you.' },
       { key: 'PixiRenderer', label: 'PixiJS renderer', kind: 'toggle', def: true, desc: 'Draw the game with WebGL (PixiJS). Off uses the slower Canvas 2D renderer.' },

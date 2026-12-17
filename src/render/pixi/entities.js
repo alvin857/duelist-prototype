@@ -14,7 +14,7 @@ import { projectileBody, summonBody } from '../../game/fxArt.js';
 // online world's entity classes all draw that way). Entities that draw themselves directly (lava
 // rocks), and the dragon (drawn in world space), are returned to be drawn on the Canvas 2D layer.
 
-const K = 64; // graphics built ×K and shown at 1/K (smooth at world scale)
+const K = 12; // graphics built ×K and shown at 1/K (smooth at world scale)
 const PROBE = 16; // px per local unit for the extent probe
 const PR = 7; // probed half-size (local units)
 const MAX_PX = 512; // largest side of an entity canvas

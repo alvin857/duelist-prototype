@@ -39,27 +39,33 @@ function skyGradient(ctx, w, h, stops) {
 // A silhouette ridge across the screen: heights from layered sines, scrolling with parallax.
 // cap: { color, y } paints the part of the ridge above screen height y (snow caps).
 function ridge(ctx, w, h, { base, amp, freq, seed, color, px, cap }) {
+  // Drawn a little wider than the screen and moved into place, so the shape itself stays the same
+  // while it scrolls and can be reused (render/pixi/vector.js).
+  const page = 160, from = Math.floor(px / page) * page, end = Math.ceil((w + page) / 10) * 10;
+  ctx.save();
+  ctx.translate(from - px, 0);
   const ys = [];
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.moveTo(0, h);
-  for (let x = 0; x <= w + 10; x += 10) {
-    const u = (x + px) / w;
+  for (let x = 0; x <= end; x += 10) {
+    const u = (x + from) / w;
     const y = h * base - amp * h * (0.55 * Math.sin(u * freq * TAU + seed) + 0.3 * Math.sin(u * freq * 2.3 * TAU + seed * 2) + 0.15 * Math.sin(u * freq * 5.1 * TAU + seed * 3));
     ys.push(y);
     ctx.lineTo(x, y);
   }
-  ctx.lineTo(w, h);
+  ctx.lineTo(end, h);
   ctx.closePath();
   ctx.fill();
-  if (!cap) return;
+  if (!cap) { ctx.restore(); return; }
   ctx.fillStyle = cap.color;
   ctx.beginPath();
   ctx.moveTo(0, cap.y);
   ys.forEach((y, i) => ctx.lineTo(i * 10, Math.min(y, cap.y)));
-  ctx.lineTo((ys.length - 1) * 10, cap.y);
+  ctx.lineTo(end, cap.y);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
 }
 // Slab with a drop shadow (map units).
 function slab(ctx, p, fill, shade, line = O) {

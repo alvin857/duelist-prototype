@@ -25,8 +25,9 @@ const LIMBS = ['armR', 'handR', 'thighR', 'shinR', 'torsoUpper', 'torsoLower', '
 const OUTLINE = 0x141826;
 const DEAD = '#8c8f99';
 // Graphics are built in world units × K and shown at 1/K: PixiJS picks how finely to tessellate
-// circles and arcs from their size in local units, and heads are only ~0.4 world units across.
-const K = 64;
+// circles, arcs and line joints from their size in local units, and heads are only ~0.4 world units
+// across. (12 is smooth at any zoom; much more only makes triangles nobody can see.)
+const K = 12;
 // BlurFilter strength matching a canvas shadowBlur (measured: best fit 0.35 × shadowBlur, both in
 // device pixels).
 const BLUR = 0.35;

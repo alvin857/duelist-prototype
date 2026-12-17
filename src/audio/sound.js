@@ -47,14 +47,26 @@ export function initAudio() {
   }
   music = new Music(ctx, musicBus);
   if (pendingTrack) music.play(pendingTrack);
-  for (const { file } of Object.values(TRACKS)) loadAudio(ctx, file).catch(() => {}); // so a track starts on cue
+  for (const name of ready) loadTrack(name);
   return ctx;
+}
+
+// Load a track ahead of time, so it starts on cue: the menu's with the page, the battle's once a
+// match is being set up.
+const ready = new Set();
+const loadTrack = (name) => (ctx ? loadAudio(ctx, TRACKS[name].file) : fetchAudio(TRACKS[name].file, { priority: 'low' })).catch(() => {});
+export function prepareMusic(name) {
+  if (ready.has(name)) return;
+  ready.add(name);
+  loadTrack(name);
 }
 
 // Unlock on the first interaction anywhere; UI buttons also get a click sound.
 if (typeof window !== 'undefined') {
   for (const [file] of Object.values(SAMPLES)) fetchAudio(file).catch(() => {});
-  for (const { file } of Object.values(TRACKS)) fetchAudio(file).catch(() => {});
+  // The menu music can't start before the first tap, so it waits for the game itself to load.
+  if (document.readyState === 'complete') prepareMusic('menu');
+  else window.addEventListener('load', () => prepareMusic('menu'), { once: true });
   const unlock = () => initAudio();
   window.addEventListener('pointerdown', unlock);
   window.addEventListener('touchend', unlock); // what iOS Safari counts as a tap for starting audio

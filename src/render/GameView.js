@@ -1,4 +1,5 @@
 import { render } from '../game/render.js';
+import { autoRes } from './autoRes.js';
 import { displayPrefs } from './prefs.js';
 
 // The game's drawing surface inside a host element. Draws with the Canvas 2D renderer
@@ -26,6 +27,7 @@ export class GameView {
     this.pending = pixi; // PixiJS renderer requested and still starting
     this.disposed = false;
     this.setKind('2d');
+    autoRes.reset(performance.now());
     if (pixi) {
       import('./pixi/PixiGameRenderer.js')
         .then(({ PixiGameRenderer }) => PixiGameRenderer.create(host))
@@ -59,10 +61,13 @@ export class GameView {
   render(world, opts) {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
-    // resolution capped by Settings → Visual effects
-    const dpr = Math.min(window.devicePixelRatio || 1, displayPrefs().tier.maxDpr);
+    // resolution capped by Settings → Visual effects, and lowered while frames run slow (autoRes.js)
+    const prefs = displayPrefs();
+    const full = Math.min(window.devicePixelRatio || 1, prefs.tier.maxDpr);
+    const share = autoRes.frame(performance.now());
+    const dpr = prefs.autoRes ? full * share : full;
     if (this.pixi) {
-      try { this.pixi.render(world, w, h, dpr, opts); return; } catch (err) { console.warn(err); this.fallback(`PixiJS frame failed (${err?.message ?? err})`); }
+      try { this.pixi.render(world, w, h, dpr, opts, full); return; } catch (err) { console.warn(err); this.fallback(`PixiJS frame failed (${err?.message ?? err})`); }
     }
     const cw = Math.round(w * dpr), ch = Math.round(h * dpr);
     if (this.canvas.width !== cw || this.canvas.height !== ch) { this.canvas.width = cw; this.canvas.height = ch; }

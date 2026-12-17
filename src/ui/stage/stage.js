@@ -3,8 +3,10 @@ import { Announcer } from './announcer.js';
 import { Hud } from './hud.js';
 import { makeTextures } from './kit.js';
 
-// The PixiJS UI stage: one transparent full-screen canvas that the current screen hosts behind its
-// DOM controls (StageMount.jsx moves it between screens). It draws the in-game HUD plates and the
+// The PixiJS UI stage: one transparent canvas that the current screen hosts behind its
+// DOM controls (StageMount.jsx moves it between screens). It only covers what it shows: the strip
+// with the plates during a match, the whole screen for a match call, and nothing otherwise (a clear
+// full-screen canvas still costs the GPU several ms a frame). It draws the in-game HUD plates and the
 // match announcer; buttons, inputs and text stay in the DOM. Everything is optional: until Pixi is
 // ready (or without WebGL) the game falls back to the DOM HUD.
 
@@ -33,11 +35,13 @@ export function initStage() {
     await Promise.race([fonts, new Promise((r) => setTimeout(r, 2000))]).catch(() => {});
     const a = new PIXI.Application();
     await a.init({
-      backgroundAlpha: 0, resizeTo: window, antialias: true, preference: 'webgl',
+      backgroundAlpha: 0, width: 1, height: 1, antialias: true, preference: 'webgl',
       resolution: Math.min(2, window.devicePixelRatio || 1), autoDensity: true,
     });
     a.canvas.className = 'ui-stage';
     a.canvas.setAttribute('aria-hidden', 'true');
+    a.canvas.style.display = 'none';
+    a.ticker.remove(a.render, a); // rendered below, when there is something to show
     const tex = makeTextures(PIXI);
     hud = new Hud(PIXI, tex);
     announcer = new Announcer(PIXI, tex, reduced);
@@ -46,9 +50,11 @@ export function initStage() {
     a.ticker.add((tk) => {
       const dt = Math.min(0.05, tk.deltaMS / 1000);
       time += dt;
-      const { width: w, height: h } = a.screen;
+      const w = window.innerWidth, h = window.innerHeight;
       hud.update(dt, w, h, time);
       announcer.update(dt, w, h);
+      const full = announcer.active;
+      show(a, full || hud.plates.length ? { w, y: full ? 0 : hud.strip.y, h: full ? h : hud.strip.h } : null);
     });
     app = a;
     if (host) host.appendChild(a.canvas);
@@ -56,6 +62,18 @@ export function initStage() {
     announcer.setResults(want.results);
     for (const fn of listeners) fn();
   }).catch((err) => { failed = true; console.warn('[stage] PixiJS UI stage disabled', err); for (const fn of listeners) fn(); });
+}
+
+// Show the canvas over one band of the screen (null: hide it), and draw it.
+function show(a, box) {
+  const { canvas: cv, renderer: r, stage } = a;
+  const display = box && host ? 'block' : 'none';
+  if (cv.style.display !== display) cv.style.display = display;
+  if (display === 'none') return;
+  const res = Math.min(2, window.devicePixelRatio || 1);
+  if (r.width !== box.w || r.height !== box.h || r.resolution !== res) r.resize(box.w, box.h, res);
+  if (stage.y !== -box.y || !cv.style.top) { stage.y = -box.y; cv.style.top = `${box.y}px`; }
+  a.render();
 }
 
 // Host the canvas in a screen's mount element (the last mounted screen wins).

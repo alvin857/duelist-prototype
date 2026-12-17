@@ -29,6 +29,7 @@ function make(settings) {
   const effects = EFFECT_LEVELS.includes(settings.Effects) ? settings.Effects : 'high';
   const uiScale = Number.isFinite(settings.UiScale) ? Math.min(1.5, Math.max(0.75, settings.UiScale)) : 1;
   return {
+    autoRes: settings.AutoResolution !== false,
     shake: settings.ScreenShake === true, effects, tier: TIERS[effects],
     calm: settings.ReduceFlashing === true, numbers: settings.DamageNumbers !== false, uiScale,
   };

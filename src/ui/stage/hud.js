@@ -31,6 +31,7 @@ export class Hud {
     this.container = new PIXI.Container();
     this.plates = [];
     this.src = null;
+    this.strip = { y: 0, h: 1 }; // the rows of the screen the plates and their glows take up
     this.icons = new Map();
   }
 
@@ -78,6 +79,8 @@ export class Hud {
     const shortScreen = top && h < 500 && w > h;
     const s = Math.min(Math.min(1, shortScreen ? h / 800 : h / 520) * u, (colW - GAP) / PW, u);
     const plateY = safe.top + (top ? (shortScreen && n <= 2 ? 8 : shortScreen ? 54 : 66) : h - (PH + 14) * s);
+    const y0 = Math.max(0, Math.floor(plateY - 40 * s)), y1 = Math.min(h, Math.ceil(plateY + (PH + 40) * s));
+    this.strip = { y: y0, h: Math.max(1, y1 - y0) };
     const plateX = (i) => safe.left + EDGE + colW * (i + 0.5) - (PW * s) / 2;
 
     const goal = src.goal?.() ?? 0;

@@ -1,6 +1,6 @@
 import { ARENA_SCALE as A } from '../../game/constants.js';
 import { drawPlatformArt } from '../../game/render.js';
-import { VectorLayer } from './vector.js';
+import { UNIT, VectorLayer } from './vector.js';
 
 // Native platform layer: one sprite per platform in world units, following the live platform
 // state every frame (moving platforms from their kinematic bodies via platformView, crumbling
@@ -72,8 +72,8 @@ export class PlatformLayer {
     const vec = this.vec;
     if (this.vectorOff || !this.items.some((it) => it.dynamic)) { vec.container.visible = false; return false; }
     const css = pxPerUnit / res; // CSS px per map unit
-    const c = vec.begin(0, 0, res);
-    c.setTransform(css, 0, 0, css, 0, 0);
+    const c = vec.begin(0, 0, res, css / UNIT);
+    c.setTransform(UNIT, 0, 0, UNIT, 0, 0);
     c.lineCap = 'round'; c.lineJoin = 'round';
     try {
       f.map.platformView.forEach((p, i) => {
@@ -91,8 +91,8 @@ export class PlatformLayer {
       vec.container.visible = false;
       return false;
     }
-    // map units × css → world units
-    vec.container.scale.set(A / css);
+    // map units × UNIT → world units
+    vec.container.scale.set(A / UNIT);
     return true;
   }
 

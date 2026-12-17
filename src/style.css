@@ -365,7 +365,7 @@ html.lefty .touch-controls.arcade.right { right: auto; left: 24px; flex-directio
 /* PixiJS stage: inside each screen, behind its DOM content (over the CPU battle on the menu, over
    the game canvas and under the DOM HUD in a match). */
 .stage-mount { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
-.stage-mount > canvas { display: block; width: 100% !important; height: 100% !important; }
+.stage-mount > canvas { position: absolute; left: 0; }
 .game > .stage-mount { z-index: auto; }
 body { background: radial-gradient(ellipse at 50% 58%, #2f7fcc 0%, #1c4f93 45%, #0a1838 100%); }
 

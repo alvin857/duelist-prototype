@@ -4,7 +4,7 @@
 const AUDIO_DIR = `${import.meta.env.BASE_URL}audio/`;
 
 // gain evens out how loud the files are mastered (ingame.mp3 is about 10 dB louder).
-// loopEnd is the last full bar in seconds: ingame.mp3 runs on into almost 4 s of silence.
+// loopEnd is the last full bar in seconds: ingame.mp3 runs on a little past it.
 export const TRACKS = {
   menu: { file: 'menus.mp3', gain: 0.7, loopEnd: 76.8 },
   battle: { file: 'ingame.mp3', gain: 0.22, loopEnd: 99.2 },
@@ -14,8 +14,8 @@ const bytes = new Map();
 const decoded = new Map();
 
 // Downloading needs no user gesture, so it can start with the page: sounds are ready for the first tap.
-export function fetchAudio(file) {
-  if (!bytes.has(file)) bytes.set(file, fetch(AUDIO_DIR + file).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(file)))));
+export function fetchAudio(file, opts) {
+  if (!bytes.has(file)) bytes.set(file, fetch(AUDIO_DIR + file, opts).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(file)))));
   return bytes.get(file);
 }
 

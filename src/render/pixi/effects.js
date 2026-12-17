@@ -14,7 +14,7 @@ import { clawShape, fistShape, quakePath, showNumber } from '../../game/render.j
 const OUTLINE = 0x141826;
 const FONT = "'Lilita One', 'Arial Rounded MT Bold', sans-serif";
 const FS = 96; // px the texts are rasterised at (then scaled to world units)
-const K = 64; // graphics built ×K and shown at 1/K (smooth circles at world scale)
+const K = 12; // graphics built ×K and shown at 1/K (smooth circles at world scale)
 
 // Centre a Text vertically the way canvas textBaseline 'middle' does. PixiJS draws the first
 // line's alphabetic baseline at padding + stroke / 2 + its measured ascent; the canvas offset

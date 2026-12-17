@@ -12,7 +12,7 @@ import { ParticleLayer } from './particles.js';
 import { PlatformLayer } from './platforms.js';
 import { displayPrefs } from '../prefs.js';
 import { FighterShadowLayer } from './shadows.js';
-import { VectorLayer } from './vector.js';
+import { UNIT, VectorLayer } from './vector.js';
 
 // PixiJS game renderer. Reads the same world view as the Canvas 2D renderer (render.js): the
 // engine, the online RemoteWorld, or an interpolated view of either (src/render/interp.js), and
@@ -125,7 +125,9 @@ export class PixiGameRenderer {
     app.stage.addChild(this.back.sprite, this.skyVec.container, this.backVec.container, this.world, this.under.sprite, this.world2, this.front.sprite, this.frontVec.container, this.world3, this.overlay.container);
   }
 
-  render(world, w, h, dpr, opts = {}) {
+  // full: the resolution before it is lowered automatically (autoRes.js); glows keep the size they
+  // have at that one.
+  render(world, w, h, dpr, opts = {}, full = dpr) {
     if (this.lost) return;
     const r = this.app.renderer;
     const res = Math.min(2, dpr);
@@ -135,11 +137,14 @@ export class PixiGameRenderer {
     const f = beginFrame(world, w, h);
     const tier = displayPrefs().tier;
     if (this.arena !== f.map.arena) { this.arena = f.map.arena; this.vectorOff = {}; }
-    for (const v of [this.skyVec, this.backVec, this.frontVec, this.platforms.vec]) v.glows = tier.mapGlow;
+    for (const v of [this.skyVec, this.backVec, this.frontVec, this.platforms.vec]) { v.glows = tier.mapGlow; v.glowDpr = full; }
+    // The world layers are drawn without the camera, which their container has instead: that way their
+    // scenery is the same every frame and can be reused (vector.js).
+    const still = { ...f, w: 0, h: 0, sx: 0, sy: 0, cv: { x: 0, y: 0 }, scale: UNIT };
     // sky, then decor + back ambient (native vector art; both on the Canvas 2D bridge if either
     // needs it, keeping their order)
     const native = this.vector('sky', this.skyVec, (v) => drawSkyLayer(v, f, 1), w, h, res)
-      && this.vector('back', this.backVec, (v) => drawBackDecor(v, f, 1), w, h, res);
+      && this.vector('back', this.backVec, (v) => drawBackDecor(v, still, 1), w, h, res, f);
     if (native) this.skyDepth(f, tier.skyDepth);
     else {
       this.vectorOff.sky ??= this.vectorOff.back;
@@ -175,7 +180,7 @@ export class PixiGameRenderer {
     };
     for (const e of direct) e.draw(bridge(), fxArt);
     const mapFront = (c) => { drawMapFront(c, f); drawAmbientFront(c, f); };
-    if (!this.vector('front', this.frontVec, (v) => { worldTransform(v, f, 1); mapFront(v); }, w, h, res)) mapFront(bridge());
+    if (!this.vector('front', this.frontVec, (v) => { worldTransform(v, still, 1); mapFront(v); }, w, h, res, f)) mapFront(bridge());
     this.front.end(w, h);
     // effects, particles, shields, numbers, overlay: native
     this.effects.sync(world);
@@ -212,9 +217,13 @@ export class PixiGameRenderer {
 
   // Draw a layer as native vector art. Returns false (layer hidden) if it is on Canvas 2D for this
   // arena, or the art just used something the vector layer can't draw.
-  vector(name, layer, draw, w, h, res) {
+  // f: the frame, for a layer drawn in world units (× UNIT) under the camera.
+  vector(name, layer, draw, w, h, res, f = null) {
     if (!this.vectorOff[name]) {
-      const v = layer.begin(w, h, res);
+      const s = f ? f.scale / UNIT : 1;
+      if (f) { layer.container.scale.set(s); layer.container.position.set(w / 2 + f.sx - f.cv.x * f.scale, h * 0.58 + f.sy + f.cv.y * f.scale); }
+      const mid = f ? f.cv.x * UNIT : 0, half = f ? (w / 2 + 8) / s : 0; // (8 px to spare for screen shake)
+      const v = layer.begin(w, h, res, s, f && !f.sx ? [mid - half, mid + half] : null);
       try { draw(v); } catch (err) { layer.unsupported(`error: ${err?.message ?? err}`); }
       if (layer.end()) return true;
       this.vectorOff[name] = layer.bad;

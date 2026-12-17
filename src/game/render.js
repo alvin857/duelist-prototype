@@ -83,8 +83,11 @@ export function beginFrame(engine, w, h) {
     detail: prefs.tier.ambient,
   };
   const view = { x0: (cv.x - span) / A, x1: (cv.x + span) / A };
+  // what's actually on screen, for art drawn right across it (view is wider: ambient art is spread over it)
+  const half = w / 2 / scale + 1;
+  const screenView = { x0: Math.floor(((cv.x - half) / A) * 2) / 2, x1: Math.ceil(((cv.x + half) / A) * 2) / 2 };
   return {
-    engine, art, theme, w, h, cv, span, scale, map, view,
+    engine, art, theme, w, h, cv, span, scale, map, view, screenView,
     // One shake offset per frame, shared by every phase.
     sx: shake ? (Math.random() - 0.5) * shake : 0, sy: shake ? (Math.random() - 0.5) * shake : 0,
   };
@@ -204,13 +207,13 @@ export function drawFrontEntities(ctx, f) {
 
 // Map foreground and the hazard (water / lava band, or the sudden-death field).
 export function drawMapFront(ctx, f) {
-  const { art, theme, map, view } = f;
+  const { art, theme, map, view, screenView } = f;
   ctx.save();
   ctx.scale(A, A);
   if (art?.front) art.front(ctx, map, view);
   if (art?.drawHazard) art.drawHazard(ctx, map, view);
-  else if (theme.hazard) drawHazard(ctx, map, theme.hazard, view);
-  else if (map.hazardY > map.arena.deathY + 0.05) drawRisingField(ctx, map, view, art?.rise ?? '#ff3c5a');
+  else if (theme.hazard) drawHazard(ctx, map, theme.hazard, screenView);
+  else if (map.hazardY > map.arena.deathY + 0.05) drawRisingField(ctx, map, screenView, art?.rise ?? '#ff3c5a');
   if (art?.afterHazard) art.afterHazard(ctx, map, view);
   ctx.restore();
 }
@@ -495,7 +498,7 @@ function drawHazard(ctx, engine, hz, view) {
   ctx.strokeStyle = hz.foam;
   ctx.lineWidth = 0.08;
   ctx.globalAlpha = 0.7;
-  for (let x = view.x0 + ((t * 2) % 3); x < view.x1; x += 3) {
+  for (let x = Math.floor(view.x0 / 3) * 3 - 3 + ((t * 2) % 3); x < view.x1; x += 3) {
     const y = wave(x, 0.25, 0.7, 2.2) - 0.7;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 1.2, y); ctx.stroke();
   }

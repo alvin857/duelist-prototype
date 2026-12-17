@@ -242,6 +242,24 @@ Three panels, edge to edge: a testing range, the bench (the weapon's moves) and 
 - `src/ui/WeaponBrowser.jsx` / `lockers.css`: the locker wall, shared with the weapon picker and the
   shop. Its filters start shut in a drawer that slides open.
 
+## Performance (v38)
+Most of a frame is GPU time on high-resolution screens, and building geometry on slow processors.
+- Map glows (`shadowBlur` in the vector layer, `src/render/pixi/vector.js`) are geometry, not blur
+  filters: a gradient square for circles, a few fainter outlines for other shapes.
+- The vector layers reuse scenery: shapes are collected each frame, and runs that haven't changed keep
+  their Graphics (see Reuse in `vector.js`). The world layers are drawn without the camera, which their
+  container has instead. Art that only scrolls should `ctx.translate` (like `ridge` in `mapArt.js`) so
+  its points stay the same; changing shapes off the sides of the screen are skipped.
+- Pixi picks joint and circle detail from a Graphics' own units: the `K` / `UNIT` scales (12–16) are
+  smooth at any zoom, and higher ones only add triangles.
+- The UI stage canvas (`src/ui/stage/stage.js`) covers only the plates' strip, the whole screen during a
+  match call, and is hidden when empty: even a clear full-screen canvas costs GPU time.
+- `src/render/autoRes.js`: automatic resolution, shared by every game view. It lowers the drawing
+  resolution while frames run slow, and goes back if that doesn't help (slow processor, or a browser
+  saving battery at 30 fps). Glows keep their size (`full` in `PixiGameRenderer.render`).
+- Music: `prepareMusic` loads the battle track from the setup and online screens on. Both tracks are
+  128 kbps MP3s; the 256 kbps ones are in git history before v38.
+
 ## Fitting room (v37, the Skins screen)
 The locker room's layout for cosmetics: a fitting room, the outfit's slots, the wardrobe.
 - `src/game/fitting.js`: `Fitting`, an Engine with one fighter and no rounds (`endless`). `showOff(slot)`

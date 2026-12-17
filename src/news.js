@@ -75,6 +75,15 @@ export const NEWS = [
 // CHANGES: newest first, [version, summary, details?]. The main menu and the changelog show the summary
 // (keep it short); details, [[heading, [bullet points]], ...], are listed in the changelog only.
 export const CHANGES = [
+  ['v38', 'Runs smoother: lighter graphics on phones, tablets and laptops, and a smaller download.', [
+    ['Performance', [
+      'Matches run closer to 60 frames a second on budget phones, tablets and Chromebooks.',
+      'Glowing maps such as Volcano, Space and Graveyard are much easier on your device, and look the same.',
+      'Menus and the match HUD use less power.',
+      'Automatic resolution: if the game runs slowly, it draws a little softer until it’s smooth again. Turn it off in Settings → Video.',
+      'The first load downloads less than half as much: smaller music files, and battle music loads when you set up a match.',
+    ]],
+  ]],
   ['v37', 'The Garden set: six new weapons and a new Shovel. Try any weapon or skin in the new locker room and fitting room. Smarter CPU players, cleaner melee and a smoother camera.', [
     ['New: the Garden set', [
       'Seed: plant healing Sunflowers and biting Snapdragons.',

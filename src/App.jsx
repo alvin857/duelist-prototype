@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { accountNow, canEarn, endMatch, isAdmin, keepInvite, startMatch as openMatch, useAccount } from './account/account.js';
-import { playMusic, setVolumes } from './audio/sound.js';
+import { playMusic, prepareMusic, setVolumes } from './audio/sound.js';
 import GameCanvas from './GameCanvas.jsx';
 import { DEFAULT_SETTINGS } from './game/constants.js';
 import { COLORS } from './game/engine.js';
@@ -132,6 +132,7 @@ export default function App() {
   // Scene music (in a match, the battle track starts with the first round's event).
   useEffect(() => {
     if (screen !== 'game') playMusic('menu');
+    if (screen === 'setup' || screen === 'online') prepareMusic('battle');
   }, [screen]);
 
   // Drifting UI motes on the menu screens (the Pixi overlay in uiParticles.js).
