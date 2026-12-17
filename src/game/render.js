@@ -37,7 +37,8 @@ export function worldToScreen(engine, p) {
 
 // opts.local: indices of players controlled on this screen (ability panels, YOU / P1 markers),
 // opts.plates: the stage HUD is up (skip the 2D ability panel),
-// opts.names: name tags (default on), opts.tags: overhead tags at all (off for map previews).
+// opts.names: name tags (default on), opts.tags: overhead tags at all (off for map previews;
+// 'emotes': just the emote bubbles).
 export function render(ctx, engine, w, h, dpr, opts = {}) {
   const f = beginFrame(engine, w, h);
   drawBack(ctx, f, dpr);
@@ -228,7 +229,8 @@ export function drawScreenOverlay(ctx, f, dpr, opts = {}) {
   const { engine, w, h } = f;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // Overhead tags (names on by default; the menu backdrop turns them off) and your marker.
-  if (opts.tags !== false) {
+  if (opts.tags === 'emotes') engine.players.forEach((p) => drawTag(ctx, engine, p, null, false, true));
+  else if (opts.tags !== false) {
     const names = opts.names ?? true;
     engine.players.forEach((p, i) => drawTag(ctx, engine, p, tagLabel(i, opts.local, opts.allies), names));
   }
@@ -1057,7 +1059,7 @@ function drawShieldRing(ctx, p) {
 // HP bar (src/render/hpBar.js: drains with a drag, flashes and shakes on hits), the special recharge bar, and jump /
 // shield charge. Fighters played on this screen get a bobbing pointer ("YOU", or P1 / P2).
 const TAG_FONT = "'Lilita One', 'Arial Rounded MT Bold', sans-serif";
-function drawTag(ctx, engine, p, label, names) {
+function drawTag(ctx, engine, p, label, names, emotesOnly = false) {
   if (!p.alive) return;
   const hd = p.headPos;
   const s = worldToScreen(engine, { x: hd.x, y: hd.y + p.parts.head.def.radius * hatTop(p) * (p.drawScale ?? 1) });
@@ -1065,6 +1067,7 @@ function drawTag(ctx, engine, p, label, names) {
   const w = 58, h = 7;
   const x = Math.round(s.x - w / 2), y = Math.round(s.y - 18);
   ctx.save();
+  if (!emotesOnly) {
   const bar = hpBarParts(p, w, h); // v27: drag, flash, shake, chips (src/render/hpBar.js)
   const bx = x + bar.dx, by = y + bar.dy;
   if (bar.low) { ctx.globalAlpha = 0.35 + 0.5 * bar.pulse; ctx.fillStyle = '#ff3a3a'; ctx.fillRect(bx - 2, by - 2, w + 4, h + 4); ctx.globalAlpha = 1; ctx.fillStyle = OUTLINE; ctx.fillRect(bx - 1, by - 1, w + 2, h + 2); }
@@ -1077,6 +1080,7 @@ function drawTag(ctx, engine, p, label, names) {
   ctx.fillStyle = p.readyColor ?? '#a8893a'; ctx.fillRect(x, y + h + 2, w * charge, 3);
   if (p.jumpCharge > 0) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y - 6, w * p.jumpChargeRatio, 3); }
   if (p.shieldCharge > 0) { ctx.fillStyle = '#7fe8ff'; ctx.fillRect(x, y - 6, w * p.shieldCharge, 3); }
+  }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.lineJoin = 'round';

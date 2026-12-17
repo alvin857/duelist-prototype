@@ -1,0 +1,153 @@
+/* Live preview setup screens (v37, experimental): the preview across the top, the options below. */
+.screen.lv { padding: 0; overflow-x: hidden; background: #0b4ea8; }
+.lv-view { position: relative; flex: 1 1 0; min-height: 340px; width: 100%; overflow: hidden; background: #0b4ea8; }
+.lv-demo, .lv-demo .game-view { position: absolute; inset: 0; }
+.lv-demo canvas { width: 100%; height: 100%; display: block; }
+/* darkened top and bottom so the text over it reads */
+.lv-demo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(4, 22, 62, 0.75), rgba(4, 22, 62, 0) 30%, rgba(4, 22, 62, 0) 60%, rgba(4, 22, 62, 0.8)); }
+.lv .sl-top { position: relative; z-index: 2; padding: calc(16px + var(--sat)) calc(28px + var(--sar)) 6px calc(28px + var(--sal)); }
+.lv .sl-back { background: rgba(6, 34, 92, 0.7); }
+
+.lv-arena { position: absolute; left: 50%; top: calc(14px + var(--sat)); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; }
+.lv-arena .sl-btn, .lv-view .sl-btn.small { background: rgba(6, 34, 92, 0.75); }
+.lv-arena .sl-btn:hover:not(:disabled) { background: rgba(26, 70, 150, 0.95); }
+.lv-arena .sl-btn.toggle.on { background: var(--sl-gold); }
+.lv-arena-name { width: 190px; text-align: center; text-shadow: 0 2px 4px rgba(0, 20, 60, 0.8); }
+.lv-arena-name h2 { margin: 0; font: 800 23px/1.1 var(--sl-display); }
+.lv-arena-name span { font: 700 12px var(--sl-display); color: var(--sl-gold); }
+
+.lv-names { position: absolute; z-index: 2; left: calc(28px + var(--sal)); right: calc(28px + var(--sar)); bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lv-names em { font: 900 40px/1 var(--sl-display); font-style: normal; color: var(--sl-gold); text-shadow: 0 3px 0 rgba(0, 30, 80, 0.7); }
+.lv-name { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 0; border: 0; background: none; color: #fff; text-align: left; border-radius: 12px; }
+.lv-name.right { flex-direction: row-reverse; text-align: right; }
+.lv-name-art { flex: none; width: 110px; height: 84px; transition: transform 0.15s; }
+.lv-name-art > * { width: 100%; height: 100%; }
+.lv-name:hover:not(:disabled) .lv-name-art { transform: scale(1.08); }
+.lv-name-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; text-shadow: 0 2px 5px rgba(0, 20, 60, 0.85); }
+.lv-name-text i { font: 700 15px var(--sl-display); font-style: normal; color: color-mix(in srgb, var(--team) 55%, white); }
+.lv-name-text b { font: 800 34px/1 var(--sl-display); }
+.lv-ladder { position: absolute; z-index: 2; left: 50%; top: calc(84px + var(--sat)); transform: translateX(-50%); display: flex; gap: 4px; padding: 5px 8px; border-radius: 10px; background: rgba(6, 34, 92, 0.75); }
+.lv-ladder span { width: 36px; height: 32px; }
+.lv-ladder canvas { width: 100%; height: 100%; }
+
+/* Options */
+.lv-panel {
+  flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px) minmax(0, 1fr); grid-template-areas: 'p1 go p2'; gap: 14px 28px; align-items: center;
+  padding: 16px max(calc(28px + var(--sar)), calc((100% - 1440px) / 2)) calc(18px + var(--sab)) max(calc(28px + var(--sal)), calc((100% - 1440px) / 2));
+  background: linear-gradient(180deg, #1a74d6, #0b4ea8); border-top: 3px solid #46bcff;
+}
+.lv-group { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.lv-group.go { align-items: center; gap: 10px; }
+.lv-row { display: flex; gap: 6px; align-items: stretch; }
+.lv-row > .sl-btn:not(.icon) { flex: 1 1 auto; min-width: 0; padding: 0 10px; white-space: nowrap; }
+.lv-row > .sl-btn.icon { flex: none; width: 40px; }
+.lv .sl-btn.toggle.on { background: var(--sl-gold); }
+.lv-field { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.lv-field .sl-label { min-height: 16px; }
+.lv .lv-panel .sl-label { color: #d9ebff; }
+.lv-panel .sl-seg { background: rgba(0, 25, 70, 0.45); }
+.lv-panel .sl-seg button { padding: 0 6px; color: #d9ebff; white-space: nowrap; }
+.lv-panel .sl-seg button.on { color: #06214f; background: var(--sl-gold); }
+.lv-rules-btn { width: 100%; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv .sl-ready { width: 100%; min-width: 0; flex: none; }
+.lv .sl-ready:disabled { opacity: 0.45; }
+.lv-group.go .sl-note { margin: 0; color: #fff; text-align: center; }
+.lv-group.go .sl-note.warn { width: 100%; padding: 6px 12px; border-radius: 10px; color: #ffd6e4; background: rgba(6, 34, 92, 0.85); }
+.lv-group.go .sl-note.soon { font: 800 22px var(--sl-display); color: var(--sl-gold); }
+.lv-hint.lv-hint { margin: 0; color: #d9ebff; }
+.lv-code .online-code { min-height: 44px; flex: 1 1 0; width: 0; }
+.lv-code > .sl-btn { flex: 0 0 100px; min-height: 44px; }
+
+/* Online menu: the lobbies over the preview */
+.lv-lobbies { position: absolute; z-index: 1; inset: calc(76px + var(--sat)) 0 0; display: flex; flex-direction: column; padding: 8px 28px 18px; overflow-y: auto; }
+.lv-online .lv-demo::after { background: rgba(6, 40, 110, 0.6); }
+.lv-lobbies .sl-panel { width: 100%; max-width: 820px; margin: 0 auto; padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.lv-lobbies .lobby-list { max-height: none; }
+.lv-lobbies .lobby-row { background: rgba(6, 34, 92, 0.8); }
+.lv-lobbies .sl-label { color: #fff; font-size: 15px; }
+.lv-lobbies:not(:has(.lobby-row)) .sl-panel { margin: auto; text-align: center; }
+.lv-lobbies:not(:has(.lobby-row)) .sl-panel > .sl-label { justify-content: center; font-size: 26px; }
+.lv-lobbies:not(:has(.lobby-row)) .sl-note { font-size: 16px; color: #e6f1ff; }
+
+/* Lobby: the fighters along the bottom of the preview */
+.lv-slots { position: absolute; z-index: 2; left: calc(28px + var(--sal)); right: calc(28px + var(--sar)); bottom: 16px; max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.lv-slots.teams { grid-template-columns: 1fr 1fr; gap: 20px; }
+.lv-side > header { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-bottom: 4px; }
+.lv-side > header b { font: 800 18px var(--sl-display); color: color-mix(in srgb, var(--team) 55%, white); text-shadow: 0 2px 4px rgba(0, 20, 60, 0.9); }
+.lv-side > div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.lv-slot { position: relative; min-width: 0; height: 160px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; padding: 8px; color: #fff; border: 2px solid color-mix(in srgb, var(--team) 70%, transparent); border-radius: 14px; background: rgba(6, 34, 92, 0.78); }
+.lv-slot.me { border-color: var(--sl-gold); }
+button.lv-slot:hover { background: rgba(26, 70, 150, 0.9); }
+.lv-slot-art { flex: 1; min-height: 0; width: 100%; max-width: 110px; overflow: hidden; }
+.lv-slot-art > * { width: 100%; height: 100%; }
+.lv-slot-art .dice-spin { width: auto; height: 80%; }
+.lv-slot-name { max-width: 100%; display: flex; align-items: center; gap: 6px; }
+.lv-slot-name b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 15px var(--sl-display); }
+.lv-slot-sub { font: 600 12px var(--sl-display); color: #dbe6ff; }
+.lv-slot-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; min-height: 16px; font: 700 11px var(--sl-display); }
+.lv-slot-tags > i { padding: 1px 6px; border-radius: 4px; background: var(--sl-gold); color: #06214f; font-style: normal; }
+.lv-slot.empty { justify-content: center; border: 2px dashed rgba(140, 200, 255, 0.5); background: rgba(6, 34, 92, 0.55); }
+.lv-slot.empty b { font: 800 30px/1 var(--sl-display); } .lv-slot.empty span { font: 700 14px var(--sl-display); }
+
+/* One-time "no coins" popup (NoCoins.jsx, both looks) */
+.nocoins-art { display: grid; place-items: center; position: relative; }
+.nocoins-art::after { content: ''; position: absolute; width: 84px; height: 8px; border-radius: 4px; background: #ff3b5c; transform: rotate(-38deg); }
+.nocoins .sl-note { font-size: 14px; line-height: 1.45; text-align: center; }
+.nocoins .sl-btn:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
+
+@media (max-width: 1180px) {
+  .lv-panel { grid-template-columns: minmax(0, 1fr) 230px minmax(0, 1fr); gap: 12px 16px; }
+  .lv-row { gap: 4px; } .lv-row > .sl-btn.icon { width: 34px; } .lv-row > .sl-btn:not(.icon) { padding: 0 5px; font-size: 14px; }
+}
+@media (max-width: 1000px) {
+  .lv-panel { grid-template-columns: 1fr 1fr; grid-template-areas: 'go go' 'p1 p2'; gap: 12px 16px; align-items: start; }
+  .lv .sl-ready { width: min(380px, 100%); }
+  .lv-row { flex-wrap: wrap; }
+  .lv-arena { position: static; transform: none; margin-left: auto; }
+}
+@media (max-width: 760px) {
+  .lv .sl-top { flex-wrap: wrap; gap: 8px 12px; padding: calc(10px + var(--sat)) 12px 0; }
+  .lv-arena { width: 100%; justify-content: center; order: 5; }
+  .lv-arena-name { flex: 1 1 0; width: auto; min-width: 0; } .lv-arena-name h2 { font-size: 18px; } .lv-arena-name span { font-size: 11px; }
+  .lv-view { min-height: 350px; }
+  .lv-names { left: 12px; right: 12px; bottom: 8px; } .lv-names em { font-size: 24px; }
+  .lv-name { gap: 4px; flex-direction: column; align-items: flex-start; } .lv-name.right { flex-direction: column; align-items: flex-end; }
+  .lv-name-art { width: 74px; height: 54px; } .lv-name-text b { font-size: 22px; }
+  .lv-ladder { top: calc(128px + var(--sat)); } .lv-ladder span { width: 26px; height: 24px; }
+  .lv-panel { padding: 12px 12px calc(14px + var(--sab)); }
+  .lv-field { flex: 1 1 100%; }
+  .lv-lobbies { padding: 8px 12px; }
+  .lv-lobby .lv-view { min-height: 440px; } .lv-slots { left: 12px; right: 12px; grid-template-columns: 1fr 1fr; gap: 6px; } .lv-slots.teams { grid-template-columns: 1fr; gap: 2px; } .lv-slot { height: 120px; } .lv-slots.teams .lv-slot { height: 100px; }
+  .lv-slot-name > :not(b):not(.level-badge) { display: none; }
+}
+@media (max-width: 480px) {
+  .lv-weapon { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .lv-weapon > .sl-btn.sl-btn { width: auto; grid-column: span 3; } .lv-weapon > .lv-change.lv-change { grid-column: span 6; }
+  .lv-weapon > .sl-btn:nth-child(5) { grid-column: span 5; } .lv-weapon > .sl-btn:nth-child(6) { grid-column: span 4; }
+  .lv-lobby .lv-panel { grid-template-columns: 1fr; grid-template-areas: 'go' 'p1' 'p2'; }
+  .lv-online .lv-panel { grid-template-columns: 1fr; grid-template-areas: 'go' 'p1' 'p2'; }
+}
+
+/* Phone on its side */
+@media (orientation: landscape) and (max-height: 540px) and (pointer: coarse), (orientation: landscape) and (max-height: 400px) {
+  .lv-view, .lv-lobby .lv-view { min-height: 190px; }
+  .lv .sl-top { flex-wrap: nowrap; padding: calc(6px + var(--sat)) calc(12px + var(--sar)) 0 calc(12px + var(--sal)); gap: 10px; }
+  .lv-arena { position: static; transform: none; width: auto; order: 0; margin-left: auto; gap: 4px; } .lv-arena .sl-btn { min-height: 36px; }
+  .lv-arena-name { width: 112px; flex: none; } .lv-arena-name h2 { font-size: 15px; } .lv-arena-name span { display: none; }
+  .lv-names { bottom: 6px; left: calc(12px + var(--sal)); right: calc(12px + var(--sar)); } .lv-names em { font-size: 22px; }
+  .lv-name, .lv-name.right { gap: 8px; align-items: center; } .lv-name { flex-direction: row; } .lv-name.right { flex-direction: row-reverse; }
+  .lv-name-art { width: 56px; height: 42px; } .lv-name-text b { font-size: 19px; } .lv-name-text i { font-size: 11px; }
+  .lv-ladder { top: 54px; } .lv-ladder span { width: 26px; height: 24px; }
+  .lv-panel { grid-template-columns: minmax(0, 1fr) 176px minmax(0, 1fr); grid-template-areas: 'p1 go p2'; gap: 8px 12px; padding: 8px calc(12px + var(--sar)) calc(8px + var(--sab)) calc(12px + var(--sal)); align-items: center; }
+  .lv-group { gap: 6px; } .lv-group .sl-label, .lv-hint.lv-hint { display: none; }
+  .lv-row { flex-wrap: nowrap; gap: 4px; } .lv-row > .sl-btn, .lv-rules-btn { min-height: 36px; font-size: 12px; } .lv-row > .sl-btn:not(.icon) { padding: 0 4px; } .lv-row > .sl-btn.icon { width: 30px; }
+  .lv-field { flex: 1 1 auto; } .lv-field:last-child { flex: 0 1 38%; }
+  .lv-panel .sl-seg button { min-height: 32px; font-size: 12px; padding: 0 4px; }
+  .lv .sl-ready { width: 100%; height: 44px; padding: 0 8px; } .lv .sl-ready span { font-size: 20px; }
+  .lv-group.go { gap: 5px; } .lv-group.go .sl-note { font-size: 10px; line-height: 1.2; } .lv-group.go .sl-note.warn { padding: 4px 6px; } .lv-group.go .sl-note.soon { font-size: 14px; }
+  .lv-lobbies { inset: 48px 0 0; padding: 4px 12px; }
+  .lv-code .online-code, .lv-code > .sl-btn, .lv-online .sl-field input { min-height: 36px; } .lv-code .online-code { font-size: 16px; } .lv-code > .sl-btn { flex-basis: 70px; }
+  .lv-slots, .lv-slots.teams { left: 12px; right: 12px; bottom: 6px; gap: 6px; } .lv-slots { grid-template-columns: repeat(4, minmax(0, 1fr)); } .lv-slots.teams { grid-template-columns: 1fr 1fr; }
+  .lv-slot, .lv-slots.teams .lv-slot { height: 104px; padding: 4px; gap: 1px; } .lv-slots.teams .lv-slot { height: 92px; } .lv-slot-name b { font-size: 12px; } .lv-slot-sub { font-size: 10px; } .lv-slot-name > :not(b):not(.level-badge) { display: none; }
+  .lv-side > header { min-height: 24px; margin: 0; } .lv-side > header b { font-size: 14px; } .lv-side > header .sl-btn { min-height: 24px; }
+}

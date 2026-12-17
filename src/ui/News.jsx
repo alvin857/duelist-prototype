@@ -8,6 +8,8 @@ import StageMount from './stage/StageMount.jsx';
 const TABS = [['news', 'News'], ['changelog', 'Changelog']];
 const fmtDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 
+const Bullets = ({ items }) => <ul className="news-list">{items.map((t) => <li key={t}>{t}</li>)}</ul>;
+
 export default function News({ onBack, tab: startTab = 'news' }) {
   const [tab, setTab] = useState(startTab);
   useEffect(() => { if (tab === 'news') markNewsRead(); }, [tab]);
@@ -27,11 +29,19 @@ export default function News({ onBack, tab: startTab = 'news' }) {
             <span className="sl-kicker">{fmtDate(n.date)}{n.until && ` – ${fmtDate(n.until)}`}</span>
             <h2>{n.title}</h2>
             {[].concat(n.body ?? []).map((para, i) => <p key={i}>{para}</p>)}
+            {n.list && <Bullets items={n.list} />}
           </article>
         )) : <p className="sl-note shop-empty">No news yet. Check back soon!</p>)}
         {tab === 'changelog' && (
           <ol className="sl-panel news-log">
-            {CHANGES.map(([v, text]) => <li key={v}><b>{v}</b><span>{text}</span></li>)}
+            {CHANGES.map(([v, text, details]) => (
+              <li key={v}><b>{v}</b>
+                <div>
+                  <p>{text}</p>
+                  {details?.map(([title, items]) => <section key={title}><h3>{title}</h3><Bullets items={items} /></section>)}
+                </div>
+              </li>
+            ))}
           </ol>
         )}
       </main>

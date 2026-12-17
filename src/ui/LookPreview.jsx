@@ -11,6 +11,7 @@ import { drawStickman } from '../game/render.js';
 //   looks   { hat, cape, gloves, trail }
 //   focus   'hat' | 'gloves' | 'cape' | 'charm' | 'full': what the camera frames
 //   locked  black out the cosmetics
+//   bare    just the cosmetic, without the stickman (worn items only)
 //   animate idle breathing and a fluttering cape (detail views); otherwise drawn once
 //   v31: looks.pose strikes that victory pose; focus 'emote' / 'finisher' draws the emote bubble
 //   or the finisher burst instead of a stickman. color: the fighter's colour.
@@ -43,7 +44,7 @@ const POSES = {
 };
 
 // Pose angles; t (s) breathes it a little.
-function mannequin(looks, t = 0) {
+export function mannequin(looks, t = 0) {
   const P = RIG.parts;
   const pose = POSES[COSMETIC[looks?.pose]?.look.pose];
   const A = pose ?? STAND;
@@ -76,10 +77,13 @@ const FRAMES = {
   charm: { x: 0.3, y: 2.85, span: 3.2 },
 };
 
+// On their own the pieces are framed closer.
+const BARE = { hat: { x: 0.05, y: 5.15, span: 2.5 }, gloves: { x: 0.45, y: 3.15, span: 2.6 }, cape: { x: -0.5, y: 3.1, span: 3.2 }, charm: { x: 0.17, y: 2.2, span: 1.5 } };
+
 // Paint into a 2D context of w × h CSS pixels at dpr.
-export function paintLook(ctx, w, h, dpr, { looks = {}, focus = 'full', locked = false, color = COLORS[0], time = 0, figure }) {
-  const f = FRAMES[focus] ?? FRAMES.full;
-  const s = h / f.span;
+export function paintLook(ctx, w, h, dpr, { looks = {}, focus = 'full', locked = false, bare = false, color = COLORS[0], time = 0, figure }) {
+  const f = (bare && BARE[focus]) || (FRAMES[focus] ?? FRAMES.full);
+  const s = (bare ? Math.min(w, h) : h) / f.span;
   const xf = [dpr * s, 0, 0, -dpr * s, dpr * (w / 2 - f.x * s), dpr * (h / 2 + f.y * s)];
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -91,8 +95,10 @@ export function paintLook(ctx, w, h, dpr, { looks = {}, focus = 'full', locked =
   p.headPos = p.parts.head.body.getPosition();
   // ground shadow
   ctx.setTransform(...xf);
-  ctx.fillStyle = 'rgba(0, 20, 60, 0.28)';
-  ctx.beginPath(); ctx.ellipse(0, 0.62, 1.3, 0.16, 0, 0, Math.PI * 2); ctx.fill();
+  if (!bare) {
+    ctx.fillStyle = 'rgba(0, 20, 60, 0.28)';
+    ctx.beginPath(); ctx.ellipse(0, 0.62, 1.3, 0.16, 0, 0, Math.PI * 2); ctx.fill();
+  }
   // cosmetics on their own layer (blacked out when locked), the cape behind the body
   const layer = (draw) => {
     const off = layerCanvas(ctx.canvas.width, ctx.canvas.height);
@@ -114,7 +120,7 @@ export function paintLook(ctx, w, h, dpr, { looks = {}, focus = 'full', locked =
   layer((o) => drawCape(o, p, time));
   ctx.setTransform(...xf);
   p.looks = {}; // the body alone
-  drawStickman(ctx, p, time);
+  if (!bare) drawStickman(ctx, p, time);
   p.looks = looks;
   layer((o) => { drawHat(o, p, time); drawCharm(o, p, time); drawGloves(o, p, time); });
 }
@@ -205,7 +211,7 @@ function paintFinisher(ctx, w, h, dpr, look, k, locked) {
   ctx.globalAlpha = 1;
 }
 
-function FigurePreview({ looks, focus = 'full', locked = false, animate = false, className = '', color = COLORS[0] }) {
+function FigurePreview({ looks, focus = 'full', locked = false, bare = false, animate = false, className = '', color = COLORS[0] }) {
   const ref = useRef(null);
   const key = JSON.stringify(looks);
   useEffect(() => {
@@ -219,15 +225,15 @@ function FigurePreview({ looks, focus = 'full', locked = false, animate = false,
     // Let the cape settle before the first picture.
     const pose = { parts: mannequin(looks, 0), looks, facing: 1 };
     for (let t = 0; t < 2; t += 1 / 30) { capeRope(Object.assign(figure, pose), t); capeRope(figure, t, 'tail'); capeRope(figure, t, 'charm'); }
-    if (!animate) { paintLook(ctx, w, h, dpr, { looks, focus, locked, time: 2, figure, color }); return undefined; }
+    if (!animate) { paintLook(ctx, w, h, dpr, { looks, focus, locked, bare, time: 2, figure, color }); return undefined; }
     let raf = 0;
     const t0 = performance.now() / 1000 - 2;
     const frame = () => {
-      paintLook(ctx, w, h, dpr, { looks, focus, locked, time: performance.now() / 1000 - t0, figure, color });
+      paintLook(ctx, w, h, dpr, { looks, focus, locked, bare, time: performance.now() / 1000 - t0, figure, color });
       raf = requestAnimationFrame(frame);
     };
     frame();
     return () => cancelAnimationFrame(raf);
-  }, [key, focus, locked, animate, color]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, focus, locked, bare, animate, color]); // eslint-disable-line react-hooks/exhaustive-deps
   return <canvas ref={ref} className={`look-preview ${className}`} aria-hidden="true" />;
 }

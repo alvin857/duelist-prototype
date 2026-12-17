@@ -2,8 +2,22 @@
 // the newest WHATS_NEW versions.
 //
 // NEWS: newest first. Each post: { date: 'YYYY-MM-DD', title, body } (body: a string, or an array of
-// paragraphs), plus until: 'YYYY-MM-DD' for an event, which shows as a date range. Leave it empty and the News tab says there's nothing yet.
+// paragraphs), optionally list: [bullet points], plus until: 'YYYY-MM-DD' for an event, which shows as a date range. Leave it empty and the News tab says there's nothing yet.
 export const NEWS = [
+  {
+    date: '2026-12-16',
+    title: 'The Garden Update!',
+    body: 'Six new weapons, two new screens to play around in, and better fights all round.',
+    list: [
+      'The Garden set: Seed, Pitchfork, Rake, Carrot, Tomato and Vines, plus a reworked Shovel.',
+      'Get them from the new Garden crate in the shop (400 coins), or buy the weapons outright.',
+      'Locker room: test any weapon on a dummy before you unlock it.',
+      'Fitting room: try on any skin before you equip it.',
+      'Live previews when you set up a match or an online room.',
+      'Tougher CPU players, cleaner melee and a smoother camera.',
+      'Coins: 1-player matches now pay only when the bot has random weapons. Gun Game always pays.',
+    ],
+  },
   {
     date: '2026-12-09',
     title: 'The Olympus Set Arrives!',
@@ -58,8 +72,51 @@ export const NEWS = [
   },
 ];
 
-// CHANGES: newest first, [version, what changed].
+// CHANGES: newest first, [version, summary, details?]. The main menu and the changelog show the summary
+// (keep it short); details, [[heading, [bullet points]], ...], are listed in the changelog only.
 export const CHANGES = [
+  ['v37', 'The Garden set: six new weapons and a new Shovel. Try any weapon or skin in the new locker room and fitting room. Smarter CPU players, cleaner melee and a smoother camera.', [
+    ['New: the Garden set', [
+      'Seed: plant healing Sunflowers and biting Snapdragons.',
+      'Pitchfork: Skewer enemies and toss them, or drop a Hay Bale for cover. Every third jab pins.',
+      'Rake: pulls enemies in, and leaves a Rake Trap to step on.',
+      'Carrot: Crunch to heal and speed up, or Uproot a giant carrot under an enemy. Head hits deal 40% more.',
+      'Tomato: ripens in your hand for a bigger splat. Ketchup Slick and Cherry Bombs.',
+      'Vines: whip, grapple and bind. Hurting bound enemies heals you.',
+      'Shovel: new art and moves (Dirt Heave, Shovel Drop, Burrow), and treasure every fourth hit.',
+      'Tilled soil heals your side and makes plants stronger.',
+      'Garden crate in the shop: 400 coins.',
+    ]],
+    ['New screens', [
+      'Weapons is now a locker room with a testing range: try any weapon on a dummy, even ones you haven’t unlocked.',
+      'Skins is now a fitting room: try on any skin and see it in action before you equip it.',
+      'Match setup and online rooms show a live preview of your match. To go back: Settings → Video → Live preview setup screens.',
+      'Weapon and skin filters stay out of the way until you press Filters.',
+    ]],
+    ['Coins and CPU players', [
+      '1-player matches pay coins only when the bot has random weapons. Gun Game always pays. XP and quests are unchanged.',
+      'CPU players are tougher: they lead their shots, dodge and stay off the edges.',
+    ]],
+    ['Combat', [
+      'Melee left clicks are cleaner: one hit per enemy per swing, for a set amount of damage.',
+      'Touching someone with an idle weapon no longer hurts them.',
+      'The Hoverboard really flies, in any direction.',
+      'Skyfall and Uproot lock on to the enemy you aim at.',
+      'Dash moves (Flying Kick, Katana Dash, Rocket Sword and more) can be steered, and stopped early with jump.',
+      'Sticky Spin throws its victim where you aim.',
+      'Plasma Guns, Soap, Lantern and Rose hit harder.',
+      'There’s a ceiling high above every arena, and attacking upward no longer lets you climb forever.',
+      'Every move’s description now says what it does and how much damage it deals.',
+      'The camera is steadier and smoother.',
+    ]],
+    ['Fixed', [
+      'TNT goes off when an enemy touches it.',
+      'The Grabber reaches its target.',
+      'Thrown weapons and point-blank shots hit enemies right next to you.',
+      'Meditation and Bubble Shield lift you properly.',
+      'Wearing the Lucky Dice charm no longer slows down the graphics.',
+    ]],
+  ]],
   ['v36', 'The Olympus set: nine new weapons, one for each Olympian. Javelin (Zeus): Spark Bolts that jump to a second enemy, Skyfall (a lightning strike on the spot you aim at) and Thunderclap (throw the javelin, then teleport to it); a third jump in the air. Medusa Shield (Athena): Gorgon’s Gaze turns enemies looking at you to stone, and Owl Sentinel blocks two shots before diving at an enemy; shots from the front deal half damage. Sun Disc (Apollo): a disc that curves back to you, a map-long Sunbeam through walls, and Hymn of Healing; you and nearby allies regenerate. Moonblades (Artemis): Moonlit Hunt makes you almost invisible for an ambush, and Crescent Snare pins enemies; hits from behind deal 50% more. Forge Hammer (Hephaestus): Anvil Drop (the anvil stays as a block) and Molten Forge; less knockback, and attackers get burnt. Peacock Fan (Hera): Hundred Eyes makes every enemy take 25% more damage from your side, and Peacock’s Pride sends shots back; your side takes 15% less near you. Mirror (Aphrodite): homing hearts, Enchant charms an enemy toward you, and Reflection turns shots and half of melee hits back; every third heart heals you. Golden Sickle (Demeter): Entangling Grain binds, Reap heals you by what it deals; stand still to grow healing flowers. Goblet (Dionysus): grape lobs, Wine Flood makes enemies drunk (left and right swap), and Maenad Frenzy; every K.O. or assist resets your special. New Olympus crate (400 coins).'],
   ['v35', 'More Bloodlust weapons: Blood Magic (life-draining bolts, the map-crossing Bloodclot and the grasping Hemograsp) and the Crimson Staff, a support staff that shields your allies with Bloodpact and makes every enemy take 50% more damage with Siphon. Both heal you 20 for every K.O. or assist. The Weapons screen is cleaner: full weapon art on every card that bobs gently and grows when you point at it, less clutter, and shorter, clearer ability descriptions. New Bloodlust crate (400 coins) with a bloody hand on it. Cosmetics are no longer sold outright: the Cosmetics tab has a wheel for each type (hats 800, emotes 700, finishers 650, capes 600, charms 500, victory poses 400, gloves 300 coins a spin) with the daily offers’ rarity odds. New Market (main menu): buy and sell cosmetics with other players (10% market fee), and sell any cosmetic back for half its price. Wheels can now give duplicates. 13 new capes and gloves across every rarity. The per-type wheels are now three wheels over every cosmetic: Basic (100 coins), Elite (500) and Luxury (1,500), with better odds at each tier; cosmetic values were rescaled to match (common 100 up to mythic 4,000). Trade cosmetics with friends (Friends → Trade, and a Trades tab); gifts now hand over a cosmetic you own instead of buying one. Shots now pass through weapons, so you can no longer block them with your weapon (the Laser Sword and the enlarged Shield still reflect them, and the Lollipop still catches them for its Sugar Shot).'],
   ['v34', 'Experimental: the menu phone is now laid out like a home screen. The season and the poll are widgets at the top, every menu is an app icon in two neat rows, and the website, itch.io and Discord links sit in a dock at the bottom. Prefer the big tiles? Turn off Settings → Video → Phone app icons.'],

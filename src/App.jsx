@@ -13,7 +13,8 @@ import { onCrazyGames } from './site.js';
 import PerfMeter from './ui/PerfMeter.jsx';
 import KillFeed from './ui/KillFeed.jsx';
 import { MoveBanner } from './ui/AbilityBanner.jsx';
-import Catalog from './ui/Catalog.jsx';
+import { WEAPONS } from './game/weapons/index.js';
+import LockerRoom from './ui/LockerRoom.jsx';
 import Hud from './ui/Hud.jsx';
 import TouchControls from './ui/Joystick.jsx';
 import MainMenu from './ui/MainMenu.jsx';
@@ -23,7 +24,7 @@ import AccountPanel from './ui/AccountPanel.jsx';
 import Friends, { Gifts, JoinMe } from './ui/Friends.jsx';
 import { COSMETIC } from './game/cosmetics/catalog.js';
 import Shop from './ui/Shop.jsx';
-import Skins from './ui/Skins.jsx';
+import Wardrobe from './ui/Wardrobe.jsx';
 import Market from './ui/Market.jsx';
 import Reports from './ui/Reports.jsx';
 import Quests from './ui/Quests.jsx';
@@ -85,7 +86,7 @@ export default function App() {
   const run = useRef(null); // the bot match being paid for: { id: Promise<id | null>, paid }
   const [touch, setTouchRaw] = useState(() => load('touch', coarsePointer));
   const [setup, setSetup] = useState({
-    mode: 'bot', botLevel: 2, cpus: 1, weapons: ['sword', 'hammer'], lockWeapon: [true, true], arena: 'dojo', lockArena: true,
+    mode: 'bot', botLevel: 2, cpus: 1, weapons: [WEAPONS[load('netWeapon', 'sword')] ? load('netWeapon', 'sword') : 'sword', 'hammer'], lockWeapon: [true, true], arena: 'dojo', lockArena: true,
     gameMode: 'classic',
   });
   const [config, setConfig] = useState(null);
@@ -184,7 +185,7 @@ export default function App() {
       extraBots: setup.mode === 'bot' ? Array.from({ length: setup.cpus - 1 }, () => ({ random: true })) : [],
     };
     run.current = setup.mode === 'bot' ? {
-      id: openMatch({ botLevel: setup.botLevel, gameMode: setup.gameMode, rounds: next.settings.winScore, instantKO: !!next.settings.InstantKO, damage: next.settings.DamageMultiplier ?? 1 }),
+      id: openMatch({ botLevel: setup.botLevel, gameMode: setup.gameMode, rounds: next.settings.winScore, instantKO: !!next.settings.InstantKO, damage: next.settings.DamageMultiplier ?? 1, randomBot: next.randomWeapons[1] }),
       paid: false,
     } : null;
     setScreen('game', () => {
@@ -235,7 +236,9 @@ export default function App() {
   };
   useEffect(() => onCrazyGamesJoin((j) => crazyJoin.current(j)), []);
   const withInvites = (el) => <>{el}<JoinMe onJoin={joinFriend} /><Gifts onSkins={() => setScreen('skins')} /></>;
-  if (screen === 'catalog') return withInvites(<Catalog onBack={() => setScreen('menu')} />);
+  // Equipped in the locker room: your weapon for the next match, and your online pick.
+  const equip = (key) => { setSetup((x) => ({ ...x, weapons: [key, x.weapons[1]], lockWeapon: [true, x.lockWeapon[1]] })); save('netWeapon', key); };
+  if (screen === 'catalog') return withInvites(<LockerRoom onBack={() => setScreen('menu')} touch={touch} equipped={setup.weapons[0]} onEquip={equip} />);
   if (screen === 'shop') return withInvites(<Shop onBack={() => setScreen('menu')} tab={shopTab} />);
   if (screen === 'quests') return withInvites(<Quests onBack={() => setScreen('menu')} />);
   if (screen === 'market') return withInvites(<Market onBack={() => setScreen('menu')} />);
@@ -243,12 +246,12 @@ export default function App() {
   if (screen === 'polls') return withInvites(<Polls onBack={() => setScreen('menu')} onAccount={() => setScreen('menu', () => setPanel('account'))} />);
   if (screen === 'season') return withInvites(<Season onBack={() => setScreen('menu')} onPlay={() => { if (settings.FullscreenMatches !== false) enterMatchDisplay(); setScreen('online'); }} />);
   if (screen === 'news') return withInvites(<News onBack={() => setScreen('menu')} tab={newsTab} />);
-  if (screen === 'skins') return withInvites(<Skins onBack={() => setScreen('menu')} onShop={() => setScreen('shop', () => setShopTab('cosmetics'))} />);
+  if (screen === 'skins') return withInvites(<Wardrobe onBack={() => setScreen('menu')} onShop={() => setScreen('shop', () => setShopTab('cosmetics'))} />);
   if (screen === 'online') return <Online key={`${joinCode}-${createRoom}`} onBack={() => { setJoinCode(null); setWatchCode(null); setCreateRoom(false); setScreen('menu'); }} touch={touch} settings={settings} joinCode={joinCode} watchCode={watchCode} createRoom={createRoom} />;
   if (screen === 'setup') {
     return withInvites(
-      <Setup setup={setup} setSetup={setSetup} rules={rules} setRules={setRules} classicControls={controlMode === 'classic'}
-        onBack={() => setScreen('menu')} onGo={() => startMatch()} />,
+      <Setup setup={setup} setSetup={setSetup} rules={rules} setRules={setRules} classicControls={controlMode === 'classic'} live={settings.LiveSetup !== false}
+        onBack={() => setScreen('menu')} onGo={(over) => startMatch(over ?? null)} />,
     );
   }
   if (screen === 'game' && config) {

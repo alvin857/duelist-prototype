@@ -29,7 +29,8 @@ function rollNext(kit, prev, user) {
 // Arcade special: chosen by situation (choose) or the next in the weapon's fixed rotation.
 function kitSpecial(user, ctx) {
   const { kit } = user.weapon;
-  const i = kit.choose && ctx ? kit.choose(ctx) : user.ab.next % kit.specials.length;
+  // ab.force: the testing range picks the special itself (game/range.js)
+  const i = user.ab.force ?? (kit.choose && ctx ? kit.choose(ctx) : user.ab.next % kit.specials.length);
   return kit.specials[i] ?? null;
 }
 
@@ -91,6 +92,7 @@ export function updateAbilities(user, dt, buttons, ctx, announce) {
     }
     const special = buttons.special ? readyAbility(user, ctx) : null;
     if (special) {
+      user.endAttack?.(); // a special cuts the left-click attack short
       const res = special.fire(ctx);
       ab.cd = ab.cdMax = res?.cooldown ?? special.cooldown;
       if (!def.kit.choose) ab.next = rollNext(def.kit, ab.next, user);

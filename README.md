@@ -19,7 +19,8 @@ npm run dev          # local play at http://localhost:5173
 | Primary attack | left click, F or J | `/` |
 | Special | right click, E, G or K | `.` |
 
-- Your weapon points where you aim, so flicking the mouse swings it, and faster swings hit harder.
+- Your weapon points where you aim. Left click makes one clear attack there; just touching someone
+  with an idle weapon does nothing.
 - Hold an attack button to keep attacking; a tap during a cooldown is remembered for a moment.
 - Hold down for 0.9 s while on (or just off) the ground to raise an energy shield, as in the
   original's EnergyShield setting. The bubble moves with you and blocks enemy bodies, weapons and
@@ -99,8 +100,8 @@ has two setups:
 Other weapon files:
 - `src/game/fx.js`: the ability toolkit (projectiles, zones, barriers, tethers, summons, statuses)
 - `src/game/weaponArt.js` / `src/game/fxArt.js`: procedural art for weapons and their effects
-- `src/ui/Catalog.jsx`: the weapon catalog (menu → weapons), with arcade and classic moves on
-  separate tabs
+- `src/ui/LockerRoom.jsx`: the Weapons screen (menu → weapons), see below. `src/ui/Catalog.jsx`: the
+  weapon detail popup used by the pickers and the shop
 - `src/ui/AbilityBanner.jsx`: Pokémon-style move banners and the "X used Y!" dialog
 
 Melee hit values are the APK's `CollisionWeapon` numbers wherever the hitbox name matches. Weapons
@@ -114,6 +115,11 @@ Nine arenas. Dojo follows the original game; the other eight have hazards
 (`WIDEN` in `arenas.js`; only sideways, since upper platforms sit near the top of a double jump),
 so four fighters have room. Spawn spots are dealt out at random each round, so nobody keeps the
 best spot for a whole match.
+
+Every arena has an unseen **ceiling** (v37) above the highest view the camera can show (`ceilingY` in
+`hazards.js`). Only fighters' bodies hit it; weapons and shots pass through. `ArenaRuntime.contain`
+also puts back anyone who ends a step above it (teleports, portals, huge launches), on the server and
+in online prediction.
 
 | Arena | Hazards |
 |---|---|
@@ -139,27 +145,34 @@ Pick the mode on the match setup screen (or in the online lobby). **Classic** is
   counts. K.O.'d fighters respawn after 2 s, briefly invulnerable. A K.O. with the Dagger wins.
 
 ## Bots
-The arcade bot (`src/game/ai.js`) keeps its weapon's range, weaves its aim so melee weapons swing,
-climbs and drops between platforms, recovers to the stage, dodges incoming shots, leads moving
-targets and raises the energy shield against ranged foes. How it fights with each weapon is a
-13-number policy (preferred range, retreat distance, attack and special eagerness, aim weave,
-jump-ins, dodging, aim lead and so on). Those policies are trained by self-play:
+The arcade bot (`src/game/ai.js`, rebuilt in v37) is made to beat people:
+- It sees its foe a moment late (`react`) and carries their movement forward, so sudden turns fool it.
+- It aims each shot with that shot's own speed and drop, ahead of a moving foe.
+- It swings only when the blade will reach, then steps out or keeps pressing.
+- It strafes while shooting, stays off ledges and jumps past you when cornered.
+- It dodges shots, swings, bombs and dangerous ground, and finds routes between platforms (`nav.js`).
+
+| Level | Reaction | Aim error |
+|---|---|---|
+| Easy | 0.32 s | up to 14° |
+| Normal | 0.16 s | up to 5° |
+| Hard | 0.06 s | up to 1.5° |
+
+How it fights with each weapon is a 13-number policy, trained by `tools/train-bots.mjs`:
 
 ```
-node tools/train-bots.mjs                      # all weapons, ~45 min on 8 cores
+node tools/train-bots.mjs                      # all weapons, over an hour on 8 cores
+node tools/train-bots.mjs --gens 9 --pop 5 --check 60   # a shorter run, about 45 min
 node tools/train-bots.mjs --weapons sword,bow   # just some
 ```
 
-For each weapon it plays the current best policy and a handful of mutations against random
-opponents on identical seeded matches, keeps whichever does better, and repeats. At the end the
-result has to beat the untrained policy over a fresh set of matches to be kept. Results go to
-`src/game/botPolicy.js` (with a report in `tools/train-bots.last.json`). Difficulty levels still
-add reaction time, aim error and hesitation on top.
+For each weapon it plays the current best policy and a handful of mutations on identical seeded
+matches, keeps whichever does better, and repeats. Two matches in three are against
+`tools/humanBot.mjs`, a sparring partner that plays roughly like a person (late reactions, an unsteady
+mouse, strafing, mashing). The result has to beat the untrained policy over fresh matches to be kept.
+Results go to `src/game/botPolicy.js` (with a report in `tools/train-bots.last.json`).
 
-The current policies were kept for 56 of 67 weapons. In 400 fresh matches each, trained bots beat
-untrained ones 64% of the time with random weapons and 65% with the same weapon on both sides.
-Because trained bots kite well with ranged weapons, a per-weapon damage multiplier (`POWER` in
-`weapons/arcade.js`) evens out bot-vs-bot win rates again.
+Weapon damage multipliers (`POWER` in `weapons/arcade.js`) even out bot-vs-bot win rates.
 
 ## Party rules (arcade)
 - **2–4 fighters**, free-for-all. In 1-player mode you choose 1–3 CPU opponents; online, rooms
@@ -209,6 +222,50 @@ Because trained bots kite well with ranged weapons, a per-weapon damage multipli
 - **Screens:** screen fade-ins, drifting menu stripes, sparring menu silhouettes, staggered tile
   and card entrances, a pulsing GO / START button, score pops and GG confetti. Motion is turned
   off when the system asks for reduced motion.
+
+## Coins from bot matches
+1-player matches pay coins only when the bot's weapon is set to Random (v37, `botIsRandom` in
+`src/game/economy.js`); the match setup screen warns when it isn't. Gun Game deals its own weapons, so
+it always pays. XP and quests don't depend on it.
+The first such match also opens a popup (v37, `src/ui/NoCoins.jsx`; seen flag `seenNoCoins` in
+localStorage) offering to make the bot random.
+
+## Locker room (v37, the Weapons screen)
+Three panels, edge to edge: a testing range, the bench (the weapon's moves) and the lockers.
+- `src/game/range.js`: `Range`, an Engine with one endless round. A K.O. is timed and refilled, there
+  is no sudden death, and it keeps the damage readout. `tryMove(i)` makes your fighter walk up, aim and
+  use one move; `ab.force` picks which special fires. Its room is `RANGE` in `arenas.js`, kept out of
+  `ARENAS` so it's never dealt in a match or accepted by the server (art: `range` in `mapArt.js`).
+- `src/ui/LockerRoom.jsx`: runs it. The range only listens to the keys while it has the focus, which
+  pointing at it gives. Locked weapons can be tested too. Equip sets your weapon for the next match
+  and online (`netWeapon`).
+- `src/ui/WeaponBrowser.jsx` / `lockers.css`: the locker wall, shared with the weapon picker and the
+  shop. Its filters start shut in a drawer that slides open.
+
+## Fitting room (v37, the Skins screen)
+The locker room's layout for cosmetics: a fitting room, the outfit's slots, the wardrobe.
+- `src/game/fitting.js`: `Fitting`, an Engine with one fighter and no rounds (`endless`). `showOff(slot)`
+  demonstrates a piece. Its room is
+  `FITTING` in `arenas.js` (art: `fitting` in `mapArt.js`, a plain grey grid), not in `ARENAS`.
+  Standing still, the fighter is drawn posed on one spot by `dress(view)` (the physics body twitches
+  and creeps), and `cameraFocus()` points the camera there.
+- Camera (`src/game/camera.js`, every match too): smoothed look-ahead speed, a small dead zone and
+  critically damped springs, because a balancing body changes direction several times a second.
+- `src/ui/Wardrobe.jsx` / `wardrobe.css`: the screen. `tried` holds what's being tried on, over the
+  account's outfit; nothing is saved until Equip. `Skins.jsx` keeps the cosmetic card and details popup
+  the shop and market use.
+- Shared with the locker room: `RoomView.jsx` (runs a live room in a menu) and `FilterBar.jsx` (search
+  and the sliding filter drawer).
+
+## Live preview setup screens (v37, experimental)
+Match setup, the online menu and the lobby with a live match preview across the whole top of the
+screen, the title, arena and fighters written over it and the options in a panel below. Settings →
+Video → "Live preview setup screens" (`LiveSetup`, on by default); off brings back the plain screens.
+- `src/ui/live/LiveScreen.jsx`: the layout, arena picker, weapon buttons and Demo, styled by
+  `live.css` (`.lv-*`) on top of the usual `.sl-*` buttons. Demo runs a CPU match with the picked
+  weapons and arena; touch devices, reduced motion and the static menu background get a still arena.
+- `LiveSetup.jsx`, `LiveOnline.jsx`: faces only. `Setup.jsx` and `Online.jsx` still own the state,
+  rules and popups for both looks, so a new option has to be added to both.
 
 ## Levels and profiles
 - **Levels** (`src/game/levels.js`): K.O.s (20 XP), wins (60 XP) and matches of 20 s or more
@@ -366,10 +423,36 @@ Every constant in `src/game/constants.js` and the weapon files is tagged:
 - **[TUNED]**: prototype choices standing in for logic in `libil2cpp.so` that was not
   decompiled, e.g. movement forces, balance torques, knockback scale and AI decisions.
 
+## Garden set (v37)
+Seed, Pitchfork, Rake, Carrot, Tomato and Vines, plus the reworked Shovel (which is still a Classic
+weapon too, so it belongs to both sets). They share **tilled soil**, left by the Shovel's Dirt Heave
+and Burrow and the Rake's Till: for 8 s it heals the side that made it 1 HP/s (beds don't stack),
+makes plants used on it stronger (Seed's plants, Uproot, Strangleroot) and ripens Tomatoes twice as
+fast. The rules are in `src/game/weapons/garden.js`.
+
+## Move building blocks (v37)
+- `drive` (`fx.js`): a guided dash. It steers toward the aim, stops on jump, walls, stuns and ledges
+  with nothing beyond, and brakes at the end.
+- `trackStrike` (`olympus.js`): a mark that follows its target, locks, then strikes (Skyfall, Uproot).
+- `steerVelocity` (`stickman.js`): moves a whole fighter without flattening their limbs' own motion;
+  use it instead of `setVelocity` for anything that runs every step.
+- `drivePogo` (`stickman.js`): the Shovel Drop bounce, run in `control` so it's predicted online.
+- `beginAttack` (`stickman.js`) + `stepAttacks` (`engine.js`): every melee left click. The weapon's
+  blade is swept between steps during the strike part of the motion and hits each enemy once, for
+  `hit.damage × PARTY.swingMul × meleeMul` (thrusts: `damage × projMul`). The Circular Saw bites again
+  every 5 steps; chained weapons hit with the head. Swing speed doesn't matter.
+- `setRiding` / `stepRide` (`stickman.js`): the Hoverboard under its rider's feet.
+- `dmgs` on a move (`damage.js`): its damage line worked out from the balance numbers, so the
+  Weapons screen can't go stale when they change. Use it instead of a typed `dmg` when a move scales.
+- `harmless: true` on a projectile (`fx.js`): drawn only, never hits.
+- `armEase` (`stickman.js`): the hand's drive lets up while the arm's joints are strained.
+
 ## Layout
 - `src/game/constants.js`: world, rig, arcade-control and party-rule constants
 - `src/game/weapons/`: the 67 weapons (`melee.js`, `ranged.js`, `special.js`), their arcade kits
   (`arcade.js`) and hitbox helpers (`shapes.js`)
+- `src/game/weapons/{bloodlust,olympus,garden}.js`: the weapon sets added since (held art in
+  `weaponArt<Set>.js`, effect art in `fxArt<Set>.js`)
 - `src/game/stickman.js`: ragdoll construction, balance, legs, both control modes, statuses
 - `src/game/engine.js`: world, contacts and damage, party rules, rounds for 2–4 fighters, camera
 - `src/game/ai.js`: classic bot (rebuilt from BotAi field names) and the arcade bot
@@ -385,5 +468,5 @@ Every constant in `src/game/constants.js` and the weapon files is tagged:
 - `src/audio/`: sound effects and the music player
 - `src/net/`: snapshot protocol, browser client and client-side prediction for online play
 - `server/server.js`: static file server, rooms and the authoritative match loop
-- `src/ui/`: MainMenu, Setup, Settings, Online (lobby), Hud, Joystick, Catalog, icons, previews
+- `src/ui/`: MainMenu, Setup, Settings, Online (lobby), Hud, Joystick, LockerRoom, Catalog, icons, previews
 - `src/App.jsx`: screen flow and saved preferences

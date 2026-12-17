@@ -1262,6 +1262,7 @@ async function route(req, res, path) {
       // the match's rules (v21): coins and quests depend on them
       rounds: Number.isInteger(body.rounds) ? Math.max(1, Math.min(10, body.rounds)) : 1,
       instantKO: body.instantKO === true,
+      randomBot: body.randomBot === true, // (v37) a bot with a chosen weapon pays no coins
       damage: Number.isFinite(body.damage) ? Math.max(0.5, Math.min(3, body.damage)) : 1,
     });
     return send(res, 200, { id });
@@ -1284,6 +1285,7 @@ async function route(req, res, path) {
       botLevel: m.botLevel,
       instantKO: m.instantKO,
       damage: m.damage,
+      randomBot: m.randomBot,
     });
     const survived = num(body.survived, elapsed);
     const xp = matchXp({ kills, won, survived: elapsed, botLevel: m.botLevel, instantKO: m.instantKO });

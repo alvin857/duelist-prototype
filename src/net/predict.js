@@ -86,6 +86,7 @@ export class Predictor {
       }
       me.fx.length = 0;
       this.world.step(TICK, VELOCITY_ITERATIONS, POSITION_ITERATIONS);
+      this.runtime.contain(me);
       // Pokes and other helper entities only exist for the moment of the attack locally.
       for (const e of this.entities.splice(0)) e.destroy?.();
     }

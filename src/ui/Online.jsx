@@ -22,6 +22,7 @@ import { Chevron, ScreenHeader, Seg, Stepper } from './sleek.jsx';
 import { ArenaPreview, RandomPreview, WeaponPreview } from './Previews.jsx';
 import useMatchEvents from './useMatchEvents.js';
 import { setHudSource, stageReady } from './stage/stage.js';
+import { LiveLobby, LiveOnline } from './live/LiveOnline.jsx';
 import StageMount from './stage/StageMount.jsx';
 import WeaponPicker from './WeaponPicker.jsx';
 import PerfMeter from './PerfMeter.jsx';
@@ -104,6 +105,7 @@ export default function Online({ onBack, touch, settings = {}, joinCode = null, 
     setStart(null);
   };
   const net = clientRef.current;
+  const live = settings.LiveSetup !== false; // v37: the preview on top (ui/live)
   const go = (m) => connect().send({ ...m, name: who(), weapon, token: authToken(), looks: accountNow().looks });
   // v30: opened from the Friends list's Join button: straight into the friend's room.
   const joined = useRef(false);
@@ -129,9 +131,13 @@ export default function Online({ onBack, touch, settings = {}, joinCode = null, 
       <Lobby
         room={room} net={net} weapon={weapon}
         onWeapon={(k) => { setWeapon(k); save('netWeapon', k); net.send({ t: 'pick', weapon: k }); }}
-        onLeave={leave} error={error} chat={chat} onChat={sendChat} ranked={ranked}
+        onLeave={leave} error={error} chat={chat} onChat={sendChat} ranked={ranked} live={live}
       />
     );
+  }
+
+  if (live) {
+    return <LiveOnline {...{ name, setName, code, setCode, busy, error, go, onBack }} lobbies={<LobbyList busy={busy} onJoin={(c) => go({ t: 'join', code: c })} />} />;
   }
 
   return (
@@ -331,7 +337,8 @@ function useChatBubbles(chat, ms = 5000) {
   return out;
 }
 
-function Lobby({ room, net, weapon, onWeapon, onLeave, error, chat = [], onChat, ranked }) {
+function Lobby({ room, net, weapon, onWeapon, onLeave, error, chat = [], onChat, ranked, live = false }) {
+  const chatOff = useChatDisabled();
   const [picking, setPicking] = useState(null); // 'me' | slot index of a bot
   const { owned: mine } = useAccount();
   const [info, setInfo] = useState(null);
@@ -372,6 +379,78 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error, chat = [], onChat,
   const dmgSteps = room.admin ? [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5] : [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
   const maxRounds = room.admin ? 25 : 10;
   const di = Math.max(0, dmgSteps.indexOf(s0.DamageMultiplier));
+  const visibility = (
+    <>
+          {!room.quick && (
+            <div className="sl-rule">
+              <span>Lobby<i>{room.public ? 'listed in Open lobbies' : room.friends ? 'listed for your friends' : 'code or invite link only'}</i></span>
+              <Seg label="Lobby visibility" disabled={!isHost} value={room.public ? 'public' : room.friends ? 'friends' : 'private'} onChange={(v) => setConfig({ visibility: v })} options={[['public', 'Public'], ['friends', 'Friends'], ['private', 'Private']]} />
+            </div>
+          )}
+          {!room.quick && (room.admin || room.official) && (
+            <div className="sl-rule">
+              <span>Official<i>admin: pinned to the top of Open lobbies with an OFFICIAL tag</i></span>
+              <Seg label="Official room" disabled={!isHost || (!room.admin && !room.official)} value={!!room.official} onChange={(v) => setConfig({ official: v })} options={[[true, 'On'], [false, 'Off']]} />
+            </div>
+          )}
+    </>
+  );
+  const rulesRows = (
+          <div className="sl-rules one">
+            <div className="sl-rule"><span>Controls</span>
+              <Seg label="Controls" disabled={!isHost} value={config.controlMode} onChange={(m) => setConfig({ controlMode: m })} options={[['arcade', 'Arcade'], ['classic', 'Classic']]} />
+            </div>
+            {config.gameMode !== 'gunGame' && (
+              <div className="sl-rule"><span>Rounds to win</span>
+                <Stepper label="Rounds to win" value={s0.winScore} prevOff={!isHost || s0.winScore <= 1} nextOff={!isHost || s0.winScore >= maxRounds}
+                  onPrev={() => setConfig({ settings: { winScore: s0.winScore - 1 } })} onNext={() => setConfig({ settings: { winScore: s0.winScore + 1 } })} />
+              </div>
+            )}
+            <div className="sl-rule"><span>Damage</span>
+              <Stepper label="Damage" value={`×${s0.DamageMultiplier}`} prevOff={!isHost || di <= 0} nextOff={!isHost || di >= dmgSteps.length - 1}
+                onPrev={() => setConfig({ settings: { DamageMultiplier: dmgSteps[di - 1] } })} onNext={() => setConfig({ settings: { DamageMultiplier: dmgSteps[di + 1] } })} />
+            </div>
+            <div className="sl-rule"><span>Shield (hold down)</span>
+              <Seg label="Shield" disabled={!isHost} value={s0.EnergyShield !== false} onChange={(v) => setConfig({ settings: { EnergyShield: v } })} options={[[true, 'On'], [false, 'Off']]} />
+            </div>
+            <div className="sl-rule"><span>Gravity</span>
+              <Seg label="Gravity" disabled={!isHost} value={s0.Gravity !== false} onChange={(v) => setConfig({ settings: { Gravity: v } })} options={[[true, 'On'], [false, 'Off']]} />
+            </div>
+            <div className="sl-rule"><span>Instant KO</span>
+              <Seg label="Instant KO" disabled={!isHost} value={!!s0.InstantKO} onChange={(v) => setConfig({ settings: { InstantKO: v } })} options={[[true, 'On'], [false, 'Off']]} />
+            </div>
+            {(room.admin || config.allWeapons) && (
+              <div className="sl-rule"><span>All weapons<i>admin: everyone can pick any weapon</i></span>
+                <Seg label="All weapons" disabled={!isHost || (!room.admin && !config.allWeapons)} value={!!config.allWeapons} onChange={(v) => setConfig({ allWeapons: v })} options={[[true, 'On'], [false, 'Off']]} />
+              </div>
+            )}
+          </div>
+  );
+  const popups = (
+    <>
+      {picking !== null && (
+        <WeaponPicker
+          title={picking === 'me' ? 'Your weapon' : `${room.players[picking]?.name} weapon`}
+          current={picking === 'me' ? myWeapon : room.players[picking]?.weapon}
+          color={picking === 'me' ? me?.color : room.players[picking]?.color}
+          onPick={(k) => { if (picking === 'me') onWeapon(k); else send({ t: 'bot', slot: picking, weapon: k }); setPicking(null); }}
+          onRandom={() => { send(picking === 'me' ? { t: 'pick', random: true } : { t: 'bot', slot: picking, random: true }); setPicking(null); }}
+          randomOn={picking === 'me' ? !!me?.random : !!room.players[picking]?.random}
+          owned={picking === 'me' ? owned : null}
+          onClose={() => setPicking(null)}
+        />
+      )}
+      {info && <WeaponDetail weaponKey={info} onClose={() => setInfo(null)} />}
+    </>
+  );
+  if (live) {
+    return (
+      <LiveLobby
+        {...{ room, me, isHost, teams, watching, owned, myWeapon, onWeapon, send, setConfig, startsIn, ranked, error, bubbles, chat, onLeave, setPicking, setInfo, share, visibility, PingTag, popups }}
+        invitePanel={<InviteFriends room={room} />} chatPanel={chatOff ? null : <QuickChat chat={chat} onSend={onChat} />} rulesPanel={rulesRows}
+      />
+    );
+  }
   return (
     <div className="screen sl-screen lobby-screen" style={{ '--team': me?.color ?? '#2fb4ff' }}>
       <StageMount />
@@ -409,18 +488,7 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error, chat = [], onChat,
           <InviteFriends room={room} />
           <span className="sl-label">Quick chat</span>
           <QuickChat chat={chat} onSend={onChat} />
-          {!room.quick && (
-            <div className="sl-rule">
-              <span>Lobby<i>{room.public ? 'listed in Open lobbies' : room.friends ? 'listed for your friends' : 'code or invite link only'}</i></span>
-              <Seg label="Lobby visibility" disabled={!isHost} value={room.public ? 'public' : room.friends ? 'friends' : 'private'} onChange={(v) => setConfig({ visibility: v })} options={[['public', 'Public'], ['friends', 'Friends'], ['private', 'Private']]} />
-            </div>
-          )}
-          {!room.quick && (room.admin || room.official) && (
-            <div className="sl-rule">
-              <span>Official<i>admin: pinned to the top of Open lobbies with an OFFICIAL tag</i></span>
-              <Seg label="Official room" disabled={!isHost || (!room.admin && !room.official)} value={!!room.official} onChange={(v) => setConfig({ official: v })} options={[[true, 'On'], [false, 'Off']]} />
-            </div>
-          )}
+          {visibility}
         </section>
 
         <section className="sl-panel lobby-panel lobby-me">
@@ -454,35 +522,7 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error, chat = [], onChat,
           <Seg label="Game mode" disabled={!isHost || room.quick} value={config.gameMode ?? 'classic'} onChange={(k) => setConfig({ gameMode: k })} options={Object.entries(ONLINE_MODES).map(([k, m]) => [k, m.name])} />
           {teams && <p className="sl-note">Two sides of up to two. Teammates can’t hurt each other; when one side is left standing, everyone on it scores.</p>}
           <span className="sl-label">Rules</span>
-          <div className="sl-rules one">
-            <div className="sl-rule"><span>Controls</span>
-              <Seg label="Controls" disabled={!isHost} value={config.controlMode} onChange={(m) => setConfig({ controlMode: m })} options={[['arcade', 'Arcade'], ['classic', 'Classic']]} />
-            </div>
-            {config.gameMode !== 'gunGame' && (
-              <div className="sl-rule"><span>Rounds to win</span>
-                <Stepper label="Rounds to win" value={s0.winScore} prevOff={!isHost || s0.winScore <= 1} nextOff={!isHost || s0.winScore >= maxRounds}
-                  onPrev={() => setConfig({ settings: { winScore: s0.winScore - 1 } })} onNext={() => setConfig({ settings: { winScore: s0.winScore + 1 } })} />
-              </div>
-            )}
-            <div className="sl-rule"><span>Damage</span>
-              <Stepper label="Damage" value={`×${s0.DamageMultiplier}`} prevOff={!isHost || di <= 0} nextOff={!isHost || di >= dmgSteps.length - 1}
-                onPrev={() => setConfig({ settings: { DamageMultiplier: dmgSteps[di - 1] } })} onNext={() => setConfig({ settings: { DamageMultiplier: dmgSteps[di + 1] } })} />
-            </div>
-            <div className="sl-rule"><span>Shield (hold down)</span>
-              <Seg label="Shield" disabled={!isHost} value={s0.EnergyShield !== false} onChange={(v) => setConfig({ settings: { EnergyShield: v } })} options={[[true, 'On'], [false, 'Off']]} />
-            </div>
-            <div className="sl-rule"><span>Gravity</span>
-              <Seg label="Gravity" disabled={!isHost} value={s0.Gravity !== false} onChange={(v) => setConfig({ settings: { Gravity: v } })} options={[[true, 'On'], [false, 'Off']]} />
-            </div>
-            <div className="sl-rule"><span>Instant KO</span>
-              <Seg label="Instant KO" disabled={!isHost} value={!!s0.InstantKO} onChange={(v) => setConfig({ settings: { InstantKO: v } })} options={[[true, 'On'], [false, 'Off']]} />
-            </div>
-            {(room.admin || config.allWeapons) && (
-              <div className="sl-rule"><span>All weapons<i>admin: everyone can pick any weapon</i></span>
-                <Seg label="All weapons" disabled={!isHost || (!room.admin && !config.allWeapons)} value={!!config.allWeapons} onChange={(v) => setConfig({ allWeapons: v })} options={[[true, 'On'], [false, 'Off']]} />
-              </div>
-            )}
-          </div>
+          {rulesRows}
           {error && <p className="sl-note warn">{error}</p>}
         </section>
       </main>
@@ -501,19 +541,7 @@ function Lobby({ room, net, weapon, onWeapon, onLeave, error, chat = [], onChat,
           </button>
         )}
       </footer>
-      {picking !== null && (
-        <WeaponPicker
-          title={picking === 'me' ? 'Your weapon' : `${room.players[picking]?.name} weapon`}
-          current={picking === 'me' ? myWeapon : room.players[picking]?.weapon}
-          color={picking === 'me' ? me?.color : room.players[picking]?.color}
-          onPick={(k) => { if (picking === 'me') onWeapon(k); else send({ t: 'bot', slot: picking, weapon: k }); setPicking(null); }}
-          onRandom={() => { send(picking === 'me' ? { t: 'pick', random: true } : { t: 'bot', slot: picking, random: true }); setPicking(null); }}
-          randomOn={picking === 'me' ? !!me?.random : !!room.players[picking]?.random}
-          owned={picking === 'me' ? owned : null}
-          onClose={() => setPicking(null)}
-        />
-      )}
-      {info && <WeaponDetail weaponKey={info} onClose={() => setInfo(null)} />}
+      {popups}
     </div>
   );
 }

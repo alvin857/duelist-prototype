@@ -23,6 +23,9 @@ export const ARENA_SCALE = 2; // [TUNED] arenas and camera twice as large as ori
 // [TUNED] Held weapons (and thrown weapon copies) are drawn and collide 1.5× larger than the
 // prefab sizes, so they read clearly at the zoomed-out party camera.
 export const WEAPON_SCALE = 1.5;
+// Collision category of the arena's ceiling (hazards.js). Weapons and shots mask it out.
+export const CEILING_CATEGORY = 4;
+export const NO_CEILING = 0xffff & ~CEILING_CATEGORY;
 const THICK = 1.8 * 0.139; // [PROVEN] 0.25 limb thickness
 const RIG_UNSCALED = {
   thickness: THICK,
@@ -137,6 +140,7 @@ export const PARTY = {
   meleeRefSpeed: 14, // melee damage × clamp(relative speed / ref, min, max)
   meleeMinMul: 0.5,
   meleeMaxMul: 1.7,
+  swingMul: 1.35, // a left-click swing always lands this hard (v37), however the blade happened to meet them
   hitStopDamage: 0.09, // hits at least this big freeze the action briefly
 };
 

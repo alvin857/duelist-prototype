@@ -26,7 +26,7 @@ const face = (v) => (v.x < 0 ? -1 : 1);
 // Per-fighter state for the set's abilities (a fresh fighter each round starts clean).
 const st = (user) => (user.olympus ??= {});
 // Heal without a floating number (regeneration ticks).
-function quietHeal(engine, t, amount) {
+export function quietHeal(engine, t, amount) {
   if (!t?.alive || t.hp >= 1) return;
   t.hp = Math.min(1, t.hp + amount);
   engine.onEvent({ type: 'hit', hp: engine.players.map((q) => q.hp) });
@@ -36,17 +36,50 @@ const inFrontOf = (target, from) => Math.sign(from.x - target.center.x) === (tar
 
 // The spot an aimed ability lands on: the nearest enemy roughly where you aim (within 30°),
 // otherwise 10 units along the aim; then dropped to the floor under it when there is one.
-function aimSpot(ctx, range = 24) {
-  const { user, engine } = ctx;
-  const from = user.center;
-  const dir = unit(ctx.dir);
-  const foe = engine.foesOf(user).filter((t) => {
-    const d = Vec2.sub(t.center, from);
-    return d.length() < range && Vec2.dot(unit(d), dir) > Math.cos(0.52);
-  }).sort(byDistance(from))[0];
-  const p = foe ? Vec2.clone(foe.center) : Vec2.add(from, Vec2.mul(dir, 10));
+// (v37) With a mouse the enemy nearest the cursor counts, and with nobody near it, the cursor itself.
+export function aimSpot(ctx, range = 24) {
+  const { user } = ctx;
+  const foe = aimFoe(ctx, range);
+  const p = foe ? Vec2.clone(foe.center) : user.cursor ? Vec2.clone(user.cursor) : Vec2.add(user.center, Vec2.mul(unit(ctx.dir), 10));
   const ground = user.rayGround(v2(p.x, p.y + 0.5), 30, v2(0, -1));
   return ground ? Vec2.clone(ground.point) : p;
+}
+// The enemy being aimed at: near the cursor, or else the nearest within 30° of the aim.
+export function aimFoe(ctx, range = 24) {
+  const { user, engine } = ctx;
+  const from = user.center, dir = unit(ctx.dir), cur = user.cursor;
+  const near = engine.foesOf(user).filter((t) => dist(t.center, from) < range && !t.has('veil'));
+  return (cur && near.filter((t) => dist(t.center, cur) < 5).sort(byDistance(cur))[0])
+    ?? near.filter((t) => Vec2.dot(unit(Vec2.sub(t.center, from)), dir) > Math.cos(0.52)).sort(byDistance(from))[0] ?? null;
+}
+
+// A strike that marks its target first (v37: Skyfall, Uproot). The mark chases the enemy you aimed at
+// along the ground, a little ahead of where they're running, then locks `lock` seconds before it
+// lands. Standing still or running straight gets you hit; to escape, keep changing direction so the
+// mark locks in the wrong place (reacting to the lock alone is usually too late).
+// over: the mark may hang over a pit (a strike from the sky). onFire(pos) when it lands.
+export function trackStrike(ctx, { r, delay, lock, style, color, chase = 17, over = false, onFire }) {
+  const { user, engine } = ctx;
+  const pos = aimSpot(ctx);
+  const foe = aimFoe(ctx);
+  let locked = false;
+  zone(ctx, { follow: () => pos, r, life: delay, style, color, affects: 'self' });
+  watch(ctx, delay, (w, dt) => {
+    if (w.age >= delay - lock) {
+      if (!locked) {
+        locked = true;
+        engine.addEffect({ kind: 'ring', x: pos.x, y: pos.y + 0.1, r: r * 1.3, color: '#ffffff', flat: true, life: 0.2, max: 0.2 });
+        engine.spark(pos, color, 8, { speed: 5, dir: 'up', life: 0.3 });
+      }
+      return false;
+    }
+    if (!foe?.alive || foe.has('veil')) return false;
+    const lead = Math.max(-3.5, Math.min(3.5, foe.parts.torsoLower.body.getLinearVelocity().x * lock));
+    const x = pos.x + Math.max(-chase * dt, Math.min(chase * dt, foe.center.x + lead - pos.x));
+    const g = user.rayGround(v2(x, foe.center.y + 0.5), 30, v2(0, -1));
+    if (g) { pos.x = x; pos.y = g.point.y; } else if (over) { pos.x = x; pos.y = foe.center.y - 2.3; }
+    return false;
+  }, () => { if (user.alive) onFire(Vec2.clone(pos)); });
 }
 
 // ---- Javelin (Zeus) ----------------------------------------------------------------------------
@@ -70,17 +103,27 @@ export function sparkBolt(ctx) {
   });
 }
 
-const SKYFALL_R = 2.6;
+const SKYFALL_R = 2.2;
 
-// Skyfall: mark the spot you aim at; 0.8 s later lightning strikes it from the sky (30, 0.8 s stun).
+// Skyfall: mark the enemy you aim at (or the spot); 0.8 s later lightning strikes it from the sky
+// (30, 0.8 s stun). The bolt hits everyone in its path, so jumping over the mark is no escape.
 export function skyfall(ctx) {
   const { user, engine } = ctx;
-  const spot = aimSpot(ctx);
-  zone(ctx, { pos: spot, r: SKYFALL_R, life: 0.8, style: 'skymark', color: ZEUS });
-  engine.timer(0.8, () => {
-    zone(ctx, { seg: [v2(spot.x + 0.4, spot.y + 22), Vec2.clone(spot)], width: 0.3, life: 0.25, style: 'bolt', color: ZEUS });
-    explode(ctx, spot, { r: SKYFALL_R, damage: hp(30), exact: true, push: 60, color: '#dff4ff', status: { stun: 0.8 } });
-    engine.addEffect({ kind: 'flash', color: '#dff4ff', life: 0.15, max: 0.15 });
+  trackStrike(ctx, {
+    r: SKYFALL_R, delay: 0.8, lock: 0.45, style: 'skymark', color: ZEUS, over: true,
+    onFire: (spot) => {
+      zone(ctx, { seg: [v2(spot.x + 0.4, spot.y + 22), Vec2.clone(spot)], width: 0.3, life: 0.25, style: 'bolt', color: ZEUS });
+      engine.blast(spot, SKYFALL_R, '#dff4ff');
+      engine.hitStop(3);
+      for (const t of engine.foesOf(user)) {
+        // judged by the body, not an outstretched arm, so what looks like a dodge is one
+        const c = t.center, high = c.y - spot.y;
+        if (Math.abs(c.x - spot.x) > SKYFALL_R - 0.1 || high < -1 || high > 22) continue;
+        engine.damage(t, hp(30), { attacker: user, dir: high < 5 ? unit(v2((c.x - spot.x) * 0.5, 1)) : v2(0, -1), push: 60, src: 'blast', exact: true });
+        t.addStatus('stun', 0.8);
+      }
+      engine.addEffect({ kind: 'flash', color: '#dff4ff', life: 0.15, max: 0.15 });
+    },
   });
 }
 
@@ -511,7 +554,7 @@ const DIONYSUS = '#9b3fbf';
 export function grapeLob(ctx) {
   shoot(ctx, {
     speed: 15, gravity: 1, r: 0.24, life: 1.4, damage: 0, push: 0, terrain: 'die', style: 'grapes', color: DIONYSUS, spin: 6,
-    onExpire: (p, reason, pos) => { if (reason !== 'claimed') explode(ctx, pos, { r: 1.5, damage: hp(9), exact: true, push: 25, color: '#b04fd0' }); },
+    onExpire: (p, reason, pos) => { if (reason !== 'claimed') explode(ctx, pos, { r: 1.5, damage: hp(11), exact: true, push: 25, color: '#b04fd0' }); },
   });
 }
 
@@ -577,7 +620,7 @@ export const OLYMPUS = {
     primary: { name: 'Spark Bolt', cooldown: 0.6, fire(ctx) { sparkBolt(ctx); return null; } },
     abilities: [{
       id: 'skyfall', name: 'Skyfall', color: '#bfe6ff', tags: ['Damage', 'Stun', 'Skill Shot'], cooldown: 5, dmg: '30, 0.8 s stun',
-      desc: 'Mark where you aim. 0.8 s later lightning strikes it from the sky.',
+      desc: 'Mark the enemy you aim at. The mark follows them, then locks, and 0.8 s after casting lightning strikes everyone under it.',
       fire: (ctx) => skyfall(ctx),
     }, {
       id: 'thunderclap', name: 'Thunderclap', color: ZEUS, tags: ['Zoning', 'Mobility'], cooldown: 6, dmg: '12 hit, 5 every 0.5 s, 10 clap',

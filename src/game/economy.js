@@ -18,6 +18,8 @@ export const CRATES = {
   bloodlust: { name: 'Bloodlust crate', cost: 400, weapons: WEAPON_KEYS.filter((k) => WEAPONS[k].set === 'bloodlust'), line: 'Roll a unique Bloodlust weapon!' },
   // v36
   olympus: { name: 'Olympus crate', cost: 400, weapons: WEAPON_KEYS.filter((k) => WEAPONS[k].set === 'olympus'), line: 'Roll a unique Olympus weapon!' },
+  // v37 (the reworked Shovel is in this one and the classic box)
+  garden: { name: 'Garden crate', cost: 400, weapons: WEAPON_KEYS.filter((k) => WEAPONS[k].set === 'garden'), line: 'Roll a unique Garden weapon!' },
 };
 export const cratePool = (crate, owned) => (CRATES[crate]?.weapons ?? []).filter((k) => !owned.has(k));
 
@@ -28,20 +30,24 @@ export const KILL_COINS = 2.5;
 export const GUN_WIN_COINS = 25;
 export const DIFFICULTY_MULT = { 1: 1, 2: 1.2, 3: 1.5 };
 
-// Rules that change the pay (v21): Instant KO pays nothing; damage above ×1 pays half.
-export const coinRule = ({ instantKO = false, damage = 1 } = {}) => (instantKO ? 0 : damage > 1 ? 0.5 : 1);
+// Does this match's bot have random weapons (v37)? Picking its weapon pays no coins. Gun Game deals
+// everyone's weapons itself, so it always counts.
+export const botIsRandom = (randomBot, gameMode) => gameMode === 'gunGame' || !!randomBot;
 
-// { survived (s), kills, won, gameMode, botLevel, instantKO, damage } → { coins, parts: [[label, coins]], rule }.
-export function matchCoins({ survived = 0, kills = 0, won = false, gameMode = 'classic', botLevel = 2, instantKO = false, damage = 1 }) {
+// Rules that change the pay (v21): Instant KO and a bot with a chosen weapon pay nothing; damage above ×1 pays half.
+export const coinRule = ({ instantKO = false, damage = 1, randomBot = true, gameMode = 'classic' } = {}) => (instantKO || !botIsRandom(randomBot, gameMode) ? 0 : damage > 1 ? 0.5 : 1);
+
+// { survived (s), kills, won, gameMode, botLevel, instantKO, damage, randomBot } → { coins, parts: [[label, coins]], rule }.
+export function matchCoins({ survived = 0, kills = 0, won = false, gameMode = 'classic', botLevel = 2, instantKO = false, damage = 1, randomBot = true }) {
   const gun = gameMode === 'gunGame';
-  const rule = coinRule({ instantKO, damage });
+  const rule = coinRule({ instantKO, damage, randomBot, gameMode });
   const mult = (DIFFICULTY_MULT[botLevel] ?? 1) * rule;
   const parts = [];
   if (!gun) parts.push(['survival', Math.floor(survived / SURVIVE_SECONDS)]);
   parts.push(['K.O.s', kills * KILL_COINS]);
   if (gun && won) parts.push(['win', GUN_WIN_COINS]);
   const base = parts.reduce((n, [, c]) => n + c, 0);
-  return { coins: Math.ceil(base * mult - 1e-9), base, mult, parts, rule };
+  return { coins: Math.ceil(base * mult - 1e-9), base, mult, parts, rule, fixedBot: !botIsRandom(randomBot, gameMode) };
 }
 
 // Coin packs for real money (v22, Stripe: server/payments.js). cents: US dollars × 100.

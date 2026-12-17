@@ -8,6 +8,7 @@ import {
 } from './artKit.js';
 import { HD } from './weaponArtHD.js';
 import { OLYMPUS_ART } from './weaponArtOlympus.js';
+import { GARDEN_ART } from './weaponArtGarden.js';
 
 // Each drawer: (ctx, team colour, ready ability colour | null, time).
 export const ART = {
@@ -755,6 +756,7 @@ export const ART = {
 // The detailed redraws replace the first-style drawers of the same name.
 Object.assign(ART, HD);
 Object.assign(ART, OLYMPUS_ART); // v36 Olympus set
+Object.assign(ART, GARDEN_ART); // v37 Garden set (and the Shovel's redraw)
 
 // Aliases: catalog keys that share a drawer, and attachment-specific art.
 ART.boots = ART.boot;

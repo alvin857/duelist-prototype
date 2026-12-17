@@ -35,13 +35,13 @@ const THORNS = 8;
 export function spikyBall(ctx) {
   let struck = null;
   shoot(ctx, {
-    speed: 15, r: 0.24, life: 0.5, gravity: 0.15, damage: hp(7.5), exact: true, push: 25, style: 'spikeball', color: '#b8243a', spin: 10,
+    speed: 15, r: 0.24, life: 0.5, gravity: 0.15, damage: hp(11), exact: true, push: 25, style: 'spikeball', color: '#b8243a', spin: 10,
     onHit: (p, t) => { struck = t; },
     onExpire: (p, reason, pos) => {
       if (reason === 'claimed') return;
       for (let i = 0; i < THORNS; i++) {
         const a = (i / THORNS) * Math.PI * 2 + Math.random() * 0.2;
-        const thorn = shoot(ctx, { pos, dir: v2(Math.cos(a), Math.sin(a)), speed: 14, w: 0.34, h: 0.09, life: 0.27, damage: hp(4.5), exact: true, push: 14, style: 'thorn', color: '#5d7a2e', silent: true });
+        const thorn = shoot(ctx, { pos, dir: v2(Math.cos(a), Math.sin(a)), speed: 14, w: 0.34, h: 0.09, life: 0.27, damage: hp(6), exact: true, push: 14, style: 'thorn', color: '#5d7a2e', silent: true });
         if (struck) thorn.lastHit.set(struck, 0); // (lives shorter than a re-hit takes)
       }
       ctx.engine.spark(pos, '#b8243a', 8, { speed: 6, shape: 'star', life: 0.4 });
@@ -54,7 +54,7 @@ const ROSE_RANGE = 6; // how close an enemy must come to set it off
 const ROSES_MAX = 2;
 
 // Plant a rose on the ground under you. Armed after 3 s, it waits for an enemy to come close,
-// then leaps and homes in on them (22.5 damage).
+// then leaps and homes in on them (30 damage).
 export function plantRose(ctx) {
   const { user, engine } = ctx;
   const ground = user.rayGround(user.center, 8, v2(0, -1));
@@ -71,7 +71,7 @@ export function plantRose(ctx) {
       if (!prey) return;
       const dir = unit(Vec2.add(unit(Vec2.sub(prey.center, s.pos)), v2(0, 0.9)));
       shoot(ctx, {
-        pos: Vec2.add(s.pos, v2(0, 0.6)), dir, speed: 17, r: 0.52, life: 1.4, homing: 9, damage: hp(22.5), exact: true, push: 55,
+        pos: Vec2.add(s.pos, v2(0, 0.6)), dir, speed: 17, r: 0.52, life: 1.4, homing: 9, damage: hp(30), exact: true, push: 55,
         style: 'rose', color: '#d8323c', trail: 6, reflectable: false,
       });
       engine.spark(s.pos, '#5d7a2e', 10, { speed: 5, dir: 'up', life: 0.5 });
@@ -289,7 +289,7 @@ export function hemograsp(ctx) {
 // An instant crimson bolt across the whole map, through enemy weapons; walls and platforms stop it.
 export function crimsonBolt(ctx) {
   // (v35.1: passes straight through enemy weapons; terrain still stops it)
-  shoot(ctx, { speed: 120, r: 0.1, life: 0.65, damage: hp(5), exact: true, push: 14, terrain: 'die', blockable: false, reflectable: false, style: 'crimsonbolt', color: '#ff2d4a', trail: 8 });
+  shoot(ctx, { speed: 120, r: 0.1, life: 0.65, damage: hp(8), exact: true, push: 14, terrain: 'die', blockable: false, reflectable: false, style: 'crimsonbolt', color: '#ff2d4a', trail: 8 });
 }
 
 const PACT_SHIELD = 20, PACT_TIME = 5;
@@ -342,9 +342,9 @@ export const BLOODLUST = {
     summary: 'A beautiful, vicious rose: spiky balls that burst into thorns, roses that lie in wait, and vines that finish off the weak.',
     passiveDesc: 'Vinely Execute: enemies near you below 10% are wrangled in thorny vines and executed.',
     step: (user, engine) => vinelyExecute(user, engine),
-    primary: { name: 'Spiky Ball', cooldown: 2, fire(ctx) { spikyBall(ctx); return null; } },
+    primary: { name: 'Spiky Ball', cooldown: 1.5, fire(ctx) { spikyBall(ctx); return null; } },
     abilities: [{
-      id: 'rosetty', name: 'Bouncy Rosetty', color: '#ff4f7a', tags: ['Summon', 'Homing', 'Zoning'], cooldown: 5, dmg: '22.5',
+      id: 'rosetty', name: 'Bouncy Rosetty', color: '#ff4f7a', tags: ['Summon', 'Homing', 'Zoning'], cooldown: 5, dmg: '30',
       desc: 'Plant a rose. After 3 s it leaps at the first enemy to come close. Up to two at once.',
       fire: (ctx) => plantRose(ctx),
     }],

@@ -1,5 +1,5 @@
 import { Box, Vec2 } from 'planck';
-import { ARENA_SCALE as A } from './constants.js';
+import { ARENA_SCALE as A, CEILING_CATEGORY } from './constants.js';
 
 // Arena mechanics shared by the Engine (authoritative), online clients (drawing) and the
 // client-side predictor:
@@ -10,6 +10,8 @@ import { ARENA_SCALE as A } from './constants.js';
 //   wind              arena.wind: { strength, period, gust, airOnly }: gusts that push fighters sideways
 //   low bridge        arena.bridge: { y, period, speed }: a girder sweeps across above the train
 //   lava rocks        arena.rocks: { every }: burning rocks fall from the sky (Engine only)
+//   ceiling           an unseen lid above the camera's reach: fighters bump into it, shots and weapons
+//                     pass through (v37; see ceilingY)
 //   sudden death      the hazard (water / lava / void) rises in the last 30 s of a 90 s round
 // Everything time-based is a pure function of the round time, so clients and the predictor draw
 // and simulate the same thing as the server without extra messages. The round time only starts at
@@ -19,6 +21,15 @@ export const CRUMBLE = { delay: 0.7, fall: 1.4, respawn: 6 }; // s
 export const SUDDEN = { start: 60, length: 30 }; // s into a round
 
 const TAU = Math.PI * 2;
+
+// Highest point of the arena's platforms, and how far above it the camera may look (camera.js).
+export const stageTop = (arena) => Math.max(...arena.platforms.map((p) => p.y + p.hh + (p.move ? Math.abs(p.move.dy) : 0)));
+export const CAMERA_HEADROOM = 26;
+// Underside of the ceiling: just above the highest the camera ever shows, zoomed out or not.
+export function ceilingY(arena) {
+  const fullHalfH = (arena.fullSpan ?? 120) / 1.6 / 2;
+  return Math.max(stageTop(arena) + CAMERA_HEADROOM, arena.deathY + fullHalfH * 1.55) + 5; // (+5: the camera may overshoot a little while it eases)
+}
 
 // Offset of a moving platform at round time t (world units).
 export function moveOffset(p, t) {
@@ -72,6 +83,22 @@ export class ArenaRuntime {
       return { p, body, fixture, x: p.x, y: p.y, state: 0, timer: 0, fall: 0, shake: 0 };
     });
     this.dynamic = this.items.filter((it) => it.p.move || it.p.crumble);
+    // The ceiling: far wider than anyone can travel and thick enough that nothing tunnels through.
+    // Only fighters' bodies collide with it (weapons and shots leave its category out of their mask).
+    this.top = ceilingY(arena);
+    world.createBody({ type: 'static', position: new Vec2(0, this.top + 20) }).createFixture({
+      shape: new Box(600, 20), friction: 0, restitution: 0.1, filterCategoryBits: CEILING_CATEGORY, filterMaskBits: 1, userData: { kind: 'ceiling' },
+    });
+  }
+
+  // After each physics step: the backstop for what a solid ceiling can't catch (teleports, swaps and
+  // portals that end above it, launches faster than the solver). Puts the whole fighter back under it.
+  contain(fighter) {
+    let over = 0;
+    for (const b of fighter.partBodies) over = Math.max(over, b.getPosition().y - this.top);
+    if (over <= 0) return;
+    fighter.teleportBy(new Vec2(0, -over - 0.5));
+    for (const b of fighter.allBodies) { const v = b.getLinearVelocity(); if (v.y > 0) b.setLinearVelocity(new Vec2(v.x, 0)); }
   }
 
   // Move platforms toward their position at round time t (+dt, reached after the next step).

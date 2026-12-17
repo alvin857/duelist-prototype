@@ -25,7 +25,7 @@ export function navPlatforms(engine) {
   for (const [i, it] of items.entries()) {
     if (it.p.crumble && it.state === 2) continue;
     const pos = it.p.move ? it.body.getPosition() : { x: it.p.x, y: it.p.y };
-    out.push({ i, x: pos.x, l: pos.x - it.p.hw, r: pos.x + it.p.hw, top: pos.y + it.p.hh, bottom: pos.y - it.p.hh });
+    out.push({ i, x: pos.x, l: pos.x - it.p.hw, r: pos.x + it.p.hw, top: pos.y + it.p.hh, bottom: pos.y - it.p.hh, crumble: !!it.p.crumble });
   }
   return out;
 }
@@ -70,7 +70,7 @@ function links(a, b, rise) {
       const gap = spanDist(takeoff, b);
       if (gap > (dy < rise / 2 ? ACROSS_LOW : ACROSS)) continue;
       const land = s < 0 ? Math.min(b.l + 1.6, b.x) : Math.max(b.r - 1.6, b.x);
-      const strain = Math.max(0, dy / rise - 0.75) * 40; // near-limit climbs only when nothing easier
+      const strain = Math.max(0, dy / rise - 0.65) * 60 + (spanDist(takeoff, a) > 0 || gap > 8 ? 6 : 0); // near-limit climbs and long leaps only when nothing easier
       out.push({ kind: 'jump', to: b, side: s, takeoff, land, cost: dy * 1.5 + gap + 2 + strain });
     }
   }
@@ -93,7 +93,9 @@ export function route(plats, from, goal, gravity = 1) {
       if (nb.i === cur.i) continue;
       const l = links(cur, nb, rise)[0];
       if (!l) continue;
-      const d = dist.get(cur.i) + l.cost + Math.abs(nb.x - cur.x) * 0.05;
+      // crumbling floors: poor stepping stones, worse to wind up a climb from
+      const shaky = (nb.crumble && nb.i !== goal.i ? 4 : 0) + (cur.crumble && l.kind === 'jump' ? 14 : 0);
+      const d = dist.get(cur.i) + l.cost + shaky + Math.abs(nb.x - cur.x) * 0.05;
       if (d < (dist.get(nb.i) ?? Infinity)) {
         dist.set(nb.i, d);
         first.set(nb.i, cur.i === from.i ? l : first.get(cur.i));

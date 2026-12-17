@@ -170,7 +170,7 @@ function widen(a) {
 // Everything spatial is multiplied by ARENA_SCALE so fighters (kept at the game's own physics
 // scale) appear half as big relative to the maps.
 // spawns4: [x, groundY] for up to four fighters (the first two match the 1v1 spawns).
-export const ARENAS = Object.fromEntries(Object.entries(RAW).map(([k, a0]) => [k, a0, widen(a0)]).map(([k, , a]) => [k, {
+const scaled = (k, a) => ({
   ...a,
   key: k,
   raw: a, // unscaled layout, drawn under a ctx.scale(ARENA_SCALE) transform
@@ -187,6 +187,29 @@ export const ARENAS = Object.fromEntries(Object.entries(RAW).map(([k, a0]) => [k
     conveyor: p.conveyor && p.conveyor * A,
   })),
   bridge: a.bridge && { ...a.bridge, y: a.bridge.y * A, span: a.bridge.span * A, speed: a.bridge.speed * A, length: a.bridge.length * A },
-}]));
+});
+
+export const ARENAS = Object.fromEntries(Object.entries(RAW).map(([k, a]) => [k, scaled(k, widen(a))]));
+
+// The Weapons screen's testing range (game/range.js): a closed room with a flat floor. Not in ARENAS,
+// so it's never offered, dealt at random or accepted by the server.
+export const RANGE = scaled('range', {
+  name: 'Testing range', theme: 'range', deathY: -8, spawns: [-3.4, 3.4], spawnY: 0, spawns4: [[-3.4, 0], [3.4, 0]], minSpan: 15, pad: { x: 8, y: 5 },
+  platforms: [
+    { x: 0, y: -3, hw: 16, hh: 3 },
+    { x: -16.5, y: 4, hw: 0.5, hh: 10 },
+    { x: 16.5, y: 4, hw: 0.5, hh: 10 },
+  ],
+});
+
+// The Skins screen's fitting room (game/fitting.js): the same idea, small and framed up close.
+export const FITTING = scaled('fitting', {
+  name: 'Fitting room', theme: 'fitting', deathY: -8, spawns: [0], spawnY: 0, spawns4: [[0, 0]], minSpan: 7.4, pad: { x: 3, y: 1.8, lift: -0.6 },
+  platforms: [
+    { x: 0, y: -3, hw: 9, hh: 3 },
+    { x: -9.5, y: 4, hw: 0.5, hh: 10 },
+    { x: 9.5, y: 4, hw: 0.5, hh: 10 },
+  ],
+});
 
 export const ARENA_KEYS = Object.keys(ARENAS);

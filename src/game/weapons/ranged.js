@@ -11,20 +11,23 @@ export const RANGED = {
   armCannon: {
     name: 'Arm Cannon', category: 'ranged', hit: P.armCannon, select: 'random',
     attach: main(held(0.22, 0.45, P.armCannon, 0.35)),
-    summary: 'A sci-fi cannon on your arm; the laser inside changes colour with the ready ability.',
+    summary: 'A cannon on your arm. The light inside shows which special is loaded: red, green or yellow.',
     primary: { name: 'Bullet', cooldown: 0.7, fire(ctx) { bullet(ctx); } },
     abilities: [
       {
         id: 'red', name: 'Charged Blast', color: '#ff3c3c', tags: ['Burst', 'Skill Shot'], cooldown: 4,
-        desc: 'Hold still to charge a massive red blast, one of the fastest shots in the game.',
+        desc: 'Stand still for 1 s while the cannon charges, then fire one huge, very fast shot at your aim.',
+        dmgs: ({ s }) => `${s(PP.powerRed * 0.8)}`,
         fire(ctx) {
           ctx.user.addStatus('bind', 1);
+          zone(ctx, { follow: () => ctx.user.weaponTip, r: (z) => 0.1 + 0.5 * Math.min(1, z.age), life: 1, style: 'orbfill', color: '#ff3c3c' }); // the shot building up in the barrel
           watch(ctx, 1, () => false, () => shoot({ ...ctx, tip: ctx.user.weaponTip, dir: ctx.user.aim }, { speed: 40, r: 0.35, life: 1, damage: PP.powerRed * 0.8, push: 90, style: 'orb', color: '#ff3c3c', trail: 8 }));
         },
       },
       {
         id: 'green', name: 'Sticky Bomb', color: '#3cff6a', tags: ['Skill Shot', 'Control'], cooldown: 4,
-        desc: 'Lob a sticky bomb that latches onto the enemy, then explodes after 3 s and launches them.',
+        desc: 'Lob a bomb that sticks to the first enemy it hits. 3 s later it explodes and launches them.',
+        dmgs: ({ a, s }) => `${s(PP.greenGrenade)} + ${a(DMG.med)} blast`,
         fire(ctx) {
           shoot(ctx, {
             speed: 12, gravity: 0.6, r: 0.22, life: 4, damage: PP.greenGrenade, push: 5, stick: true, terrain: 'pass', style: 'bomb', color: '#3cff6a',
@@ -36,7 +39,8 @@ export const RANGED = {
       },
       {
         id: 'yellow', name: 'Anti-Gravity Bomb', color: '#ffe23c', tags: ['Control', 'Zoning', 'AoE'], cooldown: 4,
-        desc: 'Fire a slow bomb that raises an anti-gravity pillar for 7 s, pushing anything touching it upward.',
+        desc: 'Fire a slow orb that turns into a pillar of light for 7 s. Everyone who touches it is lifted, you included.',
+        dmgs: ({ s }) => `${s(DMG.min)}`,
         fire(ctx) {
           const pillar = (pos) => zone(ctx, { pos, seg: [Vec2.add(pos, v2(0, -6)), Vec2.add(pos, v2(0, 6))], width: 0.45, life: 7, affects: 'all', style: 'pillar', color: '#ffe23c', force: () => v2(0, 40) });
           shoot(ctx, { speed: 5, r: 0.28, life: 3, damage: DMG.min, push: 5, style: 'orb', color: '#ffe23c', onExpire: (p, r, pos) => pillar(pos) });
@@ -48,10 +52,11 @@ export const RANGED = {
   bazooka: {
     name: 'Bazooka', category: 'ranged', hit: P.bazooka,
     attach: main(held(0.18, 0.7, P.bazooka, 0.3)),
-    summary: 'An automatic launcher that fires homing bananas.',
+    summary: 'A rocket launcher that also fires homing bananas.',
     abilities: [{
       id: 'banana', name: 'Homing Banana', color: '#ffe23c', tags: ['Homing', 'Poke', 'Control'], cooldown: 2,
-      desc: 'Shoot a homing banana. On a hit the enemy slips and spins before it explodes.',
+      desc: 'Shoot a banana that homes in. Whoever it hits slips over, and 0.7 s later it explodes.',
+        dmgs: ({ a, s }) => `${s(PP.banana)} + ${a(DMG.med)} blast`,
       fire(ctx) {
         shoot(ctx, {
           speed: 9, r: 0.25, life: 3, homing: 2.5, homingDelay: 0.2, damage: PP.banana, push: 10, style: 'banana', spin: 8,
@@ -65,7 +70,7 @@ export const RANGED = {
   bomb: {
     name: 'Bomb', category: 'ranged', hit: P.bomb,
     attach: main(orb(0.35, P.bomb, 0.35)),
-    summary: 'Throws bombs with the largest knockback radius in the game. Sometimes a glowing blue Mega Bomb comes out instead.',
+    summary: 'Bouncing bombs with the biggest knockback in the game, and a blue Mega Bomb for when that isn\'t enough.',
     primary: {
       name: 'Bomb Throw', cooldown: 1.4,
       fire(ctx) {
@@ -83,7 +88,7 @@ export const RANGED = {
   boomerang: {
     name: 'Boomerang', category: 'ranged', hit: P.boomerang, select: 'manual',
     attach: main(held(0.45, 0.12, P.boomerang, 0.3)),
-    summary: 'A returning boomerang that is easy to use and has great combo potential.',
+    summary: 'A boomerang that hits on the way out and on the way back.',
     primary: {
       name: 'Boomerang Throw', cooldown: 0.6,
       fire(ctx) {
@@ -93,7 +98,8 @@ export const RANGED = {
     abilities: [{
       id: 'shock', name: 'Shock-Merang', color: '#ffe23c', tags: ['Knockback', 'Poke'], cooldown: 0.6,
       requires: (user) => (user.statusData.boomHits ?? 0) >= 3,
-      desc: 'After a few hits the boomerang grows, and its next throw sends out shockwaves that knock back enemies and shots.',
+      desc: 'Throw a giant boomerang that lets off a shockwave every 0.35 s on its way out and back.',
+        dmgs: ({ a, s }) => `${s(P.boomerang.damage * 1.6)} + ${a(DMG.low)} per shockwave`,
       fire(ctx) {
         ctx.user.statusData.boomHits = 0;
         const p = throwWeapon2(ctx, { scale: 1.6 });
@@ -109,11 +115,12 @@ export const RANGED = {
   bow: {
     name: 'Bow', category: 'ranged', hit: P.bow,
     attach: main(held(0.12, 0.7, P.bow, 0.1)),
-    summary: 'One of the original weapons. Arrows have good damage and knockback.',
+    summary: 'Arrows that fall with distance and hit hard, one at a time or five in a row.',
     primary: { name: 'Arrow', cooldown: 0.8, fire(ctx) { arrow(ctx); } },
     abilities: [{
       id: 'rain', name: 'Arrow Rain', color: '#ffb02e', tags: ['Damage', 'Mobility'], cooldown: 4,
-      desc: 'Fire 5 arrows in 2 seconds; each shot pushes you backward, which doubles as recovery.',
+      desc: 'Fire 5 arrows in 2 s at your aim. Each one pushes you back a little.',
+        dmgs: ({ s }) => `${s(PP.arrow)} per arrow, ×5`,
       fire(ctx) {
         let n = 0;
         watch(ctx, 2, (w, dt) => {
@@ -128,11 +135,12 @@ export const RANGED = {
   cards: {
     name: 'Cards', category: 'ranged', hit: P.cards, select: 'random',
     attach: main(held(0.18, 0.25, P.cards, 0.2)),
-    summary: 'A magician\'s deck: gravity-affected cards that can\'t hit allies.',
+    summary: 'A magician\'s deck: throw plain cards, or ones that explode, swap places or trap.',
     abilities: [
       {
         id: 'red', name: 'Explosive Card', color: '#ff3c3c', tags: ['Burst', 'AoE'], cooldown: 2.5,
-        desc: 'An exploding card. The longer it flies, the bigger its damage, area and knockback.',
+        desc: 'A card that explodes on what it hits. The longer it has flown, the bigger the blast.',
+        dmgs: ({ a, s }) => `${s(DMG.low)} + ${a(PP.card * 0.7)} or more`,
         fire(ctx) {
           shoot(ctx, { speed: 15, gravity: 0.35, w: 0.3, h: 0.2, life: 3, damage: DMG.low, push: 10, style: 'card', color: '#ff3c3c', trail: 30,
             onExpire: (p, r, pos) => explode(ctx, pos, { r: 1.2 + p.age, damage: PP.card * (0.6 + p.age), push: 40 + p.age * 40, color: '#ff6a3c' }) });
@@ -140,7 +148,8 @@ export const RANGED = {
       },
       {
         id: 'pink', name: 'Swap Card', color: '#ff6bd8', tags: ['Control', 'Mobility'], cooldown: 2.5,
-        desc: 'Hitting the enemy swaps your positions, perfect for dropping them into hazards. Deals minor damage.',
+        desc: 'A card that swaps you with the enemy it hits: you appear where they were, and they where you were.',
+        dmgs: ({ s }) => `${s(DMG.min)}`,
         fire(ctx) {
           shoot(ctx, { speed: 16, gravity: 0.35, w: 0.3, h: 0.2, life: 3, damage: DMG.min, push: 5, style: 'card', color: '#ff6bd8',
             onHit: (p, t) => { const a = Vec2.clone(ctx.user.center), b = Vec2.clone(t.center); teleport(ctx.user, b); teleport(t, a); } });
@@ -148,7 +157,8 @@ export const RANGED = {
       },
       {
         id: 'green', name: 'Trap Card', color: '#3cff6a', tags: ['Control', 'Defense'], cooldown: 2.5,
-        desc: 'The card freezes in place and ropes the enemy (or a weapon or shot) to it.',
+        desc: 'A card that stops in the air where it hits and ties the enemy to that spot for 3 s.',
+        dmgs: ({ s }) => `${s(DMG.low)}`,
         fire(ctx) {
           shoot(ctx, { speed: 16, gravity: 0.35, w: 0.3, h: 0.2, life: 3, damage: DMG.low, push: 5, style: 'card', color: '#3cff6a',
             onHit: (p, t, pos, body) => {
@@ -164,12 +174,13 @@ export const RANGED = {
   crossbow: {
     name: 'Crossbow', category: 'ranged', hit: P.crossbow, select: 'random',
     attach: main(held(0.35, 0.3, P.crossbow, 0.25)),
-    summary: 'Slow-firing bolts with average damage plus two unique abilities.',
+    summary: 'Fast, flat bolts, a bolt that bursts into six, and a dash out of trouble.',
     primary: { name: 'Bolt', cooldown: 1.2, fire(ctx) { arrow(ctx, { speed: 24, damage: DMG.med }); } },
     abilities: [
       {
         id: 'red', name: 'Hexa-Beam', color: '#ff3c3c', tags: ['Burst', 'Spread'], cooldown: 4,
-        desc: 'Fire a red bolt that bursts into 6 smaller red projectiles at max distance. Split inside the enemy for massive damage.',
+        desc: 'Fire a red orb. When it hits, or after 0.6 s, it bursts into 6 smaller ones flying every way.',
+        dmgs: ({ s }) => `${s(DMG.med)}, then ${s(DMG.med)} per orb`,
         fire(ctx) {
           shoot(ctx, { speed: 18, r: 0.2, life: 0.6, damage: DMG.med, push: 30, style: 'orb', color: '#ff3c3c',
             onExpire: (p, r, pos) => { for (let i = 0; i < 6; i++) shoot({ ...ctx, tip: pos }, { dir: rot(v2(1, 0), (i / 6) * Math.PI * 2), speed: 12, r: 0.12, life: 0.5, damage: DMG.med, push: 25, style: 'orb', color: '#ff6a6a' }); } });
@@ -177,7 +188,8 @@ export const RANGED = {
       },
       {
         id: 'purple', name: 'Smoke Dash', color: '#b06bff', tags: ['Mobility', 'Damage'], cooldown: 4,
-        desc: 'Boost in the direction you look, leaving a big purple smoke cloud behind you that damages anyone inside.',
+        desc: 'Dash toward your aim and leave a cloud of smoke behind for 3 s that hurts enemies in it.',
+        dmgs: ({ a }) => `${a(DMG.low)} every 0.3 s`,
         fire(ctx) {
           zone(ctx, { pos: ctx.user.center, r: 2.6, life: 3, every: 0.3, damage: DMG.low, style: 'smoke', color: '#b06bff' });
           ctx.user.addVelocity(Vec2.mul(ctx.dir, 14));
@@ -189,13 +201,14 @@ export const RANGED = {
   fan: {
     name: 'Fan', category: 'ranged', hit: D.ranged, select: 'random',
     attach: main(held(0.5, 0.35, hit(0.05, 6, 30, 25, 25), 0.35)),
-    summary: 'A Japanese war fan with gimmicky wind abilities and a passive that slows your fall.',
-    passiveDesc: 'Slows your fall while airborne.',
+    summary: 'A war fan: blow people away, send a tornado after them, and float down gently.',
+    passiveDesc: 'Glide: you fall slowly.',
     passive(user) { if (!user.isGrounded() && user.center && user.parts.torsoLower.body.getLinearVelocity().y < 0) user.addStatus('float', 0.05); },
     abilities: [
       {
         id: 'red', name: 'Tornado', color: '#ff3c3c', tags: ['Control', 'Zoning', 'Homing'], cooldown: 4,
-        desc: 'Summon a tornado that drifts through walls toward the nearest enemy, lifting anyone it catches. Lasts 4 s.',
+        desc: 'Summon a tornado for 4 s. It chases the nearest enemy through walls, and lifts and spins whoever it catches.',
+        dmgs: ({ a }) => `${a(DMG.min)} every 0.3 s`,
         fire(ctx) {
           const { user, engine } = ctx;
           // 0.4 s spin-up where it forms, then 3.6 s chasing: 4 s in all.
@@ -218,20 +231,22 @@ export const RANGED = {
   flashlight: {
     name: 'Flashlight', category: 'ranged', hit: P.flashlight, select: 'random',
     attach: main(held(0.14, 0.4, P.flashlight, 0.3)),
-    summary: 'Projects either a stunning flicker or a pushing laser. Highly unpredictable.',
+    summary: 'Short beams of hot light, a flicker that can stun, and a laser that pushes.',
     abilities: [
       {
         id: 'flash', name: 'Flash', color: '#ffe23c', tags: ['Control', 'Stun'], cooldown: 3.5,
-        desc: 'Create an unpredictable flickering light that passes through walls and stuns the opponent for a few seconds.',
+        desc: 'Shine a flickering cone of light at your aim for 1.5 s, through walls. It flickers 4 times a second, and each flicker may stun enemies in it for 1 s.',
+        dmgs: ({ a }) => `none`,
         fire(ctx) {
           const { user } = ctx;
           zone(ctx, { follow: () => user.weaponTip, cone: { dir: () => user.aim, angle: 0.45, range: 7 }, life: 1.5, every: 0.25, style: 'beam', color: '#fff7a0',
-            onTouch: (z, t) => { if (Math.random() < 0.45) t.addStatus('stun', 2); } });
+            onTouch: (z, t) => { if (!t.has('stun') && Math.random() < 0.35) t.addStatus('stun', 1); } });
         },
       },
       {
         id: 'laser', name: 'Laser', color: '#ff3c3c', tags: ['Damage', 'Push'], cooldown: 3.5,
-        desc: 'Fire a red laser that damages continuously and pushes the opponent. Blocked by walls and columns.',
+        desc: 'Hold a red laser on your aim for 1.5 s. It burns and pushes back whoever is in it. Walls stop it.',
+        dmgs: ({ a }) => `${a(PP.laserRay / 8)} every 0.15 s`,
         fire(ctx) {
           const { user } = ctx;
           const end = () => { const hitW = user.rayGround(user.weaponTip, 10, user.aim); return Vec2.add(user.weaponTip, Vec2.mul(user.aim, hitW ? hitW.dist : 10)); };
@@ -244,8 +259,8 @@ export const RANGED = {
   football: {
     name: 'Football', category: 'ranged', hit: D.ranged, select: 'random',
     attach: main(orb(0.32, hit(0.04, 6, 25, 25, 25), 0.3)),
-    summary: 'A charged kick that turns rainbow colours as it powers up, plus a goal net.',
-    passiveDesc: 'The kick charges on its own over ~5 seconds; a fuller charge kicks harder.',
+    summary: 'A ball you kick harder the longer you wait, and a net to catch people in.',
+    passiveDesc: 'Charged Kick: your kick charges by itself for up to 5 s. The fuller it is, the faster and harder the ball flies.',
     passive(user, input, dt) { user.statusData.kickCharge = Math.min(5, (user.statusData.kickCharge ?? 0) + dt); },
     abilities: [
       {
@@ -273,7 +288,7 @@ export const RANGED = {
   gun: {
     name: 'Gun', category: 'ranged', hit: P.gun,
     attach: main(held(0.12, 0.32, P.gun, 0.25)),
-    summary: 'A simple, deadly pistol. Three shots, then a reload shown by smoke.',
+    summary: 'A simple, deadly pistol, with a five-pellet shotgun blast for close range.',
     primary: {
       name: 'Shot', cooldown: 0.45,
       fire(ctx) {
@@ -284,7 +299,8 @@ export const RANGED = {
     },
     abilities: [{
       id: 'shotgun', name: 'Shotgun', color: '#ffb02e', tags: ['Burst', 'Spread', 'Knockback'], cooldown: 4,
-      desc: 'Fire 3 bullets in a spread like a shotgun. Heavy damage at point blank with decent knockback.',
+      desc: 'Fire 5 pellets in a fan. Up close they all hit. The recoil pushes you back.',
+        dmgs: ({ s }) => `${s(0.06)} per pellet, ×5`,
       fire(ctx) { spread(ctx, 3, 22, { speed: 30, r: 0.08, damage: DMG.med, push: 40, life: 1.2, style: 'bullet' }); ctx.user.addVelocity(Vec2.mul(ctx.dir, -3)); },
     }],
   },
@@ -292,7 +308,7 @@ export const RANGED = {
   kunai: {
     name: 'Kunai', category: 'ranged', hit: D.ranged,
     attach: main(held(0.07, 0.4, hit(0.05, 8, 40, 35, 35), 0.35)),
-    summary: 'No secondary ability: throw sequences of 1, then 2, then 3 kunai. Some carry burning paper that explodes.',
+    summary: 'Kunai thrown in ones, twos and threes. The ones with burning paper explode.',
     primary: {
       name: 'Kunai Sequence', cooldown: 0.9,
       fire(ctx) {
@@ -313,11 +329,12 @@ export const RANGED = {
   laptop: {
     name: 'Laptop', category: 'ranged', hit: D.special, select: 'random',
     attach: main(held(0.45, 0.3, hit(0.05, 8, 35, 30, 30), 0.3)),
-    summary: 'Summons cursors and a recycle bin from the screen.',
+    summary: 'A laptop whose screen comes alive: cursors that click and grab, and a recycle bin that swallows people.',
     abilities: [
       {
         id: 'red', name: 'Cursor', color: '#ff3c3c', tags: ['Summon', 'Homing', 'Damage'], cooldown: 4,
-        desc: 'Summon a cursor that clicks every second for average damage. It homes in on enemies it touches, and lasts 3.5 s.',
+        desc: 'Send out a mouse cursor for 3.5 s. It chases enemies who come near it and clicks on them once a second.',
+        dmgs: ({ a }) => `${a(DMG.med)} per click`,
         fire(ctx) {
           const dir = Vec2.clone(ctx.dir);
           summon(ctx, { pos: ctx.user.weaponTip, vel: Vec2.mul(dir, 4), life: 3.5, style: 'cursor', r: 0.35, onUpdate: (s, dt) => {
@@ -331,13 +348,14 @@ export const RANGED = {
       },
       {
         id: 'green', name: 'Grabber', color: '#3cff6a', tags: ['Summon', 'Control', 'Mobility'], cooldown: 4,
-        desc: 'Summon a grabber cursor that holds and hurts anything it touches. You can grab it to swing or fly.',
+        desc: 'Send out a hand that stops at mid range and grabs the first fighter to touch it, holding them there for up to 4 s. Touch it yourself and you hang from it.',
+        dmgs: ({ a }) => `${a(DMG.min)} every 0.4 s`,
         fire(ctx) {
-          summon(ctx, { pos: ctx.user.weaponTip, vel: Vec2.mul(ctx.dir, 7), life: 4, style: 'grabber', r: 0.4, onUpdate: (s) => {
+          summon(ctx, { pos: ctx.user.weaponTip, vel: Vec2.mul(ctx.dir, 17), life: 4, style: 'grabber', r: 0.4, onUpdate: (s) => {
             s.v = Vec2.mul(s.v, 0.94);
             if (s.data.held) return;
             for (const p of ctx.engine.players) {
-              if (!p.alive || !p.partBodies.some((b) => Vec2.distance(b.getPosition(), s.pos) < 0.7)) continue;
+              if (!p.alive || (p === ctx.user && s.age < 0.6) || !p.partBodies.some((b) => Vec2.distance(b.getPosition(), s.pos) < 0.7)) continue;
               s.data.held = p;
               tether(ctx, { a: { point: () => s.pos }, b: { body: p.parts.head.body }, len: 0.3, k: 120, life: s.life, color: '#3cff6a' });
               if (p !== ctx.user) zone(ctx, { follow: () => s.pos, r: 1, life: s.life, every: 0.4, damage: DMG.min, style: 'none' });
@@ -347,7 +365,8 @@ export const RANGED = {
       },
       {
         id: 'purple', name: 'Recycle Bin', color: '#b06bff', tags: ['Summon', 'Control'], cooldown: 5,
-        desc: 'Shoot a bouncy recycle bin that traps the enemy or their shots, then launches them out.',
+        desc: 'Throw a bouncing bin. It swallows the first enemy it hits, carries them for 2 s, then throws them out. It also eats shots.',
+        dmgs: ({ a, s }) => `${s(DMG.low)}, then ${a(DMG.med)}`,
         fire(ctx) {
           const dir = Vec2.clone(ctx.dir);
           shoot(ctx, { speed: 9, gravity: 0.8, r: 0.5, solid: true, bounce: 0.6, life: 4, damage: DMG.low, push: 0, style: 'trash', hitsProjectiles: true,
@@ -369,7 +388,8 @@ export const RANGED = {
     abilities: [
       {
         id: 'red', name: 'Rapid Fire', color: '#ff3c3c', tags: ['Damage', 'Poke'], cooldown: 4,
-        desc: 'Fire 8 rapid, longer-range shots while frozen in pose. In the air the recoil can break your fall.',
+        desc: 'Stand still and fire 8 quick, longer-range shots at your aim. The recoil pushes you back.',
+        dmgs: ({ s }) => `${s(PP.redPlasma / 3)} per shot, ×8`,
         fire(ctx) {
           ctx.user.addStatus('bind', 1);
           let n = 0;
@@ -382,7 +402,8 @@ export const RANGED = {
       },
       {
         id: 'green', name: 'Balance Shot', color: '#3cff6a', tags: ['Defense', 'Mobility'], cooldown: 4,
-        desc: 'Shoot both guns in opposite directions (4 shots each side), balancing you and buying time before falling into the void.',
+        desc: 'Fire 4 shots at your aim and 4 straight behind you, while you float for 1.2 s.',
+        dmgs: ({ s }) => `${s(PP.plasma)} per shot`,
         fire(ctx) {
           ctx.user.addStatus('float', 1.2);
           let n = 0;
@@ -454,12 +475,13 @@ export const RANGED = {
   slingshot: {
     name: 'Slingshot', category: 'ranged', hit: D.ranged, select: 'random',
     attach: main(held(0.3, 0.35, hit(0.03, 6, 20, 25, 15), 0.3)),
-    summary: 'A wooden Y-slingshot whose prongs light up with the chosen shot. Trajectory arcs show before firing.',
+    summary: 'A wooden slingshot: hard pebbles, a bouncing boulder, a roped rocket and a net.',
     aimArc: 0.9,
     abilities: [
       {
         id: 'red', name: 'Roped Rocket', color: '#ff3c3c', tags: ['Control', 'Skill Shot'], cooldown: 3,
-        desc: 'Launch a rocket that ropes onto an enemy and drags them along its path.',
+        desc: 'Launch a rocket. The first enemy it hits is roped to it and dragged along for 2.5 s.',
+        dmgs: ({ s }) => `${s(DMG.low)}`,
         fire(ctx) {
           shoot(ctx, { speed: 14, gravity: 0.9, r: 0.22, life: 3, solid: true, bounce: 0.3, damage: DMG.low, push: 10, pierce: true, style: 'rocket', color: '#ff3c3c',
             onHit: (p, t) => { if (!p.data) { p.data = 1; tether(ctx, { a: { body: p.body }, b: { body: t.parts.torsoLower.body }, len: 0.6, k: 120, life: 2.5, color: '#ffffff' }); p.body.setGravityScale(-0.3); } } });
@@ -467,7 +489,8 @@ export const RANGED = {
       },
       {
         id: 'green', name: 'Net Shot', color: '#3cff6a', tags: ['Control', 'Defense'], cooldown: 3,
-        desc: 'Fire two pebbles joined by a rope. Anyone touching the rope gets stuck, and it catches projectiles.',
+        desc: 'Fire two pebbles with a net between them for 4.5 s. Anyone who touches the net is stuck, you too. It also stops shots.',
+        dmgs: ({ s }) => `${s(DMG.min)} per pebble`,
         fire(ctx) {
           const a = shoot(ctx, { dir: rot(ctx.dir, 0.18), speed: 13, r: 0.12, life: 4.5, drag: 1.2, damage: DMG.min, push: 0, pierce: true, style: 'pebble' });
           const b = shoot(ctx, { dir: rot(ctx.dir, -0.18), speed: 13, r: 0.12, life: 4.5, drag: 1.2, damage: DMG.min, push: 0, pierce: true, style: 'pebble' });
@@ -476,7 +499,8 @@ export const RANGED = {
       },
       {
         id: 'purple', name: 'Boulder Shot', color: '#b06bff', tags: ['Damage', 'Zoning'], cooldown: 3,
-        desc: 'Launch a giant boulder that bounces strongly off surfaces for about 4 s, dealing medium damage with little knockback.',
+        desc: 'Launch a giant boulder that bounces around for 4 s and hurts every enemy it rolls into.',
+        dmgs: ({ s }) => `${s(DMG.med)} per hit`,
         fire(ctx) { shoot(ctx, { speed: 13, gravity: 1, r: 0.6, solid: true, bounce: 0.85, life: 4, density: 3, damage: DMG.med, push: 15, pierce: true, hitEvery: 0.6, style: 'boulder', spin: 4 }); },
       },
     ],
@@ -485,7 +509,7 @@ export const RANGED = {
   sniper: {
     name: 'Sniper', category: 'ranged', hit: P.sniper,
     attach: main(held(0.1, 0.8, P.sniper, 0.55)),
-    summary: 'No active ability. A ricocheting, high-speed bullet with the highest per-shot damage; slow reload, refunded by good hits.',
+    summary: 'One very strong, very fast bullet at a time, and a blast to keep people off you.',
     primary: {
       name: 'Rifle Shot', cooldown: 3,
       fire(ctx) {
@@ -547,11 +571,12 @@ export const RANGED = {
   thunderbolt: {
     name: 'Thunderbolt', category: 'ranged', hit: D.ranged, select: 'random',
     attach: main(held(0.2, 0.5, hit(0.05, 8, 30, 30, 30), 0.4)),
-    summary: 'Controlled lightning bolts that paralyse. Careful: the stun can hit you too.',
+    summary: 'Lightning you steer with your aim. Careful: it can stun you too.',
     abilities: [
       {
         id: 'yellow', name: 'Yellow Charge', color: '#ffe23c', tags: ['Control', 'Stun', 'Burst'], cooldown: 4,
-        desc: 'Throw a bolt you steer. On impact or when its charge runs out it bursts in an electric flash that paralyses and damages.',
+        desc: 'Throw a ball of lightning and steer it with your aim. When it hits, or after 1.6 s, it bursts and stuns everyone near it for 1.5 s, you included.',
+        dmgs: ({ a, s }) => `${s(DMG.low)} + ${a(DMG.med)} burst`,
         fire(ctx) {
           shoot(ctx, { speed: 12, r: 0.25, life: 1.6, damage: DMG.low, push: 10, style: 'lightningball', color: '#ffe23c',
             onUpdate: (p) => p.body.setLinearVelocity(Vec2.add(Vec2.mul(p.vel, 0.92), Vec2.mul(ctx.user.aim, 1))),
@@ -560,7 +585,8 @@ export const RANGED = {
       },
       {
         id: 'blue', name: 'Blue Charge', color: '#3c8cff', tags: ['Summon', 'Stun', 'Zoning'], cooldown: 5,
-        desc: 'Throw a steerable bolt that leaves a thundercloud. It strikes 9 times, paralysing, and slowly follows the target.',
+        desc: 'Throw a ball of lightning and steer it with your aim. Where it ends, a thundercloud forms and follows the nearest enemy. It strikes 9 times, stunning anyone below for 1 s, you too.',
+        dmgs: ({ a, s }) => `${s(DMG.low)} + ${a(DMG.low)} per strike`,
         fire(ctx) {
           shoot(ctx, { speed: 12, r: 0.25, life: 1.6, damage: DMG.low, push: 10, style: 'lightningball', color: '#3c8cff',
             onUpdate: (p) => p.body.setLinearVelocity(Vec2.add(Vec2.mul(p.vel, 0.92), Vec2.mul(ctx.user.aim, 1))),

@@ -849,4 +849,79 @@ const graveyard = {
   flash: (t) => lightning(t) * 0.25,
 };
 
-export const MAP_ART = { space, desert, train, volcano, sky, frozen, factory, graveyard };
+// ---- Testing range (the Weapons screen): a blue lab with a tiled wall, lamps and a marked floor ----
+const range = {
+  hazard: null,
+  rise: '#3fb6ff',
+  sky(ctx, engine, w, h) { skyGradient(ctx, w, h, [[0, '#1466c4'], [0.6, '#2b8ff2'], [1, '#0f57ad']]); },
+  back(ctx, map, view) {
+    const x0 = Math.floor(view.x0 / 2) * 2;
+    // wall tiles, with a darker wainscot
+    ctx.fillStyle = 'rgba(6, 34, 92, 0.35)';
+    ctx.fillRect(view.x0, 0, view.x1 - view.x0, 2);
+    ctx.strokeStyle = 'rgba(160, 215, 255, 0.2)'; ctx.lineWidth = 0.05;
+    ctx.beginPath();
+    for (let x = x0; x <= view.x1; x += 2) { ctx.moveTo(x, 0); ctx.lineTo(x, 22); }
+    for (let y = 2; y <= 22; y += 2) { ctx.moveTo(view.x0, y); ctx.lineTo(view.x1, y); }
+    ctx.stroke();
+    // a target painted on the wall behind each end, and a hazard stripe along the skirting
+    for (const x of [-9, 9]) {
+      [['#ffffff', 2.2], ['#2b8ff2', 1.7], ['#ffffff', 1.2], ['#ffd23f', 0.65]].forEach(([c, r]) => {
+        ctx.globalAlpha = 0.28; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, 4.6, r, 0, TAU); ctx.fill();
+      });
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffd23f'; ctx.fillRect(view.x0, 0.12, view.x1 - view.x0, 0.22);
+    ctx.fillStyle = '#0b3f8f';
+    for (let x = x0; x <= view.x1; x += 1) { ctx.beginPath(); ctx.moveTo(x, 0.12); ctx.lineTo(x + 0.4, 0.12); ctx.lineTo(x + 0.6, 0.34); ctx.lineTo(x + 0.2, 0.34); ctx.fill(); }
+    // strip lamps and their light
+    for (const x of [-12, -4, 4, 12]) {
+      ctx.fillStyle = grad(ctx, 0, 9, 0, 0, [[0, 'rgba(200, 235, 255, 0.3)'], [1, 'rgba(200, 235, 255, 0)']]);
+      ctx.beginPath(); ctx.moveTo(x - 1.6, 9); ctx.lineTo(x + 1.6, 9); ctx.lineTo(x + 3.6, 0); ctx.lineTo(x - 3.6, 0); ctx.fill();
+      ctx.fillStyle = '#eaf7ff'; ctx.fillRect(x - 1.6, 9, 3.2, 0.22);
+    }
+  },
+  platform(ctx, p) {
+    const x0 = p.x - p.hw, top = p.y + p.hh;
+    ctx.fillStyle = '#0b3f8f'; ctx.fillRect(x0, p.y - p.hh, p.hw * 2, p.hh * 2);
+    if (p.hw < 1) { ctx.fillStyle = '#46bcff'; ctx.fillRect(p.x < 0 ? x0 + p.hw * 2 - 0.12 : x0, p.y - p.hh, 0.12, p.hh * 2); return; }
+    ctx.fillStyle = '#134fae'; ctx.fillRect(x0, top - 0.9, p.hw * 2, 0.9);
+    ctx.fillStyle = '#8fe9ff'; ctx.fillRect(x0, top - 0.12, p.hw * 2, 0.12);
+    // distance marks from the middle: a long one every 5
+    ctx.fillStyle = 'rgba(200, 235, 255, 0.75)';
+    for (let i = -15; i <= 15; i++) { const long = i % 5 === 0; ctx.fillRect(i - 0.04, top - (long ? 0.65 : 0.38), 0.08, long ? 0.5 : 0.22); }
+  },
+  ambient() {},
+  front() {},
+};
+
+// ---- Fitting room (the Skins screen): a plain grey prototype grid ----
+const fitting = {
+  hazard: null,
+  rise: '#9aa0a8',
+  sky(ctx, engine, w, h) { ctx.fillStyle = '#8b9098'; ctx.fillRect(0, 0, w, h); },
+  back(ctx, map, view) {
+    const grid = (step, width, color) => {
+      ctx.strokeStyle = color; ctx.lineWidth = width;
+      ctx.beginPath();
+      for (let x = Math.ceil(view.x0 / step) * step; x <= view.x1; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, 22); }
+      for (let y = step; y <= 22; y += step) { ctx.moveTo(view.x0, y); ctx.lineTo(view.x1, y); }
+      ctx.stroke();
+    };
+    grid(0.5, 0.015, 'rgba(255, 255, 255, 0.16)');
+    grid(2, 0.035, 'rgba(255, 255, 255, 0.34)');
+  },
+  platform(ctx, p) {
+    const x0 = p.x - p.hw, y0 = p.y - p.hh, w = p.hw * 2, top = p.y + p.hh;
+    ctx.fillStyle = '#5f646c'; ctx.fillRect(x0, y0, w, p.hh * 2);
+    if (p.hw < 1) return;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    for (let x = Math.ceil(x0); x <= x0 + w; x += 1) ctx.fillRect(x - 0.01, y0, 0.02, p.hh * 2);
+    for (let y = top - 1; y > y0; y -= 1) ctx.fillRect(x0, y - 0.01, w, 0.02);
+    ctx.fillStyle = '#c9cdd3'; ctx.fillRect(x0, top - 0.05, w, 0.05);
+  },
+  ambient() {},
+  front() {},
+};
+
+export const MAP_ART = { range, fitting, space, desert, train, volcano, sky, frozen, factory, graveyard };

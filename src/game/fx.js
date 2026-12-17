@@ -1,5 +1,5 @@
 import { Box, Circle, Polygon, Vec2 } from 'planck';
-import { BODY_GRAVITY_SCALE, CHAR_SCALE, CONTROL, WEAPON_SCALE } from './constants.js';
+import { BODY_GRAVITY_SCALE, CHAR_SCALE, CONTROL, NO_CEILING, WEAPON_SCALE } from './constants.js';
 
 // Ability sizes (radii, widths, blast ranges) are authored for full-size fighters and scaled
 // with them; speeds and travel distances stay in arena units.
@@ -78,7 +78,7 @@ export class Projectile extends Entity {
       friction: 0.3,
       restitution: o.bounce ?? 0.4,
       isSensor: !o.solid,
-      filterGroupIndex: owner.group,
+      filterGroupIndex: owner.group, filterMaskBits: NO_CEILING,
       userData: { kind: 'proj', proj: this, owner },
     });
     this.body.setLinearVelocity(Vec2.clone(o.vel));
@@ -119,6 +119,7 @@ export class Projectile extends Entity {
     this.age += dt;
     this.life -= dt;
     const o = this.o;
+    if (o.harmless) this.events.length = 0; // only for show (the streak of a thrust)
     for (const ev of this.events.splice(0)) {
       if (!this.alive) break;
       const { ud, fixture, point } = ev;
@@ -258,7 +259,8 @@ export class Projectile extends Entity {
 // shape: { r } circle | { seg: [a, b], width } capsule | { cone: { dir, angle, range } }
 // Zone styles drawn over the fighters instead of under them (v35: Hemograsp's hand round its catch).
 // (v36: Olympus's stone shell, hearts, watching eye and mirror shine)
-export const FRONT_ZONES = new Set(['grasp', 'petrify', 'hearts', 'eyes', 'mirrorshine']);
+// (v37: Garden's Strangleroot and the sprung Rake Trap)
+export const FRONT_ZONES = new Set(['grasp', 'petrify', 'hearts', 'eyes', 'mirrorshine', 'strangle', 'rakesnap']);
 
 export class Zone extends Entity {
   constructor(engine, owner, o) {
@@ -315,7 +317,7 @@ export class Zone extends Entity {
           if (f) b.applyForceToCenter(Vec2.mul(f, b.getMass()), true);
         }
       }
-      if (tick && (o.damage || o.status)) {
+      if (tick && (o.damage || o.status || o.onTouch)) {
         if (o.once && this.hits.has(t)) continue;
         this.hits.set(t, true);
         if (o.damage) this.engine.damage(t, o.damage, { attacker: this.owner, point: inside[0].getPosition(), dir: unit(Vec2.sub(t.center, this.pos)), push: o.push ?? 0, body: inside[0], exact: o.exact });
@@ -507,8 +509,23 @@ export class Summon extends Entity {
 
 // ---------------------------------------------------------------------------------------------
 // Verbs used by weapon definitions. ctx = { engine, user, foe, dir, tip, color }.
+// Where a shot leaves from: the weapon's tip, or the shoulder when an enemy stands so close that the
+// tip is already inside or past them (v37), so point-blank shots still land.
+function muzzle(ctx, o) {
+  const dir = o.dir ?? ctx.dir, tip = Vec2.add(ctx.tip, Vec2.mul(dir, 0.2));
+  if (o.harmless) return tip;
+  const from = Vec2.add(ctx.user.center, v2(0, 0.35)), ab = Vec2.sub(tip, from), L = Math.max(1e-6, Vec2.dot(ab, ab));
+  for (const t of ctx.engine.foesOf?.(ctx.user) ?? []) {
+    for (const b of t.partBodies ?? []) {
+      const q = b.getPosition(), k = Vec2.dot(Vec2.sub(q, from), ab) / L;
+      if (k > 0 && k < 1 && Vec2.distance(q, Vec2.add(from, Vec2.mul(ab, k))) < 0.4) return Vec2.add(from, Vec2.mul(dir, 0.4));
+    }
+  }
+  return tip;
+}
+
 export const shoot = (ctx, o) => new Projectile(ctx.engine, ctx.user, {
-  pos: o.pos ?? Vec2.add(ctx.tip, Vec2.mul(o.dir ?? ctx.dir, 0.2)),
+  pos: o.pos ?? muzzle(ctx, o),
   vel: Vec2.mul(o.dir ?? ctx.dir, o.speed ?? 16),
   ...o,
 });
@@ -609,6 +626,64 @@ export function dash(ctx, speed, dur = 0.5, { dir = ctx.dir, invuln = false, gra
   if (invuln) ctx.user.addStatus('invuln', dur);
 }
 
+// Guided dash (v37): carries the user along `dir` at a steady speed, however hard they're bumped.
+//   - steers toward the aim while it lasts (turn: rad/s), and a jump ends it early
+//   - stops at a ledge when there's nothing to land on ahead (aim up, or start over a pit, to fly on)
+//   - ends against walls, and brakes as it ends (brake: share of the speed kept) instead of coasting
+// The whole body is shifted together (steerVelocity), so limbs keep their own motion and stay on.
+// boost: melee hits count as a dash (× 1.8). through: full speed past enemies (else half while
+// pushing one). afterHit: once it lands a hit, how much longer it carries on. align: 'head' | 'feet' first. step(w) → true ends it; onEnd(why, w).
+export function drive(ctx, { speed, dur, dir = ctx.dir, turn = 1.8, brake = 0.3, boost = true, through = false, afterHit, align, step, onEnd }) {
+  const { user, engine } = ctx;
+  let a = Math.atan2(dir.y, dir.x), why = 'time', jump = !!user.prev.jump;
+  const t0 = engine.time;
+  const heading = () => v2(Math.cos(a), Math.sin(a));
+  const floor = (p, depth) => user.rayGround(p, depth);
+  const lean = align ? { dir: heading(), feet: align === 'feet' } : null;
+  user.steerVelocity(Vec2.mul(heading(), speed));
+  user.addStatus('glide', dur);
+  if (boost) user.addStatus('dash', dur);
+  if (lean) user.addStatus('align', dur, lean);
+  return watch(ctx, dur, (w, dt) => {
+    if (user.has('stun') || user.has('freeze')) { why = 'stunned'; return true; }
+    if (user.prev.jump && !jump) { why = 'jump'; return true; }
+    jump = !!user.prev.jump;
+    if (afterHit && !w.data.landed && engine.foesOf(user).some((t) => t.lastHit?.by === user && t.lastHit.t > t0)) { w.data.landed = true; w.life = Math.min(w.life, afterHit); }
+    const want = Math.atan2(user.aim.y, user.aim.x);
+    const err = Math.atan2(Math.sin(want - a), Math.cos(want - a));
+    // (a flick to the far side doesn't U-turn the dash)
+    if (Math.abs(err) < 1.9) a += Math.max(-turn * dt, Math.min(turn * dt, err));
+    const d = heading(), c = user.center;
+    if (lean) lean.dir = d;
+    if (step?.(w, d)) { why = 'step'; return true; }
+    if (w.age > 0.06 && ledgeAhead(user, d, speed, w.life)) { why = 'ledge'; return true; }
+    if (w.age > 0.06 && user.rayGround(c, 0.9, d)) { why = 'wall'; return true; }
+    const pushing = !through && engine.foesOf(user).some((t) => Vec2.distance(t.center, c) < 1.5);
+    user.steerVelocity(Vec2.mul(d, speed * (pushing ? 0.55 : 1)));
+    return false;
+  }, (w) => {
+    for (const s of ['glide', 'dash', 'align']) user.clearStatus(s);
+    if (user.act?.kind === 'hold' || user.act?.hold) user.act = null;
+    if (user.alive && why !== 'stunned') {
+      const d = heading();
+      if (why === 'jump') user.steerVelocity(v2(d.x * speed * 0.5, user.parts.torsoLower.body.getLinearVelocity().y));
+      else user.steerVelocity(why === 'ledge' ? v2(0, 0) : Vec2.mul(d, speed * brake));
+      const foot = user.endPoint('shinL');
+      if (why !== 'jump' && floor(foot, 1.2)) engine.spark(foot, '#d8d2c4', 8, { speed: 4, life: 0.4, shape: 'smoke', gravity: 0 }); // skid
+    }
+    onEnd?.(why, w);
+  });
+}
+// Is a dash about to leave the ground under it with nowhere to land before it ends?
+export function ledgeAhead(user, d, speed, left) {
+  const c = user.center;
+  if (d.y > 0.35 || !user.rayGround(c, 10)) return false;
+  if (user.rayGround(v2(c.x + Math.sign(d.x) * (0.6 + Math.abs(d.x) * speed * 0.06), c.y), 10)) return false;
+  const reach = speed * Math.max(0, left);
+  for (let k = 0.25; k <= 1; k += 0.25) if (user.rayGround(v2(c.x + d.x * reach * k, c.y + Math.max(-1, d.y * reach * k)), 14)) return false;
+  return true;
+}
+
 export function teleport(user, pos) {
   user.teleportBy(Vec2.sub(pos, user.center));
   user.setVelocity(v2(0, 0));
@@ -618,7 +693,11 @@ export function teleport(user, pos) {
 export function throwWeapon(ctx, o) {
   const { user } = ctx;
   user.addStatus('hidden', o.hide ?? 1.5);
+  // It leaves from the shoulder along the aim (v37): a long weapon's tip can be raised or already past
+  // someone standing close, and the throw used to miss them.
+  const from = Vec2.add(Vec2.add(user.center, v2(0, 0.35)), Vec2.mul(o.dir ?? ctx.dir, 0.9));
   return shoot(ctx, {
+    pos: from,
     style: 'weapon', artKey: user.weapon.artKey ?? user.weaponKey, spin: o.spin ?? 0, r: o.r ?? 0.35, ...o,
     onExpire: (p, reason, pos) => { o.onExpire?.(p, reason, pos); if (o.unhideOnExpire !== false) user.clearStatus('hidden'); },
   });

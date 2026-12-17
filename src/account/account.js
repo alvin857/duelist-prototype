@@ -157,10 +157,10 @@ export async function deleteAccount(confirm) {
 }
 
 // A bot match: returns its id (or null when it can't pay out), then report it with endMatch.
-// rounds / instantKO / damage: the match's rules (they change the pay and what counts for quests).
-export async function startMatch({ botLevel, gameMode, rounds, instantKO, damage }) {
+// rounds / instantKO / damage / randomBot: the match's rules (they change the pay and what counts for quests).
+export async function startMatch({ botLevel, gameMode, rounds, instantKO, damage, randomBot }) {
   if (!canEarn()) return null;
-  try { return (await api('match/start', { token, body: { botLevel, gameMode, rounds, instantKO, damage } })).id; } catch { return null; }
+  try { return (await api('match/start', { token, body: { botLevel, gameMode, rounds, instantKO, damage, randomBot } })).id; } catch { return null; }
 }
 
 export async function endMatch(id, stats) {
@@ -173,7 +173,7 @@ export async function endMatch(id, stats) {
 }
 
 // Spend BOX_COST on a weapons box: { weapon, name, duplicate }. Throws with the server's message.
-// crate: 'classic', (v35.3) 'bloodlust' or (v36) 'olympus' (economy.js CRATES).
+// crate: 'classic', (v35.3) 'bloodlust' (v36) 'olympus' or (v37) 'garden' (economy.js CRATES).
 export async function openBox(crate = 'classic') {
   const res = await api('box', { token, body: { crate } });
   set(fromServer(res.account));

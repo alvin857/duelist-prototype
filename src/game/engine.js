@@ -319,6 +319,7 @@ export class Engine {
         return;
       }
       if (!w.hit) return;
+      if (user.attack && v.kind === 'part') return; // a left-click attack: stepAttacks deals it
       const key = cdKey(`${target.id}:${v.kind}`);
       if ((this.hitCooldowns.get(key) ?? -1) > this.stepCount) return;
       const point = pointFn() ?? fv.getBody().getPosition();
@@ -332,10 +333,58 @@ export class Engine {
       this.hitCooldowns.set(key, this.stepCount + (grind ? 8 : RECOLLISION_STEPS));
       this.pendingHits.push({ w, v, wBody: fw.getBody(), vBody: fv.getBody(), point: Vec2.clone(point), rel });
     } else if (v.barrier && v.barrier.owner !== user) {
+      if (user.attack && v.barrier.style === 'energyshield') return; // (stepAttacks)
       if (ready(cdKey(`b${v.barrier.age}`), 20)) v.barrier.hurt(1);
     } else if (v.kind === 'summon' && v.summon.owner !== user) {
       if (ready(cdKey(`s${v.summon.age}`), 20)) v.summon.hurt(1);
     }
+  }
+
+  // Left-click melee (v37): sweep the weapon from where it was last step to where it is now, and hit
+  // each enemy it crosses, once per attack. The damage is fixed and the push goes the way you aimed,
+  // so the same swing always does the same thing.
+  stepAttacks() {
+    for (const user of this.fighters) {
+      const a = user.attack;
+      if (!a || !user.alive) continue;
+      const live = user.attackLive;
+      for (const wb of user.weaponBodies) {
+        if (user.chainBody ? !wb.loose : !a.hands.includes(wb.hand)) continue; // (a flail hits with its head)
+        const now = bladeLine(user, wb, a.reach);
+        const was = a.last.get(wb) ?? now;
+        a.last.set(wb, now);
+        if (live && now.hit) for (const t of this.foesOf(user)) this.sweep(user, a, wb, was, now, t);
+      }
+    }
+  }
+
+  sweep(user, a, wb, was, now, t) {
+    const key = `${wb.hand ?? 'head'}:${t.id}:${t.nid ?? ''}`;
+    const grind = user.weapon.kit?.grind; // Circular Saw: bites again while it's in there
+    if (a.hits.has(key) && !(grind && this.stepCount - a.hits.get(key) >= 5)) return;
+    if (t.center && Vec2.distance(t.center, now.b) > 12) return;
+    let best = null;
+    for (let i = 0; i <= 4 && !best; i++) {
+      const k = i / 4;
+      const p = Vec2.add(Vec2.mul(was.a, 1 - k), Vec2.mul(now.a, k)), q = Vec2.add(Vec2.mul(was.b, 1 - k), Vec2.mul(now.b, k));
+      for (const [name, part] of Object.entries(t.parts)) {
+        const c = part.body.getPosition();
+        const at = closestOn(p, q, c);
+        const d = Vec2.distance(at, c) - now.w - (part.def.radius ?? part.def.len * 0.35);
+        if (d < 0 && (!best || d < best.d)) best = { d, at, name, part };
+      }
+    }
+    if (!best || user.rayGround(user.center, Vec2.distance(user.center, t.center), unitOf(Vec2.sub(t.center, user.center)))) return; // (a wall between)
+    a.hits.set(key, this.stepCount);
+    if (t.shield?.alive) { t.shield.hurt(1); return; } // the energy shield takes it
+    if (user.has('sticky')) { user.statusData.sticky?.onGrab?.(t); return; }
+    if (t.has('parry') && !t.weaponIsHidden) { t.statusData.parry?.onParry?.(Vec2.clone(best.at)); return; }
+    const zone = best.part.def.zone;
+    const mul = user.weapon.kit?.meleeMul ?? 1;
+    const damage = a.damage ? a.damage * (user.weapon.kit?.projMul ?? 1) : now.hit.damage * PARTY.swingMul * mul;
+    const push = a.push ? a.push * PARTY.launchShot : (now.hit.push[zone] ?? now.hit.push.member) * PARTY.swingMul;
+    this.damage(t, damage, { attacker: user, point: Vec2.clone(best.at), dir: a.dir, push, body: best.part.body, zone, src: a.damage ? 'jab' : undefined });
+    if (user.has('bash') && t.alive) t.addStatus('stun', 0.6);
   }
 
   resolveHits() {
@@ -367,6 +416,10 @@ export class Engine {
       const attacker = h.w.owner;
       const target = h.v.owner;
       const grind = attacker.weapon.kit?.grind;
+      // v37: a weapon only hurts when it's being used; brushing past someone with it does nothing.
+      const a = attacker;
+      const meant = grind || ['dash', 'spin', 'car', 'swing', 'strike', 'sticky', 'pogo', 'bash', 'slam'].some((s) => a.has(s)) || a.act || a.weaponScale.l > 1 || a.chainBody === h.wBody;
+      if (this.party && !meant) continue;
       const k = !this.party ? 1 : clamp(speed / PARTY.meleeRefSpeed, grind ? 1 : PARTY.meleeMinMul, PARTY.meleeMaxMul);
       const push = (hit.push[h.v.zone] ?? hit.push.member) * k;
       const mul = this.party ? attacker.weapon.kit?.meleeMul ?? 1 : 1;
@@ -651,10 +704,12 @@ export class Engine {
     if (this.readyTime <= 0) this.stepMinions();
 
     this.world.step(FIXED_DT, VELOCITY_ITERATIONS, POSITION_ITERATIONS);
+    if (this.party) this.stepAttacks();
     this.resolveHits();
     for (const fn of this.deferred.splice(0)) fn();
 
     for (const e of this.entities) if (e.alive) e.update(FIXED_DT);
+    for (const p of this.fighters) this.runtime.contain(p); // (after abilities have moved people)
     this.sweepMinions();
     if (this.entities.some((e) => !e.alive)) {
       for (const e of this.entities) if (!e.alive) e.destroy();
@@ -689,7 +744,7 @@ export class Engine {
     if (this.readyTime <= 0 && !this.roundOver) for (const p of this.players) if (p.alive) this.stats.survived[p.id] += FIXED_DT;
     const alive = this.players.filter((p) => p.alive);
     const sides = this.teams ? new Set(alive.map((p) => this.teamOf(p))).size : alive.length;
-    if ((this.gun ? this.gunWinner !== null : sides < 2) && !this.roundOver) {
+    if ((this.gun ? this.gunWinner !== null : sides < 2) && !this.roundOver && !this.endless) {
       this.roundOver = 75; // ~1.5 s slow ragdoll before reset (StickmanManag POLISH_TIME_*)
       const team = this.teams && alive.length ? this.teamOf(alive[0]) : null;
       if (this.teams) { if (team !== null) this.roster.forEach((r, i) => { if (r.team === team) this.score[i]++; }); }
@@ -856,6 +911,13 @@ export class Engine {
   motionFx(p, grounded) {
     for (const f of p.fx.splice(0)) {
       if (f === 'shield') { energyShield(this, p); continue; }
+      if (f === 'pogo') { // Shovel Drop: the blade strikes the ground
+        const at = p.weaponTip;
+        this.spark(at, '#8a5a30', 12, { speed: 6, dir: 'up', life: 0.5 });
+        this.addEffect({ kind: 'ring', x: at.x, y: at.y, r: 1.3, color: '#ffd98a', flat: true, life: 0.25, max: 0.25 });
+        this.sound('jump2', at);
+        continue;
+      }
       const foot = p.endPoint('shinL');
       this.spark(foot, f === 'jump2' ? '#ffffff' : '#d8d2c4', f === 'jump2' ? 10 : 8, { speed: 3, life: 0.4, shape: 'smoke', gravity: 0 });
       if (f === 'jump2') this.addEffect({ kind: 'ring', x: foot.x, y: foot.y, r: 1.2, color: '#ffffff', flat: true, life: 0.25, max: 0.25 });
@@ -944,3 +1006,27 @@ export function stepParticle(pt, dt) {
   pt.life -= dt;
 }
 
+
+// The line a weapon hits along (grip to tip, plus `reach` past it), its half width, and its hit data.
+function bladeLine(user, wb, reach = 0) {
+  const pieces = wb.pieces.filter((p) => p.hit);
+  const best = pieces.reduce((m, p) => (!m || p.hit.damage > m.hit.damage ? p : m), null);
+  const { l, w } = wb.loose ? { l: 1, w: 1 } : user.artScale;
+  if (wb.loose) {
+    const c = wb.body.getPosition();
+    return { a: Vec2.clone(c), b: Vec2.clone(c), w: 0.5, hit: best?.hit };
+  }
+  const far = Math.max(...wb.pieces.map((p) => (p.cy ?? 0) + (p.hy ?? p.r ?? 0))) * l;
+  const wide = best ? Math.max(best.hx ?? best.r ?? 0, 0) * w : 0;
+  return {
+    a: Vec2.clone(wb.body.getWorldPoint(new Vec2(0, 0))), b: Vec2.clone(wb.body.getWorldPoint(new Vec2(0, -far - reach))),
+    w: Math.max(0.12, Math.min(0.5, wide * 0.8)), hit: best?.hit,
+  };
+}
+
+const unitOf = (v) => { const u = Vec2.clone(v); u.normalize(); return u; };
+function closestOn(a, b, p) {
+  const ab = Vec2.sub(b, a);
+  const t = Math.max(0, Math.min(1, Vec2.dot(Vec2.sub(p, a), ab) / Math.max(1e-6, Vec2.dot(ab, ab))));
+  return Vec2.add(a, Vec2.mul(ab, t));
+}

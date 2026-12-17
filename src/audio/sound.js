@@ -179,6 +179,8 @@ rose: ['wood', 1.6], claws: ['blade', 1.3], cross: ['wood', 0.85], bloodMagic: [
   // v36 Olympus
   javelin: ['magic', 1.5], medusaShield: ['shield', 0.9], sunDisc: ['spin', 0.9], moonblades: ['blade', 1.45],
   forgeHammer: ['heavy', 0.7], peacockFan: ['throw', 1.2], mirror: ['glass', 1.3], goldenSickle: ['blade', 1.2], goblet: ['glass', 0.8],
+  // v37 Garden
+  seed: ['wood', 1.8], pitchfork: ['pole', 1.2], rake: ['pole', 0.85], carrot: ['wood', 1.4], tomato: ['throw', 0.85], vines: ['string', 0.8],
     portalGun: ['gun', 1.2], shuriken: ['spin', 1.2], boomerang: ['spin', 0.75], cards: ['spin', 1.6],
   kunai: ['throw', 1.3], bomb: ['throw', 0.7], shell: ['throw', 1], potion: ['glass', 1], spring: ['boing', 1],
   gun: ['gun', 1], sniper: ['gun', 0.7], armCannon: ['gun', 0.85], bazooka: ['gun', 0.6], plasmaGuns: ['magic', 0.8],

@@ -4,8 +4,9 @@
 //   node tools/train-bots.mjs [--gens 14] [--pop 6] [--fights 24] [--check 80] [--jobs 8] [--weapons a,b]
 //
 // For each weapon, a simple evolution strategy: every generation the current best policy and
-// `pop` mutants each fight the same `fights` seeded matches (random opponent weapon on default
-// policy, random arena, both sides; level 3), so they are compared on identical luck. A mutant
+// `pop` mutants each fight the same `fights` seeded matches (random opponent weapon, random arena,
+// both sides; level 3), so they are compared on identical luck. Two matches in three are against
+// the human-style sparring partner (tools/humanBot.mjs, v37), the rest against an untrained bot. A mutant
 // that scores better replaces the incumbent. At the end the result plays `check` fresh matches
 // against the untrained default and is kept only if it does better. Fitness per match: +1 win /
 // -1 loss / 0 draw, plus half the health difference at the end. Weapons are split across `jobs`
@@ -37,6 +38,7 @@ async function worker(weapons, out) {
   const { WEAPON_KEYS } = await import(join(ROOT, 'src/game/weapons/index.js'));
   const { POLICY_SPACE, DEFAULT_POLICY } = await import(join(ROOT, 'src/game/ai.js'));
   const { ARENA_KEYS: ARENAS } = await import(join(ROOT, 'src/game/arenas.js'));
+  const { HumanBot } = await import(join(ROOT, 'tools/humanBot.mjs'));
   const realRandom = Math.random;
   const keys = Object.keys(POLICY_SPACE);
 
@@ -49,6 +51,7 @@ async function worker(weapons, out) {
     const them = { weapon: opp, bot: true, level: 3, policy: DEFAULT_POLICY };
     let winner = null;
     const e = new Engine({ roster: side ? [them, me] : [me, them], arena: ARENAS[seed % ARENAS.length], onEvent: (x) => { if (x.type === 'ko' && winner === null) winner = x.winner ?? -1; } });
+    if (seed % 3) e.bots[1 - side] = new HumanBot(e.players[1 - side], 'good');
     for (let s = 0; s < 2000 && winner === null; s++) e.step([]);
     const hp = e.players.map((p) => (p.alive ? p.hp : 0));
     Math.random = realRandom;

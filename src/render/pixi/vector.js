@@ -153,6 +153,15 @@ class VectorContext {
     s.closed = true;
     this.sub.push({ pts: [s.pts[0], s.pts[1]], closed: false });
   }
+  roundRect(x, y, w, h, r = 0) { // (one radius for every corner)
+    const q = Math.max(0, Math.min(Array.isArray(r) ? r[0] : r, Math.abs(w) / 2, Math.abs(h) / 2)), R = Math.PI / 2;
+    this.moveTo(x + q, y);
+    this.lineTo(x + w - q, y); this.arc(x + w - q, y + q, q, -R, 0);
+    this.lineTo(x + w, y + h - q); this.arc(x + w - q, y + h - q, q, 0, R);
+    this.lineTo(x + q, y + h); this.arc(x + q, y + h - q, q, R, 2 * R);
+    this.lineTo(x, y + q); this.arc(x + q, y + q, q, 2 * R, 3 * R);
+    this.closePath();
+  }
   rect(x, y, w, h) {
     const p = [...this.pt(x, y), ...this.pt(x + w, y), ...this.pt(x + w, y + h), ...this.pt(x, y + h)];
     this.sub.push({ pts: p, closed: true });

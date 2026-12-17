@@ -1,6 +1,7 @@
 import { CHAR_SCALE as S } from './constants.js';
 import { drawWeaponArt } from './weaponArt.js';
 import { OLY_PROJ, OLY_SEG, OLY_ZONE, drawAnvil, drawOwl } from './fxArtOlympus.js';
+import { GARDEN_PROJ, GARDEN_SEG, GARDEN_SUMMON, GARDEN_ZONE, drawBale } from './fxArtGarden.js';
 
 // Drawing for ability entities (world coordinates, y up). Styles are keyed by the `style`
 // strings used in weapons/*.js.
@@ -680,6 +681,10 @@ function pixelBlock(c, b, w, h) {
 // v36: the Olympus set's ability art (fxArtOlympus.js).
 Object.assign(PROJ, OLY_PROJ);
 Object.assign(ZONE, OLY_ZONE);
+// v37: the Garden set's (fxArtGarden.js).
+Object.assign(PROJ, GARDEN_PROJ);
+Object.assign(ZONE, GARDEN_ZONE);
+const SEG_ART = { ...OLY_SEG, ...GARDEN_SEG };
 
 export function projectileBody(c, e) {
   (PROJ[e.style] ?? PROJ.orb)(c, e);
@@ -706,7 +711,7 @@ export const fxArt = {
     const o = z.o;
     if (o.seg) {
       const [a, b] = o.seg.map((f) => (typeof f === 'function' ? f() : f));
-      if (OLY_SEG[z.style]) { OLY_SEG[z.style](c, z, a, b); return; }
+      if (SEG_ART[z.style]) { SEG_ART[z.style](c, z, a, b); return; }
       const st = SEGMENT[z.style] ?? SEGMENT.wire;
       if (st.glow) glowOn(c, z.color, 16);
       c.strokeStyle = st.color(z);
@@ -757,6 +762,7 @@ export const fxArt = {
       return;
     }
     const w = b.w, h = b.h;
+    if (b.style === 'hay') { drawBale(c, w, h); c.restore(); return; }
     if (b.style === 'anvil') { drawAnvil(c, w, h, b.owner?.color); c.restore(); return; }
     if (b.style === 'stone' || b.style === 'piston' || b.style === 'tnt') { pixelBlock(c, b, w, h); c.restore(); return; }
     const fills = { stone: '#8d939b', piston: '#a87a4a', tnt: '#d8343a', steel: '#9aa3ad', crate: '#a0703c', prison: alpha(b.color, 0.55), energy: alpha(b.color, 0.6), wall: alpha(b.color, 0.6) };
@@ -792,6 +798,7 @@ export const fxArt = {
 // Summon art in its own frame (origin at the summon, units of CHAR_SCALE): fxArt.summon, and the
 // PixiJS renderer, which draws each summon into its own sprite.
 export function summonBody(c, s) {
+  if (GARDEN_SUMMON[s.style]) { GARDEN_SUMMON[s.style](c, s); return; }
   switch (s.style) {
     case 'cursor': {
       const k = s.data.flash > 0 ? 0.85 : 1;

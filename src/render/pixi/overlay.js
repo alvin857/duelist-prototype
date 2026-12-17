@@ -76,6 +76,8 @@ export class OverlayLayer {
       if (!s) return;
       const w = 58, h = 7;
       const x = Math.round(s.x - w / 2), y = Math.round(s.y - 18);
+      const bare = opts.tags === 'emotes'; // just the emote bubble
+      if (!bare) {
       const bar = hpBarParts(p, w, h); // v27: drag, flash, shake, chips (src/render/hpBar.js)
       const bx = x + bar.dx, by = y + bar.dy;
       g.rect(bx - 2, by - 2, w + 4, h + 4).fill(bar.low ? { color: 0xff3a3a, alpha: 0.35 + 0.5 * bar.pulse } : OUTLINE);
@@ -87,10 +89,11 @@ export class OverlayLayer {
       g.rect(x, y + h + 2, w * charge, 3).fill(p.readyColor ?? '#a8893a');
       if (p.jumpCharge > 0) g.rect(x, y - 6, w * p.jumpChargeRatio, 3).fill('#ffffff');
       if (p.shieldCharge > 0) g.rect(x, y - 6, w * p.shieldCharge, 3).fill('#7fe8ff');
+      }
       let top = y - (p.jumpCharge > 0 || p.shieldCharge > 0 ? 9 : 5);
-      const label = tagLabel(i, opts.local, opts.allies);
+      const label = bare ? null : tagLabel(i, opts.local, opts.allies);
       // (skip the name when the marker already says it, e.g. "You" / "P1")
-      if (names && p.name && p.name.toUpperCase() !== label) {
+      if (!bare && names && p.name && p.name.toUpperCase() !== label) {
         const t = L.name;
         if (t.text !== p.name) t.text = p.name;
         t.style.fill = p.color;

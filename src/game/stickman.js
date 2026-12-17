@@ -1,5 +1,5 @@
 import { Box, Circle, RevoluteJoint, RopeJoint, Vec2, WeldJoint } from 'planck';
-import { ANGULAR_DAMPING, ARCADE as A, BODY_GRAVITY_SCALE, CHAR_SCALE, CONTROL as C, MAX_HP, RIG, RIG_MIN_Y, WEAPON_SCALE } from './constants.js';
+import { ANGULAR_DAMPING, ARCADE as A, BODY_GRAVITY_SCALE, CHAR_SCALE, CONTROL as C, MAX_HP, NO_CEILING, RIG, RIG_MIN_Y, WEAPON_SCALE } from './constants.js';
 import { WEAPONS } from './weapons/index.js';
 
 const DEG = Math.PI / 180;
@@ -12,6 +12,8 @@ function turn(angle, target) {
   if (Math.abs(err) > 1.6 && -Math.cos(angle + err / 2) < 0) err -= Math.sign(err) * Math.PI * 2;
   return err;
 }
+const DOWN = v2(0, -1);
+const POGO_GRIP = v2(0, -0.35); // both hands on the handle, chest height
 const unitV = (v) => { const l = v.length(); return l > 1e-6 ? Vec2.mul(v, 1 / l) : v2(0, -1); };
 
 // Choreographed moves: how hard the hand / weapon track their scripted path.
@@ -20,6 +22,9 @@ const ACT_MAX = 75; // units/s
 const ACT_SPIN = 42; // rad/s
 const ease = (x) => x * x * (3 - 2 * x);
 const lerp = (a, b, k) => a + (b - a) * k;
+const ATTACK_LAG = 0.07; // s
+const RIDE_SOLE = 0.1; // the board's origin above the soles (its deck is drawn below the origin)
+export const CUT_LIVE = [0.28, 0.62];
 // Pose curves per move, u = 0..1 through it. th: arm angle from the aim (× side), r: hand reach
 // (fraction of the arm), w: blade angle from the aim (× side).
 const ACT_POSES = {
@@ -29,6 +34,20 @@ const ACT_POSES = {
     if (u < wu) { const k = ease(u / wu); return { th: lerp(0, 1.75, k), r: lerp(1, 0.82, k), w: lerp(0, 2.2, k) }; }
     const k = ease((u - wu) / (1 - wu));
     return { th: lerp(1.75, -1.25, k), r: lerp(0.82, 0.95, k) + Math.sin(k * Math.PI) * 0.12, w: lerp(2.2, -1.6, k) };
+  },
+  // the left-click swing (v37): raise, cut down through the aim, come back to guard. CUT_LIVE is the
+  // part that hits.
+  cut(u) {
+    const [from, to] = CUT_LIVE;
+    if (u < from) { const k = ease(u / from); return { th: lerp(0, 1.4, k), r: lerp(1, 0.85, k), w: lerp(0, 1.75, k) }; }
+    if (u < to) { const k = ease((u - from) / (to - from)); return { th: lerp(1.4, -0.6, k), r: lerp(0.85, 1, k) + Math.sin(k * Math.PI) * 0.12, w: lerp(1.75, -0.75, k) }; }
+    const k = ease((u - to) / (1 - to));
+    return { th: lerp(-0.6, 0, k), r: 1, w: lerp(-0.75, 0, k) };
+  },
+  // bring it to the mouth and tip it back (Big Drink, Crunch)
+  drink(u) {
+    const k = ease(Math.min(1, u / 0.3)) * (1 - ease(Math.max(0, (u - 0.8) / 0.2)));
+    return { th: lerp(0, 1.1, k), r: lerp(1, 0.5, k), w: lerp(0, 2.3, k) };
   },
   // draw the elbow back, then drive the hand out past arm's length and hold, then recover
   stab(u, a) {
@@ -121,6 +140,7 @@ export class Stickman {
     this.statusData = {};
     this.spinDir = 1;
     this.act = null; // choreographed arm move (startAct)
+    this.attack = null; // the left-click melee attack under way (beginAttack)
 
     // Decompiled controller state (PlayerDirection / Jambe / Pied / PlayerAbility fields).
     this.colTime = C.colTime; // ColTime: counts down from 100 after each foot contact event
@@ -215,12 +235,12 @@ export class Stickman {
           shape: pc.r ? new Circle(new Vec2((pc.ox ?? 0) * w, -pc.cy * l), pc.r * Math.max(l, w)) : new Box(hx, hy, new Vec2((pc.ox ?? 0) * w, -pc.cy * l), pc.rot ?? 0),
           density: (pc.density ?? 1),
           friction: 0.05, // weapons skid along the floor instead of propping the body up
-          filterGroupIndex: this.group,
+          filterGroupIndex: this.group, filterMaskBits: NO_CEILING,
           userData: { kind: 'weapon', owner: this, hit: pc.hit, piece: pc },
         });
       }
       setBodyMass(body, (this.weapon.mass ?? C.weaponMass) * (att.massScale ?? 1) * this.weaponScale.l);
-      this.world.createJoint(new WeldJoint({}, holder, body, grip));
+      if (!this.riding) this.world.createJoint(new WeldJoint({}, holder, body, grip));
       const wb = { body, hand: att.hand, pieces: att.pieces, art: att.art ?? this.weaponKey, artOpts: att.artOpts };
       this.weaponBodies.push(wb);
       if (att.chain) this.attachChain(wb, att.chain);
@@ -242,7 +262,7 @@ export class Stickman {
     });
     body.createFixture({
       shape: chain.r ? new Circle(chain.r) : new Box(chain.hx, chain.len / 2), density: raw.density ?? 1, friction: 0.4,
-      filterGroupIndex: this.group, userData: { kind: 'weapon', owner: this, hit: chain.hit, piece: chain },
+      filterGroupIndex: this.group, filterMaskBits: NO_CEILING, userData: { kind: 'weapon', owner: this, hit: chain.hit, piece: chain },
     });
     setBodyMass(body, C.weaponMass * (chain.r ? 2 : 1));
     this.chainRest = chain.gap + (chain.r ? chain.r : 0) + 0.03;
@@ -270,6 +290,8 @@ export class Stickman {
   // Swap to another weapon mid-round (Gun Game). Weapon-specific scratch state is dropped;
   // the caller resets abilities (initAbilities).
   setWeapon(key) {
+    this.riding = false;
+    this.clearStatus('hover');
     this.clearStatus('hidden');
     for (const k of Object.keys(this.statusData)) if (!STATUS.includes(k)) delete this.statusData[k];
     this.weaponKey = key;
@@ -278,12 +300,47 @@ export class Stickman {
     this.weaponPhased = false;
     this.weaponGhost = false;
     this.act = null;
+    this.attack = null;
     this.attachWeapon(this.weapon.attach);
   }
 
   setWeaponScale(l, w = l) {
     this.weaponScale = { l, w };
     this.attachWeapon(this.currentAttach);
+  }
+
+  // Hoverboard (v37): while 'hover' lasts the board is let go of the hand and flies under the feet,
+  // and the fighter stands on it.
+  setRiding(on) {
+    if (!!this.riding === on) return;
+    this.riding = on;
+    this.endAttack();
+    this.attachWeapon(this.currentAttach);
+    if (on) for (const f of Object.values(this.feet)) f.haut = false;
+  }
+
+  // Keep the board under the hips, tilted into the turn, with a foot planted on each end.
+  stepRide() {
+    const wb = this.weaponBodies[0];
+    if (!wb) return;
+    const v = this.parts.torsoLower.body.getLinearVelocity();
+    this.rideTilt = lerp(this.rideTilt ?? 0, Math.max(-0.4, Math.min(0.4, -v.x * 0.03 + this.facing * v.y * 0.02)), 0.15);
+    const hip = this.endPoint('thighL', 1);
+    const legs = this.parts.thighL.def.len + this.parts.shinL.def.len;
+    const { l, w } = this.artScale;
+    const c = Math.cos(this.rideTilt), s = Math.sin(this.rideTilt);
+    const deck = Vec2.add(hip, new Vec2(s * legs * 0.5, -legs * 0.86)); // where the soles meet the board
+    const up = new Vec2(-s, c), along = new Vec2(c, s);
+    wb.body.setTransform(Vec2.add(deck, Vec2.mul(up, RIDE_SOLE * l)), this.rideTilt);
+    wb.body.setLinearVelocity(v);
+    wb.body.setAngularVelocity(0);
+    const leftFirst = this.endPoint('shinL').x <= this.endPoint('shinR').x;
+    for (const [name, side] of [['shinL', leftFirst ? -1 : 1], ['shinR', leftFirst ? 1 : -1]]) {
+      const target = Vec2.add(deck, Vec2.mul(along, side * 0.42 * w));
+      let d = Vec2.mul(Vec2.sub(target, this.endPoint(name)), ACT_GAIN);
+      if (d.length() > ACT_MAX) d = Vec2.mul(d, ACT_MAX / d.length());
+      this.parts[name].body.setLinearVelocity(Vec2.add(d, v));
+    }
   }
 
   setWeaponHidden(hidden) {
@@ -306,8 +363,30 @@ export class Stickman {
   }
 
   syncWeaponSensors() {
-    const sensor = !!(this.weaponIsHidden || this.weaponPhased || this.weaponGhost);
+    const sensor = !!(this.riding || this.weaponIsHidden || this.weaponPhased || this.weaponGhost || this.attack?.through);
+    const was = this.weaponSensor;
+    this.weaponSensor = sensor;
+    // v37: a weapon that turns solid inside the floor or someone's body would be thrown out of it by
+    // the solver, wrenching the arm. It waits until it's clear (settleWeapon), at most 0.5 s.
+    if (was && !sensor && this.weaponBodies.length) { this.weaponSettle = 0.5; return; }
+    if (sensor) this.weaponSettle = 0;
     for (const wb of this.weaponBodies) for (let f = wb.body.getFixtureList(); f; f = f.getNext()) f.setSensor(sensor);
+  }
+
+  settleWeapon(dt) {
+    if (!(this.weaponSettle > 0)) return;
+    this.weaponSettle -= dt;
+    const blocked = this.weaponSettle > 0 && this.weaponBodies.some(({ body }) => {
+      for (let ce = body.getContactList(); ce; ce = ce.next) {
+        if (!ce.contact.isTouching()) continue;
+        const k = (ce.contact.getFixtureA().getBody() === body ? ce.contact.getFixtureB() : ce.contact.getFixtureA()).getUserData()?.kind;
+        if (k === 'ground' || k === 'barrier' || k === 'part') return true;
+      }
+      return false;
+    });
+    if (blocked) return;
+    this.weaponSettle = 0;
+    for (const wb of this.weaponBodies) for (let f = wb.body.getFixtureList(); f; f = f.getNext()) f.setSensor(false);
   }
 
   // Phased body: passes through other fighters (and their weapons and shots) but still stands on
@@ -407,6 +486,7 @@ export class Stickman {
   }
 
   kill() {
+    this.setRiding(false);
     this.alive = false;
     this.hp = 0;
   }
@@ -432,6 +512,7 @@ export class Stickman {
   // mode 'classic': the decompiled Supreme Duelist controller (stick drags the hand tip).
   control(input, settings, dt, passive, mode = 'arcade') {
     this.tickStatus(dt);
+    this.settleWeapon(dt);
     this.stepRagdoll(dt);
     if (!this.alive) return { trigger: false, primary: false, special: false };
     const arcade = mode === 'arcade';
@@ -487,6 +568,8 @@ export class Stickman {
     if (this.has('trip')) this.parts.torsoLower.body.applyTorque(-this.facing * 90 * CHAR_SCALE * CHAR_SCALE, true);
 
     passive?.(this, input, dt);
+    const riding = arcade && this.has('hover');
+    if (riding !== !!this.riding) this.setRiding(riding);
 
     const canMove = !this.has('stun') && !this.has('freeze') && !this.has('bind') && !this.has('trip');
     const joy = canMove || this.has('bind') ? (this.has('drunk') ? new Vec2(-stick.x, stick.y) : stick) : new Vec2(0, 0);
@@ -494,37 +577,54 @@ export class Stickman {
     const faceX = arcade ? this.aim.x : joy.x;
     if (Math.abs(faceX) > 0.2) this.facing = Math.sign(faceX);
 
-    this.updateFeet();
+    if (!riding) this.updateFeet();
     this.updateColTime(settings);
     const grounded = this.isGrounded();
     // GameManager.EnergyShield: holding down charges the shield instead of dropping (cie).
     const shieldMode = settings.EnergyShield !== false;
-    this.updateShield(shieldMode && canMove && (arcade ? !!input.down : dir.y < C.shieldStick));
+    this.updateShield(shieldMode && canMove && !riding && (arcade ? !!input.down : dir.y < C.shieldStick));
     if (arcade) {
       this.jumpLock = Math.max(0, this.jumpLock - dt);
-      this.footing = this.hasFooting(grounded);
+      this.footing = !riding && this.hasFooting(grounded);
       // Hitstun: a launched fighter can't run, steer or jump until it wears off, so the launch
       // carries instead of being braked away by the run controller.
-      if (canMove && !this.has('fly') && !this.has('launched')) {
+      if (canMove && !this.has('fly') && !riding && !this.has('launched')) {
         this.runArcade(joy, grounded, dt);
-        this.jumpArcade(jumpPress, this.footing, dt, settings);
+        if (this.has('pogo')) this.drivePogo(!!input.jump, !!input.down, dt);
+        else this.jumpArcade(jumpPress, this.footing, dt, settings);
       }
-      if (canMove) this.updateCrouch(new Vec2(joy.x, input.down && !shieldMode ? -1 : Math.max(joy.y, 0)), dir);
+      if (canMove && !riding) this.updateCrouch(new Vec2(joy.x, input.down && !shieldMode ? -1 : Math.max(joy.y, 0)), dir);
     } else {
       if (canMove && !shieldMode) this.updateCrouch(joy, dir);
       else if (shieldMode && !this.goUp) this.setCrouch(false);
-      if (canMove && !this.has('fly')) this.updateJump(joy, dir, settings);
+      if (canMove && this.has('pogo')) this.drivePogo(stick.y > 0.7, stick.y < -0.7, dt);
+      else if (canMove && !this.has('fly')) this.updateJump(joy, dir, settings);
     }
+    const held = riding ? this.massVelocity() : null;
+    const swinging = !riding && this.attack ? this.massVelocity().x : null;
     if (!this.has('stun') && !this.has('trip')) {
       this.balance();
-      if (this.legsEnabled) this.driveLegs(canMove ? joy : new Vec2(0, 0), dt);
+      if (riding) this.stepRide();
+      else if (this.legsEnabled) this.driveLegs(canMove && !this.has('pogo') && !this.has('fly') ? joy : new Vec2(0, 0), dt);
     }
     if (arcade) {
       const steer = this.has('bind') || canMove;
+      const before = this.footing ? 0 : this.massVelocityY();
       this.stepAct(dt, steer);
       this.aimHand(steer ? this.aim : null);
       if (steer) this.aimWeapon(this.aim);
-    } else this.driveHand(this.has('bind') || canMove ? dir : new Vec2(0, 0));
+      // v37: every push needs something to push on. The hand and feet are driven by setting their
+      // speed, which in mid-air would lift the whole fighter a little on every upward swing (enough
+      // to climb for ever); the rest of the body takes the recoil instead.
+      if (held) this.addVelocity(Vec2.sub(held, this.massVelocity())); // (balancing on a board takes it up completely)
+      // a left-click swing moves you by its step and nothing else, whatever the arms are doing
+      if (swinging !== null) this.addVelocity(v2(swinging - this.massVelocity().x, 0));
+      if (!held && !this.footing) {
+        const lift = this.massVelocityY() - before;
+        if (lift > 0) this.addVelocity(v2(0, -lift));
+      }
+    } else if (this.has('pogo')) { this.aimHand(DOWN); this.aimWeapon(DOWN); }
+    else this.driveHand(this.has('bind') || canMove ? dir : new Vec2(0, 0));
     // (arcade: spins and slashes move the whole arm, see stepAct / aimHand)
     if (arcade && (this.act || (this.has('spin') && this.statusData.spin?.arm !== false))) {
       // handled by the arm choreography
@@ -610,9 +710,39 @@ export class Stickman {
     this.jumpFx = 0.2;
   }
 
+  // Pogo (Shovel Drop, v37): the shovel is held straight down under the fighter, and its blade, not
+  // their feet, meets the ground. Every landing springs them back up: higher while jump is held,
+  // lower (and a faster drop) while down is held. The move stick steers as in any jump.
+  // Runs in the online predictor too; stomps and hazard bounces are the server's (garden.js).
+  drivePogo(high, low, dt) {
+    const torso = this.parts.torsoLower.body;
+    this.pogoCd = Math.max(0, (this.pogoCd ?? 0) - dt);
+    // heavier than a normal jump, so the bounces come quick
+    for (const b of this.allBodies) b.applyForceToCenter(v2(0, -b.getMass() * (low ? 26 : 10)), true);
+    if (this.pogoCd > 0 || torso.getLinearVelocity().y > 1) return;
+    const len = this.pogoLength;
+    const g = this.rayGround(this.center, len + Math.max(0.1, -torso.getLinearVelocity().y * dt * 1.5));
+    if (g) this.pogoBounce(high ? 19 : low ? 10 : 14, len - g.dist);
+  }
+
+  // Hips to blade tip while riding the shovel.
+  get pogoLength() { return 3.5; }
+
+  // up: launch speed; lift: how far the blade would be in the floor (eased out with the bounce).
+  pogoBounce(up, lift = 0) {
+    this.pogoCd = 0.2;
+    const v = this.parts.torsoLower.body.getLinearVelocity();
+    this.steerVelocity(v2(v.x, up + Math.max(0, Math.min(1.2, lift)) * 3));
+    this.colTime = C.colTime;
+    this.airJumps = A.airJumps + (this.weapon.kit?.airJumps ?? 0); // a jump is ready when the ride ends
+    this.jumpFx = 0.2;
+    this.fx.push('pogo');
+  }
+
   // Arcade aim: the hand tip chases shoulder + aim * reach at up to aimMaxSpeed, so the weapon
   // points where you aim almost immediately while still swinging physically.
   aimHand(aim) {
+    if (aim && this.has('pogo')) aim = POGO_GRIP;
     if (this.has('parry') || this.statusData.lockAim) aim = this.aim;
     if (!aim || this.armStun > 1) return;
     const shoulder = this.endPoint('armL', 1);
@@ -628,7 +758,7 @@ export class Stickman {
         const target = Vec2.add(shoulder, Vec2.mul(v2(Math.cos(pose.angle), Math.sin(pose.angle)), reach * pose.r));
         let v = Vec2.mul(Vec2.sub(target, this.bout.getPosition()), ACT_GAIN);
         if (v.length() > ACT_MAX) v = Vec2.mul(v, ACT_MAX / v.length());
-        this.bout.setLinearVelocity(Vec2.add(v, this.parts.torsoLower.body.getLinearVelocity()));
+        this.bout.setLinearVelocity(Vec2.add(Vec2.mul(v, this.armEase()), this.parts.torsoLower.body.getLinearVelocity()));
         return;
       }
     }
@@ -638,12 +768,26 @@ export class Stickman {
     let v = Vec2.mul(Vec2.sub(target, this.bout.getPosition()), A.aimGain);
     const max = A.aimMaxSpeed * (this.has('dash') || this.has('spin') ? 1.4 : 1);
     if (v.length() > max) v = Vec2.mul(v, max / v.length());
-    this.bout.setLinearVelocity(Vec2.add(v, this.parts.torsoLower.body.getLinearVelocity()));
+    this.bout.setLinearVelocity(Vec2.add(Vec2.mul(v, this.armEase()), this.parts.torsoLower.body.getLinearVelocity()));
+  }
+
+  // How hard the hand may be driven, 1..0 (v37). With the weapon wedged against someone or the floor
+  // the drive would stretch the arm out of its joints until the jam popped; instead it lets up as the
+  // joints start to give, and a bad jam lets the weapon slip through (as a ghost, so it still hits).
+  armEase() {
+    const gap = (j) => Vec2.distance(j.getAnchorA(), j.getAnchorB());
+    const strain = Math.max(gap(this.joints.armL), gap(this.joints.handL), Vec2.distance(this.endPoint('handL'), this.bout.getPosition()));
+    if (strain > 0.45 && !this.weaponSensor && !(this.weaponSettle > 0)) {
+      for (const wb of this.weaponBodies) for (let f = wb.body.getFixtureList(); f; f = f.getNext()) f.setSensor(true);
+      this.weaponSettle = 0.5; // solid again once it's clear
+    }
+    return Math.max(0, Math.min(1, 1 - (strain - 0.15) / 0.35));
   }
 
   // Arcade weapon servo: turn the held weapon (blade along its local -y) toward the aim at a
   // capped rate, so flicking the aim swings it. Spins / slashes take over while active.
   aimWeapon(aim) {
+    if (this.has('pogo')) aim = DOWN;
     if (this.armStun > 1) return;
     const pose = this.armPose();
     if (pose && pose.hand !== 'handR') {
@@ -679,7 +823,38 @@ export class Stickman {
     this.act = { kind, dur, t: 0, a0: Math.atan2(this.aim.y, this.aim.x), side: 1, hand: 'handL', ...o, events: [...(o.events ?? [])] };
   }
 
+  // A left-click melee attack (v37). It is live for part of its length ([from, to] of 0..1), hits each
+  // enemy once in that time (engine.js stepAttacks sweeps the blade for it), and does nothing on the
+  // wind-up and the way back. The weapon passes through people and floors meanwhile, so it draws a
+  // clean arc instead of shoving and jamming (chained weapons stay solid: their head hangs free).
+  // o: { dur, from, to, hands (which hold the weapon that hits; default the main one), reach (past
+  //      the tip), damage / push (default: the weapon's own) }
+  beginAttack(o) {
+    const loose = this.weaponBodies.some((w) => w.loose);
+    const through = !loose && this.weaponBodies.every((w) => w.hand !== 'shinL' && w.hand !== 'shinR'); // (feet have to stand)
+    this.attack = { t: 0, hands: ['handL'], reach: 0, ...o, dir: Vec2.clone(this.aim), hits: new Map(), last: new Map(), through };
+    // The blade trails its pose by a few steps (the arm pulls it along): judge it where it really is.
+    const at = (u) => (u * o.dur + ATTACK_LAG) / (o.dur + ATTACK_LAG);
+    Object.assign(this.attack, { dur: o.dur + ATTACK_LAG, from: at(o.from), to: at(o.to) });
+    if (loose) this.attack.to = 1; // the head lags behind the handle
+    if (through) this.syncWeaponSensors();
+  }
+
+  endAttack() {
+    if (!this.attack) return;
+    this.attack = null;
+    this.syncWeaponSensors();
+  }
+
+  get attackLive() {
+    const a = this.attack;
+    if (!a || this.weaponIsHidden || this.has('stun') || this.has('freeze')) return false;
+    const u = a.t / a.dur;
+    return u >= a.from && u <= a.to;
+  }
+
   stepAct(dt) {
+    if (this.attack && (this.attack.t += dt) >= this.attack.dur) this.endAttack();
     const a = this.act;
     if (!a) return;
     a.t += dt;
@@ -732,7 +907,7 @@ export class Stickman {
     const want = unitV(Vec2.add(Vec2.mul(rest, 1 - out), Vec2.mul(dir, out * 1.6)));
     for (const s of a.legs ?? ['shinL', 'shinR']) {
       const foot = this.endPoint(s);
-      const target = Vec2.add(hip, Vec2.mul(want, len * 1.05));
+      const target = Vec2.add(hip, Vec2.mul(want, len * 0.98));
       let v = Vec2.mul(Vec2.sub(target, foot), ACT_GAIN);
       if (v.length() > ACT_MAX) v = Vec2.mul(v, ACT_MAX / v.length());
       this.parts[s].body.setLinearVelocity(Vec2.add(v, this.parts.torsoLower.body.getLinearVelocity()));
@@ -761,7 +936,9 @@ export class Stickman {
   updateColTime(settings) {
     this.armStun /= C.armStunDecay;
     this.colTime -= 1;
-    if (this.colTime >= 0) {
+    // v37: no extra pull on someone who is flying (it grew until it dragged them down)
+    if (this.has('fly') || this.has('hover') || this.has('glide')) this.gravityForce = C.airGravityStart;
+    else if (this.colTime >= 0) {
       if (settings.Gravity) this.gravityForce = C.airGravityStart;
     } else if (settings.Gravity) {
       this.gravityForce += C.airGravityStep;
@@ -855,7 +1032,7 @@ export class Stickman {
       const b = name === 'torsoUpper' ? this.parts.head.body : this.parts[name].body; // Corps is welded to Tete
       // align: the body's head-to-feet axis lines up with a direction (feet first when asked)
       const al = this.has('align') ? this.statusData.align : null;
-      const lean = al ? Math.atan2(-(al.feet ? -al.dir.x : al.dir.x), al.feet ? -al.dir.y : al.dir.y) : this.has('car') ? -this.facing * 1.2 : 0;
+      const lean = al ? Math.atan2(-(al.feet ? -al.dir.x : al.dir.x), al.feet ? -al.dir.y : al.dir.y) : this.has('car') ? -this.facing * 1.2 : this.riding ? (this.rideTilt ?? 0) * 0.8 : 0;
       const theta = wrap(b.getAngle() - lean);
       const revSpeedDeg = C.balanceGain * Math.sin(theta / 2);
       b.setAngularVelocity(revSpeedDeg * DEG);
@@ -929,6 +1106,27 @@ export class Stickman {
 
   setVelocity(v) {
     for (const b of this.allBodies) b.setLinearVelocity(Vec2.clone(v));
+  }
+
+  // Make the fighter as a whole move at v, every body shifted by the same amount: unlike setVelocity,
+  // limbs keep moving relative to each other, so it can be called every step without fighting the
+  // joints (v37: guided dashes, carries, the pogo).
+  steerVelocity(v) {
+    let m = 0, x = 0, y = 0;
+    for (const b of this.allBodies) { const q = b.getLinearVelocity(), k = b.getMass(); m += k; x += q.x * k; y += q.y * k; }
+    this.addVelocity(new Vec2(v.x - x / m, v.y - y / m));
+  }
+
+  massVelocity() {
+    let x = 0, y = 0, m = 0;
+    for (const b of this.partBodies) { const v = b.getLinearVelocity(), k = b.getMass(); x += v.x * k; y += v.y * k; m += k; }
+    return new Vec2(x / m, y / m);
+  }
+
+  massVelocityY() {
+    let m = 0, y = 0;
+    for (const b of this.allBodies) { const k = b.getMass(); m += k; y += b.getLinearVelocity().y * k; }
+    return y / m;
   }
 
   addVelocity(v) {
