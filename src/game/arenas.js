@@ -212,4 +212,20 @@ export const FITTING = scaled('fitting', {
   ],
 });
 
+// The Shop screen's market street (game/bazaar.js): a long cobbled street with a stall every STALL_GAP
+// map units, left to right in the order given.
+export const STALL_GAP = 8.5;
+export function street(stalls) {
+  const hw = ((stalls.length - 1) / 2) * STALL_GAP + 8;
+  return scaled('street', {
+    name: 'Market street', theme: 'street', deathY: -8, spawns: [0], spawnY: 0, spawns4: [[0, 0]], minSpan: 14, pad: { x: 3, y: 1.8, lift: 1.9 },
+    stalls: stalls.map((key, i) => ({ key, x: (i - (stalls.length - 1) / 2) * STALL_GAP })),
+    platforms: [
+      { x: 0, y: -3, hw, hh: 3 },
+      { x: -hw - 0.5, y: 4, hw: 0.5, hh: 10 },
+      { x: hw + 0.5, y: 4, hw: 0.5, hh: 10 },
+    ],
+  });
+}
+
 export const ARENA_KEYS = Object.keys(ARENAS);

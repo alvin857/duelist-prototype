@@ -152,6 +152,7 @@ export function drawPlatformArt(ctx, p, f) {
 // hazard, particles, numbers, then the screen-space overlay).
 export function drawFront(ctx, f, dpr, opts = {}) {
   drawUnder(ctx, f, dpr);
+  drawCutouts(ctx, f, dpr);
   drawFighters(ctx, f, dpr);
   drawOver(ctx, f, dpr, opts);
 }
@@ -161,6 +162,22 @@ export const hasUnder = (engine) => engine.entities.some((e) => e.layer === 'bac
 export function drawUnder(ctx, f, dpr) {
   worldTransform(ctx, f, dpr);
   for (const e of f.engine.entities) if (e.layer === 'back') e.draw(ctx, fxArt);
+}
+
+// Flat pictures standing in the world (the market street's crowd and goods, game/bazaar.js), behind the
+// fighters: world.cutouts = [{ img, n, frame, x, y, w, h, flip }]. img: a canvas of n frames side by
+// side; x, y: the middle of the bottom edge and w, h the size, in world units.
+export function drawCutouts(ctx, f, dpr) {
+  if (!f.engine.cutouts?.length) return;
+  worldTransform(ctx, f, dpr);
+  for (const c of f.engine.cutouts) {
+    const fw = c.img.width / c.n;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.scale(c.flip ? -1 : 1, -1);
+    ctx.drawImage(c.img, c.frame * fw, 0, fw, c.img.height, -c.w / 2, -c.h, c.w, c.h);
+    ctx.restore();
+  }
 }
 
 export function drawFighters(ctx, f, dpr) {

@@ -43,10 +43,10 @@ const POSES = {
   dab: { armL: 2.25, handL: 2.25, armR: 1.75, handR: -2.35, thighL: 0.3, thighR: -0.3, shinL: 0.05, shinR: -0.05, lean: 0.3 },
 };
 
-// Pose angles; t (s) breathes it a little.
-export function mannequin(looks, t = 0) {
+// Pose angles; t (s) breathes it a little. angles: a pose of the caller's own (ui/crowd.js).
+export function mannequin(looks, t = 0, angles = null) {
   const P = RIG.parts;
-  const pose = POSES[COSMETIC[looks?.pose]?.look.pose];
+  const pose = angles ?? POSES[COSMETIC[looks?.pose]?.look.pose];
   const A = pose ?? STAND;
   const bob = Math.sin(t * 2.2) * 0.04;
   const parts = {};

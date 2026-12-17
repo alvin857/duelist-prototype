@@ -52,10 +52,12 @@ function parseColor(PIXI, s) {
 class Gradient {
   constructor(type, args) { this.type = type; this.args = args; this.stops = []; }
   addColorStop(offset, color) { this.stops.push([offset, color]); }
-  get key() { return `${this.type}|${this.type === 'radial' ? (this.args[2] / this.args[5]).toFixed(4) : ''}|${this.stops.map((s) => s.join(':')).join(',')}`; }
+  // radial: the inner circle, as [x, y, radius] from the outer one's centre, in outer radii
+  get inner() { const [x0, y0, r0, x1, y1, r1] = this.args; return [(x0 - x1) / r1, (y0 - y1) / r1, Math.max(0, r0 / r1)]; }
+  get key() { return `${this.type}|${this.type === 'radial' ? this.inner.map((v) => v.toFixed(4)) : ''}|${this.stops.map((s) => s.join(':')).join(',')}`; }
 }
 
-// Gradient textures by colour stops (and inner/outer radius ratio), shared by every use and every
+// Gradient textures by colour stops (and, for radial ones, the inner circle), shared by every use and every
 // renderer; the placement is a per-use matrix (texture pixels → layer coordinates). They are
 // never destroyed: PixiJS keeps large Graphics' texture bind groups in a global cache that never
 // lets go of them (destroying one only triggers a "still bound" warning), and the art uses a small
@@ -66,11 +68,12 @@ const gradients = {
     const key = g.key;
     let fill = GRADIENTS.get(key);
     if (!fill) {
+      const [ix, iy, ir] = g.inner ?? [0, 0, 0];
       const sorted = [...g.stops].sort((a, b) => a[0] - b[0]);
       const colorStops = sorted.map(([offset, color]) => ({ offset: Math.max(0, Math.min(1, offset)), color }));
       if (!colorStops.length) colorStops.push({ offset: 0, color: 'rgba(0,0,0,0)' });
       const opts = g.type === 'radial'
-        ? { type: 'radial', center: { x: 0.5, y: 0.5 }, innerRadius: 0.5 * Math.max(0, g.args[2] / g.args[5]), outerRadius: 0.5, colorStops, textureSpace: 'global', textureSize: RADIAL_SIZE }
+        ? { type: 'radial', center: { x: 0.5 + ix / 2, y: 0.5 + iy / 2 }, innerRadius: ir / 2, outerCenter: { x: 0.5, y: 0.5 }, outerRadius: 0.5, colorStops, textureSpace: 'global', textureSize: RADIAL_SIZE }
         : { type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, colorStops, textureSpace: 'global', textureSize: GRAD_SIZE };
       fill = new PIXI.FillGradient(opts);
       fill.buildGradient();
@@ -267,8 +270,6 @@ class VectorContext {
   }
   createLinearGradient(x0, y0, x1, y1) { return new Gradient('linear', [x0, y0, x1, y1]); }
   createRadialGradient(x0, y0, r0, x1, y1, r1) {
-    // Only concentric radial gradients (all the art uses) are drawn natively.
-    if (Math.abs(x0 - x1) > 1e-9 || Math.abs(y0 - y1) > 1e-9) this.layer.unsupported('createRadialGradient (offset centres)');
     return new Gradient('radial', [x0, y0, r0, x1, y1, r1]);
   }
 
@@ -373,7 +374,7 @@ function gradientMatrix(C, g) {
     if (!len) return null;
     T = [dx / GRAD_SIZE, dy / GRAD_SIZE, -dy / len, dx / len, x0, y0];
   } else {
-    const [cx, cy, , , , r1] = g.args;
+    const [, , , cx, cy, r1] = g.args;
     if (!(r1 > 0)) return null;
     const s = (2 * r1) / RADIAL_SIZE;
     T = [s, 0, 0, s, cx - r1, cy - r1];

@@ -1,0 +1,31 @@
+/* Crates and wheels (v39, prizes.jsx) */
+.shop-box-art { display: block; aspect-ratio: 120 / 110; }
+.wheel { position: relative; flex: none; aspect-ratio: 1; }
+.wheel > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .wheel-card:not(.sold-out) .wheel-disc { transition: transform 0.9s cubic-bezier(0.3, 1.3, 0.5, 1); }
+  .wheel-card:not(.sold-out):hover .wheel-disc { transform: rotate(45deg); }
+  .shop-item:not(.sold-out) .shop-box-art { transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .shop-item:not(.sold-out):hover .shop-box-art { transform: translateY(-4px) rotate(-2deg) scale(1.06); }
+}
+.sl-modal.shop-open { width: min(680px, 100%); }
+.prize-stage { container-type: inline-size; position: relative; flex: none; height: min(400px, calc(var(--vh) / var(--ui-scale, 1) * 0.54)); overflow: hidden; border-radius: 14px; cursor: pointer; background: radial-gradient(75% 85% at 50% 60%, #2470cf, #0c3a88 60%, #082a68); box-shadow: inset 0 0 0 2px rgba(140, 200, 255, 0.25); }
+.prize-stage.done, .prize-stage.plain { cursor: default; }
+.crate-bloodlust .prize-stage { background: radial-gradient(75% 85% at 50% 60%, #7c1d35, #3a0d2a 60%, #1f0a24); }
+.crate-olympus .prize-stage { background: radial-gradient(75% 85% at 50% 60%, #5d9be6, #2a5aa8 60%, #173a78); }
+.crate-garden .prize-stage { background: radial-gradient(75% 85% at 50% 60%, #3f8f6a, #155a58 60%, #0d3c50); }
+.wheel-luxury .prize-stage { background: radial-gradient(75% 85% at 50% 55%, #7a1840, #3c0f3c 60%, #1f0a2c); }
+.prize-canvas, .prize-canvas > canvas { position: absolute; inset: 0; display: block; }
+.prize-still { position: absolute; inset: 0; display: grid; place-items: end center; padding-bottom: 12px; }
+.prize-still .shop-box-art { width: 150px; opacity: 0.9; } .prize-still .wheel { width: min(46%, 260px); justify-self: start; align-self: center; margin-left: 4%; }
+.prize-weapon { position: absolute; left: 50%; top: 6%; width: 190px; height: 45%; transform: translateX(-50%); }
+.prize-stage.done .prize-weapon { display: none; } /* (the scene has it) */
+.prize-weapon canvas { width: 100%; height: 100%; display: block; }
+.prize-card { position: absolute; left: 75%; top: 50%; width: 170px; transform: translate(-50%, -50%); }
+.prize-card > * { width: 100%; pointer-events: none; animation: prize-in 0.5s 0.2s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+@keyframes prize-in { from { opacity: 0; transform: scale(0.3) rotate(-8deg); } }
+@media (max-width: 520px) { .wheel-open .prize-stage { height: min(440px, calc(var(--vh) / var(--ui-scale, 1) * 0.58)); } }
+/* (wheelScene in prizeScene.js puts the light behind the card by the same width) */
+@container (max-width: 460px) { .prize-card { left: 50%; top: 77.5%; width: 138px; } .prize-card .look-preview { height: 88px; } .prize-still .wheel { justify-self: center; align-self: start; margin: 12px 0 0; } }
+.shop-open > * { flex: none; }
+@media (max-height: 480px) { .shop-open .prize-stage { height: calc(var(--vh) / var(--ui-scale, 1) * 0.42); } .prize-card { width: 138px; } .prize-card .look-preview { height: 84px; } .shop-open .shop-result { min-height: 34px; } .shop-open .shop-result b { font-size: 22px; } }

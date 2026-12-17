@@ -75,6 +75,19 @@ export const NEWS = [
 // CHANGES: newest first, [version, summary, details?]. The main menu and the changelog show the summary
 // (keep it short); details, [[heading, [bullet points]], ...], are listed in the changelog only.
 export const CHANGES = [
+  ['v39', 'The shop is now a busy village market you can walk around, with the player Market as one of its stalls.', [
+    ['The new shop', [
+      'Five stalls on one street: daily offers, weapons, wheels, the Market and coins. Pick a stall to run to it, or walk there yourself.',
+      'Pick a cosmetic to try it on before you buy it.',
+      'New crates and wheels: watch the lid fly off and the weapons rise out, or the pointer click to a stop. Press to skip ahead.',
+      'The Market is now a stall in the shop. Its main menu icon still takes you straight there.',
+      'What players are selling is on display at the Market stall, and you can buy the cheapest one in one press.',
+    ]],
+    ['Fixes', [
+      'The Jack-o’-Lantern and the season medals now show up when you wear them, in matches too.',
+      'Wearing a season medal no longer hides your hat.',
+    ]],
+  ]],
   ['v38', 'Runs smoother: lighter graphics on phones, tablets and laptops, and a smaller download.', [
     ['Performance', [
       'Matches run closer to 60 frames a second on budget phones, tablets and Chromebooks.',

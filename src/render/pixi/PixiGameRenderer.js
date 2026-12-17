@@ -3,6 +3,7 @@ import { fxArt } from '../../game/fxArt.js';
 import { beginFrame, drawAmbientFront, drawBack, drawBackDecor, drawMapFront, drawSkyLayer, drawUnder, hasUnder, readySparkles, worldTransform } from '../../game/render.js';
 import { loadPixi, releaseParticles } from '../../game/pixiParticles.js';
 import { CanvasLayer } from './canvasLayer.js';
+import { CutoutLayer } from './cutouts.js';
 import { EffectLayer } from './effects.js';
 import { EntityLayer } from './entities.js';
 import { FighterLayer } from './fighters.js';
@@ -34,6 +35,7 @@ import { UNIT, VectorLayer } from './vector.js';
 //     platforms                                            native: soft shadows (high), baked
 //                                                          sprites following platformView,
 //                                                          animated ones as vector art
+//     cutouts                                              native: the market street's crowd
 //     fighter shadows                                      native (medium, high)
 //   under      zones / barriers behind the fighters        bridge, only when there are any
 //   world2     camera transform
@@ -104,7 +106,8 @@ export class PixiGameRenderer {
     this.world = new PIXI.Container({ label: 'world' });
     this.platforms = new PlatformLayer(PIXI, retire);
     this.shadows = new FighterShadowLayer(PIXI);
-    this.world.addChild(this.platforms.container, this.shadows.container);
+    this.cutouts = new CutoutLayer(PIXI);
+    this.world.addChild(this.platforms.container, this.cutouts.container, this.shadows.container);
     this.under = new CanvasLayer(PIXI, { maxDpr: 2, label: 'under' });
     this.world2 = new PIXI.Container({ label: 'world2' });
     this.fighters = new FighterLayer(PIXI, retire);
@@ -114,6 +117,7 @@ export class PixiGameRenderer {
     this.frontVec = new VectorLayer(PIXI, { label: 'front-vector' });
     this.vectorOff = {}; // layer -> reason it is drawn with Canvas 2D (this arena)
     this.arena = null;
+    this.stills = {}; // layer -> what it was last drawn for (art that never moves)
     this.world3 = new PIXI.Container({ label: 'world3' });
     this.effects = new EffectLayer(PIXI, retire);
     this.particles = new ParticleLayer(PIXI);
@@ -136,15 +140,15 @@ export class PixiGameRenderer {
     [this.retiring, this.retired] = [this.retired, this.retiring];
     const f = beginFrame(world, w, h);
     const tier = displayPrefs().tier;
-    if (this.arena !== f.map.arena) { this.arena = f.map.arena; this.vectorOff = {}; }
+    if (this.arena !== f.map.arena) { this.arena = f.map.arena; this.vectorOff = {}; this.stills = {}; }
     for (const v of [this.skyVec, this.backVec, this.frontVec, this.platforms.vec]) { v.glows = tier.mapGlow; v.glowDpr = full; }
     // The world layers are drawn without the camera, which their container has instead: that way their
     // scenery is the same every frame and can be reused (vector.js).
     const still = { ...f, w: 0, h: 0, sx: 0, sy: 0, cv: { x: 0, y: 0 }, scale: UNIT };
     // sky, then decor + back ambient (native vector art; both on the Canvas 2D bridge if either
     // needs it, keeping their order)
-    const native = this.vector('sky', this.skyVec, (v) => drawSkyLayer(v, f, 1), w, h, res)
-      && this.vector('back', this.backVec, (v) => drawBackDecor(v, still, 1), w, h, res, f);
+    const native = this.vector('sky', this.skyVec, (v) => drawSkyLayer(v, f, 1), w, h, res, null, f.art?.still && f.cv.x.toFixed(2))
+      && this.vector('back', this.backVec, (v) => drawBackDecor(v, still, 1), w, h, res, f, f.art?.still);
     if (native) this.skyDepth(f, tier.skyDepth);
     else {
       this.vectorOff.sky ??= this.vectorOff.back;
@@ -161,6 +165,7 @@ export class PixiGameRenderer {
       c.pivot.set(f.cv.x, f.cv.y);
     }
     this.platforms.sync(f, f.scale * A * res, res, tier.platformShadows);
+    this.cutouts.sync(world.cutouts);
     this.shadows.sync(f, tier.fighterShadows);
     // under: zones / barriers behind the fighters (Canvas 2D bridge, skipped when there are none)
     if (hasUnder(world)) {
@@ -180,7 +185,7 @@ export class PixiGameRenderer {
     };
     for (const e of direct) e.draw(bridge(), fxArt);
     const mapFront = (c) => { drawMapFront(c, f); drawAmbientFront(c, f); };
-    if (!this.vector('front', this.frontVec, (v) => { worldTransform(v, still, 1); mapFront(v); }, w, h, res, f)) mapFront(bridge());
+    if (!this.vector('front', this.frontVec, (v) => { worldTransform(v, still, 1); mapFront(v); }, w, h, res, f, f.art?.still)) mapFront(bridge());
     this.front.end(w, h);
     // effects, particles, shields, numbers, overlay: native
     this.effects.sync(world);
@@ -217,13 +222,20 @@ export class PixiGameRenderer {
 
   // Draw a layer as native vector art. Returns false (layer hidden) if it is on Canvas 2D for this
   // arena, or the art just used something the vector layer can't draw.
+  // still: set for art that never moves (art.still); for the sky, where the camera is.
   // f: the frame, for a layer drawn in world units (× UNIT) under the camera.
-  vector(name, layer, draw, w, h, res, f = null) {
+  vector(name, layer, draw, w, h, res, f = null, still = null) {
     if (!this.vectorOff[name]) {
       const s = f ? f.scale / UNIT : 1;
       if (f) { layer.container.scale.set(s); layer.container.position.set(w / 2 + f.sx - f.cv.x * f.scale, h * 0.58 + f.sy + f.cv.y * f.scale); }
+      // Art that says it's still is drawn again only when its size changes, or (the sky) the camera moves.
+      if (still) {
+        const key = f ? `${res}|${Math.round(Math.log2(s) * 3)}` : `${res}|${w}|${h}|${still}`;
+        if (this.stills[name] === key) return true;
+        this.stills[name] = key;
+      }
       const mid = f ? f.cv.x * UNIT : 0, half = f ? (w / 2 + 8) / s : 0; // (8 px to spare for screen shake)
-      const v = layer.begin(w, h, res, s, f && !f.sx ? [mid - half, mid + half] : null);
+      const v = layer.begin(w, h, res, s, f && !f.sx && !still ? [mid - half, mid + half] : null);
       try { draw(v); } catch (err) { layer.unsupported(`error: ${err?.message ?? err}`); }
       if (layer.end()) return true;
       this.vectorOff[name] = layer.bad;
@@ -240,6 +252,6 @@ export class PixiGameRenderer {
     this.canvas.remove();
     this.app.destroy(KEEP_GLOBALS, { children: true });
     for (const fn of [...this.retiring, ...this.retired]) fn();
-    for (const layer of [this.platforms, this.shadows, this.fighters, this.entities, this.effects, this.flashes, this.particles, this.overlay, this.under, this.back, this.front, this.skyVec, this.backVec, this.frontVec]) layer.destroy();
+    for (const layer of [this.platforms, this.cutouts, this.shadows, this.fighters, this.entities, this.effects, this.flashes, this.particles, this.overlay, this.under, this.back, this.front, this.skyVec, this.backVec, this.frontVec]) layer.destroy();
   }
 }

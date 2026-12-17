@@ -1,23 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { canEarn, countOf, loadMarket, marketBuy, marketCancel, marketList, marketSeen, sellBack, coinText, useAccount } from '../account/account.js';
-import { COSMETIC, COSMETICS, RARITIES, RARITY_ORDER, SLOTS, SLOT_NAMES, SLOT_SINGULAR } from '../game/cosmetics/catalog.js';
+import { canEarn, countOf, loadMarket, marketBuy, marketCancel, marketList, marketSeen, sellBack } from '../account/account.js';
+import { BODY_SLOTS, COSMETIC, COSMETICS, RARITIES, RARITY_ORDER, SLOTS, SLOT_NAMES, SLOT_SINGULAR } from '../game/cosmetics/catalog.js';
 import { LISTING_DAYS, MARKET_FEE, MARKET_LEVEL, MAX_LISTINGS, priceRange, sellValue, sellable, sellerGets } from '../game/market.js';
 import LookPreview from './LookPreview.jsx';
-import { CosmeticCard, RarityTag } from './Skins.jsx';
-import { CoinGlyph, Modal, ScreenHeader } from './sleek.jsx';
-import StageMount from './stage/StageMount.jsx';
+import FilterBar, { FilterChip, FilterGroup, useBlanks } from './FilterBar.jsx';
+import { RarityTag } from './Skins.jsx';
+import { CoinGlyph, Modal, Seg } from './sleek.jsx';
 import { uiBurst } from './uiParticles.js';
 import { ui } from '../audio/sound.js';
 
-// Marketplace (v35.5): the player economy, a main-menu screen. Rules in src/game/market.js.
-//   Browse       every shop cosmetic with its cheapest listing; open one to buy
+// The players' Market (v35.5; a stall on the Shop's market street since v39, ui/Shop.jsx). Rules in
+// src/game/market.js.
+//   useMarket()  its state, kept fresh while you're at the stall
+//   MarketGoods  the stall's panel:
+//   Browse       every shop cosmetic with its cheapest listing; picking one tries it on
 //   Sell         your cosmetics (with how many copies you have): list one, or sell it back
 //   My listings  what you have up (take it down) and what's sold (coins already paid)
+//   ItemPanel    one item: prices, all its listings, listing yours or selling it back
 
 const ITEMS = COSMETICS.filter((c) => sellable(c.key));
 const ITEM_SLOTS = SLOTS.filter((s) => ITEMS.some((c) => c.slot === s));
 const n = (v) => (v ?? 0).toLocaleString('en-US');
-const Coins = ({ v }) => <span className="mk-coins"><CoinGlyph size={14} />{n(v)}</span>;
+export const Coins = ({ v }) => <span className="mk-coins"><CoinGlyph size={14} />{n(v)}</span>;
 
 function celebrate(el, color = '#ffd23f') {
   ui('go');
@@ -31,7 +35,7 @@ function ago(t) {
 }
 
 // One item: preview, prices, listings to buy, and (if you have it) listing / selling back.
-function ItemPanel({ k, market, a, onClose, onChange }) {
+export function ItemPanel({ k, market, a, onClose, onChange }) {
   const c = COSMETIC[k];
   const it = market.items[k] ?? { count: 0, listings: [] };
   const have = countOf(a, k);
@@ -84,7 +88,7 @@ function ItemPanel({ k, market, a, onClose, onChange }) {
               </li>
             ))}
           </ul>
-        ) : <p className="sl-note">Nobody is selling one right now. Try the wheels in the Shop, or check back later.</p>}
+        ) : <p className="sl-note">Nobody is selling one right now. Try the wheels, or check back later.</p>}
       </section>
 
       {have > 0 && (
@@ -123,81 +127,83 @@ function ItemPanel({ k, market, a, onClose, onChange }) {
   );
 }
 
-function ItemGrid({ keys, market, a, onOpen, showHave = false, empty }) {
-  if (!keys.length) return <p className="sl-note shop-empty">{empty}</p>;
+function ItemWall({ keys, market, a, picked, onPick, showHave = false, children }) {
+  const [ref, blanks] = useBlanks(keys.length);
   return (
-    <div className="sk-grid mk-grid">
+    <div className="wb-wall" ref={ref}>
       {keys.map((k) => {
-        const it = market.items[k];
-        const cheapest = it?.listings[0]?.price;
-        const have = countOf(a, k);
+        const c = COSMETIC[k], it = market.items[k], cheapest = it?.listings[0]?.price, have = countOf(a, k), on = picked === k;
         return (
-          <CosmeticCard key={k} c={COSMETIC[k]} locked={false} onClick={() => onOpen(k)}>
-            {showHave && have > 1 && <span className="mk-count">×{have}</span>}
-            <span className="mk-card-price">
-              {cheapest != null ? <>from <Coins v={cheapest} /> <small>· {it.count}</small></> : <small>Not listed</small>}
+          <button key={k} data-key={k} className={`lk hg mk-cell ${on ? 'current' : ''}`} style={{ '--rar': `color-mix(in srgb, ${RARITIES[c.rarity].color} 70%, #fff)` }} onClick={() => onPick(k)} aria-pressed={on}>
+            <span className="lk-in">
+              <span className="hg-item"><LookPreview looks={{ [c.slot]: c.key }} focus={c.slot === 'trail' || c.slot === 'pose' ? 'full' : c.slot} bare={BODY_SLOTS.includes(c.slot) && c.slot !== 'trail'} /></span>
+              {showHave && have > 1 && <b className="hg-n">×{have}</b>}
+              {cheapest != null && <span className="mk-tag"><Coins v={cheapest} />{it.count > 1 && <i>{it.count}</i>}</span>}
             </span>
-          </CosmeticCard>
+            <span className="lk-plate"><b>{c.name}</b><small><i />{RARITIES[c.rarity].name} {SLOT_SINGULAR[c.slot].toLowerCase()}</small></span>
+          </button>
         );
       })}
+      {Array.from({ length: blanks }, (_, i) => <span key={`blank${i}`} className="lk hg blank" aria-hidden="true"><span className="lk-in" /></span>)}
+      {!keys.length && <div className="sl-empty">{children}</div>}
     </div>
   );
 }
 
 const SORTS = [['cheap', 'Cheapest'], ['rare', 'Rarest'], ['hot', 'Most sold']];
 
-function Browse({ market, a, onOpen }) {
-  const [q, setQ] = useState('');
-  const [slot, setSlot] = useState(null);
-  const [rarity, setRarity] = useState(null);
-  const [listed, setListed] = useState(true);
+function Browse({ market, a, picked, onPick }) {
+  const [query, setQuery] = useState('');
+  const [slots, setSlots] = useState([]);
+  const [rarities, setRarities] = useState([]);
+  const [all, setAll] = useState(false); // also what nobody is selling
   const [sort, setSort] = useState('cheap');
+  const q = query.trim().toLowerCase();
+  const fits = (c, s = slots, r = rarities) => (!s.length || s.includes(c.slot)) && (!r.length || r.includes(c.rarity))
+    && (all || market.items[c.key]?.count > 0) && (!q || c.name.toLowerCase().includes(q));
   const keys = useMemo(() => {
-    const words = q.trim().toLowerCase();
-    const list = ITEMS.filter((c) => (!slot || c.slot === slot) && (!rarity || c.rarity === rarity)
-      && (!listed || market.items[c.key]?.count) && (!words || c.name.toLowerCase().includes(words)));
+    const list = ITEMS.filter((c) => fits(c));
     const cheap = (c) => market.items[c.key]?.listings[0]?.price ?? Infinity;
     const rank = (c) => RARITY_ORDER.indexOf(c.rarity);
     list.sort(sort === 'cheap' ? (x, y) => cheap(x) - cheap(y) || rank(y) - rank(x)
       : sort === 'rare' ? (x, y) => rank(y) - rank(x) || cheap(x) - cheap(y)
         : (x, y) => (market.items[y.key]?.sold ?? 0) - (market.items[x.key]?.sold ?? 0) || cheap(x) - cheap(y));
     return list.map((c) => c.key);
-  }, [q, slot, rarity, listed, sort, market]);
-  const chip = (label, on, onClick, tint) => <button key={label} className={`sl-chip ${on ? 'on' : ''}`} style={{ '--tint': tint }} onClick={onClick} aria-pressed={on}><span>{label}</span></button>;
+  }, [q, slots, rarities, all, sort, market]); // eslint-disable-line react-hooks/exhaustive-deps
+  const left = (...f) => ITEMS.filter((c) => fits(c, ...f)).length;
+  const toggle = (list, set, v) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const n = slots.length + rarities.length + (all ? 1 : 0);
+  const clear = () => { setQuery(''); setSlots([]); setRarities([]); setAll(false); };
   return (
-    <section className="mk-browse">
-      <div className="mk-filters">
-        <label className="sl-search">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="2.4" /><path d="M15 15 L21 21" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" /></svg>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search cosmetics" aria-label="Search cosmetics" />
-        </label>
-        <div className="sl-fchips">{ITEM_SLOTS.map((s) => chip(SLOT_NAMES[s], slot === s, () => setSlot(slot === s ? null : s), '#38f2ff'))}</div>
-        <div className="sl-fchips">{RARITY_ORDER.filter((r) => r !== 'special').map((r) => chip(RARITIES[r].name, rarity === r, () => setRarity(rarity === r ? null : r), RARITIES[r].color))}</div>
-        <div className="mk-filter-row">
-          <label className="mk-toggle"><input type="checkbox" checked={listed} onChange={(e) => setListed(e.target.checked)} /> For sale only</label>
-          <div className="sl-fchips">{SORTS.map(([k, label]) => chip(label, sort === k, () => setSort(k), '#ffd23f'))}</div>
-        </div>
-      </div>
-      <ItemGrid keys={keys} market={market} a={a} onOpen={onOpen}
-        empty={listed ? 'Nothing for sale matches. Untick “For sale only” to see every item.' : 'No cosmetic matches.'} />
-    </section>
+    <div className="wb">
+      <FilterBar what="the market" query={query} setQuery={setQuery} n={n} active={!!(q || n)} clear={clear} count={`${keys.length} item${keys.length === 1 ? '' : 's'}`}>
+        <FilterGroup title="Sort">{SORTS.map(([k, label]) => <button key={k} className={`sl-chip ${sort === k ? 'on' : ''}`} onClick={() => setSort(k)} aria-pressed={sort === k}><span>{label}</span></button>)}</FilterGroup>
+        <FilterGroup title="Show"><FilterChip label="Not for sale too" on={all} onClick={() => setAll(!all)} n={ITEMS.length} tint="#a99fd6" /></FilterGroup>
+        <FilterGroup title="Type">{ITEM_SLOTS.map((s) => <FilterChip key={s} label={SLOT_NAMES[s]} on={slots.includes(s)} onClick={() => toggle(slots, setSlots, s)} n={left([s])} tint="#38f2ff" />)}</FilterGroup>
+        <FilterGroup title="Rarity">{RARITY_ORDER.filter((r) => r !== 'special').map((r) => <FilterChip key={r} label={RARITIES[r].name} on={rarities.includes(r)} onClick={() => toggle(rarities, setRarities, r)} n={left(slots, [r])} tint={RARITIES[r].color} />)}</FilterGroup>
+      </FilterBar>
+      <ItemWall keys={keys} market={market} a={a} picked={picked} onPick={onPick}>
+        <p>{q || slots.length || rarities.length ? 'Nothing for sale matches.' : 'Nobody is selling anything right now.'}</p>
+        {all ? <button className="sl-btn" onClick={clear}>Clear filters</button> : <button className="sl-btn" onClick={() => setAll(true)}>Show every item</button>}
+      </ItemWall>
+    </div>
   );
 }
 
-function Sell({ market, a, onOpen }) {
+function Sell({ market, a, picked, onPick }) {
   const keys = ITEMS.filter((c) => a.cosmetics.has(c.key))
     .sort((x, y) => countOf(a, y.key) - countOf(a, x.key) || RARITY_ORDER.indexOf(y.rarity) - RARITY_ORDER.indexOf(x.rarity))
     .map((c) => c.key);
   const dupes = keys.reduce((s, k) => s + Math.max(0, countOf(a, k) - 1), 0);
   return (
-    <section>
-      <p className="sl-note">
-        Pick one of your cosmetics to list it for other players or sell it straight back.
+    <div className="wb">
+      <p className="bz-note">
+        Pick something to list it for other players, or to sell it straight back.
         {dupes > 0 && <> You have <b>{dupes}</b> duplicate{dupes === 1 ? '' : 's'}.</>}
-        {market.level < MARKET_LEVEL && <> Listing on the market unlocks at level {MARKET_LEVEL}; selling back works now.</>}
+        {market.level < MARKET_LEVEL && <> Listing unlocks at level {MARKET_LEVEL}; selling back works now.</>}
       </p>
-      <ItemGrid keys={keys} market={market} a={a} onOpen={onOpen} showHave empty="You don’t have any cosmetics to sell yet. Win some from the wheels in the Shop!" />
-    </section>
+      <ItemWall keys={keys} market={market} a={a} picked={picked} onPick={onPick} showHave><p>You don’t have any cosmetics to sell yet. Win some from the wheels!</p></ItemWall>
+    </div>
   );
 }
 
@@ -248,51 +254,34 @@ function Listings({ market, onOpen, onChange }) {
   );
 }
 
-const TABS = [['browse', 'Browse'], ['sell', 'Sell'], ['mine', 'My listings']];
-
-export default function Market({ onBack }) {
-  const a = useAccount();
-  const [tab, setTab] = useState('browse');
+// { market, setMarket, error, refresh }. here: you're at the stall, so it's kept up to date.
+export function useMarket(a, here) {
   const [market, setMarket] = useState(null);
   const [error, setError] = useState('');
-  const [open, setOpen] = useState(null);
+  const refresh = () => loadMarket().then((m) => { setMarket(m); setError(''); }, (e) => setError(e.message));
+  useEffect(() => { refresh(); }, [a.status, a.name]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    let live = true;
-    const load = () => loadMarket().then((m) => live && setMarket(m), (e) => live && setError(e.message));
-    load();
-    const id = setInterval(() => { if (!document.hidden) load(); }, 30e3);
-    return () => { live = false; clearInterval(id); };
-  }, [a.status, a.name]);
+    if (!here) return undefined;
+    const id = setInterval(() => { if (!document.hidden) refresh(); }, 30e3);
+    return () => clearInterval(id);
+  }, [here]);
+  return { market, setMarket, error, refresh };
+}
+
+const TABS = [['browse', 'Browse'], ['sell', 'Sell'], ['mine', 'My listings']];
+
+// picked: the item shown on the bench. onPick(key), onOpen(key): its panel.
+export function MarketGoods({ a, stall: { market, setMarket, error }, tab, setTab, picked, onPick, onOpen }) {
   useEffect(() => {
     if (tab === 'mine' && market?.unseen > 0 && a.status === 'signed-in') marketSeen().then(setMarket, () => {});
   }, [tab, market?.unseen]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!market) return <p className="bz-note">{error || 'Opening the market…'}</p>;
   return (
-    <div className="screen sl-screen shop-screen market-screen">
-      <StageMount />
-      <div className="sl-bg" aria-hidden="true" />
-      <ScreenHeader onBack={onBack} kicker="Player economy" title="Market"
-        right={<span className="sl-wallet"><CoinGlyph size={20} />{coinText(a)}</span>} />
-      <nav className="shop-tabs" role="tablist">
-        {TABS.map(([k, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={`shop-tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>
-            {label}{k === 'mine' && market?.unseen > 0 && <i className="fr-count">{market.unseen}</i>}
-          </button>
-        ))}
-      </nav>
-      <main className="shop-main">
-        {!market ? <p className="sl-note shop-empty">{error || 'Opening the market…'}</p> : (
-          <>
-            {tab === 'browse' && <Browse market={market} a={a} onOpen={setOpen} />}
-            {tab === 'sell' && (a.status === 'signed-in' ? <Sell market={market} a={a} onOpen={setOpen} /> : <p className="sl-note shop-empty">Sign in to sell cosmetics.</p>)}
-            {tab === 'mine' && (a.status === 'signed-in' ? <Listings market={market} onOpen={setOpen} onChange={setMarket} /> : <p className="sl-note shop-empty">Sign in to sell cosmetics.</p>)}
-          </>
-        )}
-        <p className="sl-note mk-rules">
-          Sellers set their own prices. The market keeps {Math.round(MARKET_FEE * 100)}% of each sale; anything can be sold back to the game for half its price.
-          Only shop cosmetics can be sold. Cosmetics do not affect gameplay.
-        </p>
-      </main>
-      {open && market && <ItemPanel key={open} k={open} market={market} a={a} onClose={() => setOpen(null)} onChange={(m) => (m ? setMarket(m) : loadMarket().then(setMarket, () => {}))} />}
-    </div>
+    <>
+      <Seg label="Market" value={tab} onChange={setTab} options={TABS.map(([k, label]) => [k, k === 'mine' && market.unseen > 0 ? <>{label}<i className="fr-count">{market.unseen}</i></> : label])} />
+      {tab === 'browse' ? <Browse market={market} a={a} picked={picked} onPick={onPick} />
+        : a.status !== 'signed-in' ? <p className="bz-note">Sign in to sell cosmetics.</p>
+          : tab === 'sell' ? <Sell market={market} a={a} picked={picked} onPick={onPick} /> : <Listings market={market} onOpen={onOpen} onChange={setMarket} />}
+    </>
   );
 }

@@ -928,11 +928,34 @@ function drawCharmShape(ctx, look, r, dim, time, p) {
     ink(); ctx.fillStyle = col(look.color); ctx.fill();
     ctx.beginPath(); ctx.arc(0, -r * 0.8, r * 0.75, 0, TAU); ink(); ctx.fillStyle = col('#f5c518'); ctx.fill();
     ctx.beginPath(); ctx.arc(0, -r * 0.8, r * 0.52, 0, TAU); ctx.strokeStyle = col('#b8860b'); ctx.lineWidth = 0.05; ctx.stroke();
-    ctx.save(); ctx.translate(0, -r * 0.8); ctx.scale(0.01, -0.01); // text in hundredths, upright
-    ctx.fillStyle = col('#7a5200', '#555'); ctx.font = `bold ${Math.round(r * 80)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(String(look.n ?? ''), 0, r * 4);
-    ctx.restore();
+    ctx.strokeStyle = col('#7a5200', '#555'); ctx.lineWidth = r * 0.15;
+    number(ctx, look.n ?? '', 0, -r * 0.8, r * 0.6);
   }
+}
+
+// A number in strokes, centred on x, y (map units, y up), h tall. (The game's WebGL layers draw paths
+// only, not text.) Each digit: lines through points in a box 0.6 wide and 1 high.
+const DIGITS = {
+  0: [[0.1, 0.1, 0.5, 0.1, 0.6, 0.3, 0.6, 0.7, 0.5, 0.9, 0.1, 0.9, 0, 0.7, 0, 0.3, 0.1, 0.1]],
+  1: [[0.08, 0.75, 0.32, 0.95, 0.32, 0.05], [0.08, 0.05, 0.56, 0.05]],
+  2: [[0, 0.75, 0.12, 0.93, 0.45, 0.95, 0.6, 0.75, 0.55, 0.55, 0, 0.05, 0.6, 0.05]],
+  3: [[0, 0.95, 0.58, 0.95, 0.28, 0.58, 0.5, 0.52, 0.6, 0.32, 0.5, 0.1, 0.2, 0.04, 0, 0.16]],
+  4: [[0.45, 0.05, 0.45, 0.95, 0, 0.32, 0.62, 0.32]],
+  5: [[0.55, 0.95, 0.07, 0.95, 0.04, 0.56, 0.4, 0.6, 0.6, 0.42, 0.55, 0.15, 0.3, 0.04, 0, 0.12]],
+  6: [[0.5, 0.95, 0.15, 0.7, 0, 0.35, 0.1, 0.1, 0.35, 0.04, 0.58, 0.18, 0.58, 0.42, 0.38, 0.55, 0.05, 0.45]],
+  7: [[0, 0.95, 0.6, 0.95, 0.2, 0.05]],
+  8: [[0.3, 0.54, 0.06, 0.7, 0.1, 0.9, 0.3, 0.97, 0.5, 0.9, 0.54, 0.7, 0.3, 0.54, 0, 0.32, 0.08, 0.1, 0.3, 0.03, 0.52, 0.1, 0.6, 0.32, 0.3, 0.54]],
+  9: [[0.1, 0.05, 0.45, 0.3, 0.6, 0.65, 0.5, 0.9, 0.25, 0.96, 0.02, 0.82, 0.02, 0.58, 0.22, 0.45, 0.55, 0.55]],
+};
+function number(ctx, n, x, y, h) {
+  const s = String(n), gap = 0.85;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.beginPath();
+  [...s].forEach((d, i) => {
+    const x0 = x + (i * gap - ((s.length - 1) * gap + 0.6) / 2) * h;
+    for (const l of DIGITS[d] ?? []) for (let k = 0; k < l.length; k += 2) ctx[k ? 'lineTo' : 'moveTo'](x0 + l[k] * h, y + (l[k + 1] - 0.5) * h);
+  });
+  ctx.stroke();
 }
 
 // ---- Trails -------------------------------------------------------------------------------------

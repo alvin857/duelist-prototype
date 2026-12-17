@@ -22,7 +22,7 @@ export class Fitting extends Engine {
   }
 
   newRound() {
-    this.arena = FITTING;
+    this.arena = this.room();
     this.colors = [COLORS[0]];
     super.newRound();
     this.readyTime = 0;
@@ -31,6 +31,9 @@ export class Fitting extends Engine {
     this.still = 1; // 0: live physics, 1: standing posed (dress)
     this.standX = 0; // where
   }
+
+  room() { return FITTING; }
+  home() { return 0; } // where they go back to when left alone (null: they stay put)
 
   wear(looks) { this.players[0].looks = this.roster[0].looks = { ...looks }; }
 
@@ -46,7 +49,7 @@ export class Fitting extends Engine {
   }
 
   inputFor(p, i, raw) {
-    const a = this.act, theirs = !!raw, { x } = p.center;
+    const a = this.act, theirs = !!raw, base = this.home(), x = base === null ? 0 : p.center.x - base;
     if (raw && (raw.x || raw.jump || raw.down)) { this.act = null; this.poseAt = null; }
     else if (a) {
       a.t += FIXED_DT;

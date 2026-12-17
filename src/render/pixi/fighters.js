@@ -132,7 +132,7 @@ class FighterView {
     this.ballGlow = fine(PIXI);
     this.ballGlow.filters = [new PIXI.BlurFilter({ strength: BLUR * 30, quality: 3 })];
     this.inner.addChild(this.glow, this.body, this.chain, this.weapons);
-    this.looks = null; // { cape, hat, gloves } vector layers, made for the first cosmetic worn
+    this.looks = null; // { cape, hat, charm, gloves } vector layers, made for the first cosmetic worn
     this.root.addChild(this.ballGlow, this.ball, this.inner, this.status);
     this.slots = [];
   }
@@ -265,16 +265,18 @@ class FighterView {
     if (!this.looks) {
       if (!wearsAnything(p)) return;
       const L = (label) => new VectorLayer(this.PIXI, { label });
-      this.looks = { cape: L('cape'), hat: L('hat'), gloves: L('gloves') };
+      this.looks = { cape: L('cape'), hat: L('hat'), charm: L('charm'), gloves: L('gloves') };
       this.inner.addChildAt(this.looks.cape.container, 0);
       this.inner.addChildAt(this.looks.hat.container, this.inner.getChildIndex(this.body) + 1);
+      this.inner.addChildAt(this.looks.charm.container, this.inner.getChildIndex(this.looks.hat.container) + 1);
       this.inner.addChild(this.looks.gloves.container);
     }
-    const { cape, hat, gloves } = this.looks;
-    drawCape(looksPass(cape, pxPerUnit), p, time); cape.end();
-    const hc = looksPass(hat, pxPerUnit);
-    drawHat(hc, p, time); drawCharm(hc, p, time); hat.end();
-    drawGloves(looksPass(gloves, pxPerUnit), p, time); gloves.end();
+    for (const [slot, draw] of LOOKS) {
+      const layer = this.looks[slot];
+      draw(looksPass(layer, pxPerUnit), p, time);
+      // Art the vector layer can't draw would just be missing, so say so (once per piece).
+      if (!layer.end() && !untold.has(p.looks[slot])) { untold.add(p.looks[slot]); console.warn(`[pixi] ${slot} ${p.looks[slot]} can't be drawn: ${layer.bad}`); }
+    }
   }
 
   place(sprite, pos, angle, sc, res) {
@@ -374,6 +376,9 @@ class FighterView {
     for (const s of this.slots) s.football?.destroy();
   }
 }
+
+const LOOKS = [['cape', drawCape], ['hat', drawHat], ['charm', drawCharm], ['gloves', drawGloves]];
+const untold = new Set(); // pieces already warned about
 
 // Start a cosmetics frame on a vector layer: world units in, device pixels out (so curves are
 // tessellated for their size on screen), shown back at world scale.

@@ -260,6 +260,22 @@ Most of a frame is GPU time on high-resolution screens, and building geometry on
 - Music: `prepareMusic` loads the battle track from the setup and online screens on. Both tracks are
   128 kbps MP3s; the 256 kbps ones are in git history before v38.
 
+## Market street (v39, the Shop screen)
+The locker room's layout for the shop: a street with a stall for each part of it. The player Market is
+one of them (there's no separate Market screen; the main menu's icon opens the Shop there).
+- `src/game/bazaar.js`: `Bazaar`, a `Fitting` whose room is a street (`street()` in `arenas.js`, art in
+  `streetArt.js`). `goTo(key)` runs to a stall; `onArrive` says you walked to one. Without the coin stall
+  on CrazyGames.
+- `src/ui/crowd.js`: shoppers and stallkeepers. Each is drawn once as a strip of walking frames, then
+  shown as a `cutout` (a flat picture: `drawCutouts` in `render.js`, `pixi/cutouts.js`), with no physics.
+- Cheap on purpose: `still` art is drawn once (`PixiGameRenderer.vector`); while `resting` nothing is
+  simulated and the picture updates at 30 fps; `RoomView` stops off the screen or when `paused`.
+- Crates and wheels: `src/ui/prizeArt.js` paints them in parts (lid, front, inside; disc, rim, pointer),
+  for the cards' still pictures and for the openings. `prizeScene.js` plays those in PixiJS
+  (`crateScene`, `wheelScene`), with one small renderer shared by all, running only while one is open.
+  `prizes.jsx` is the stage; with reduced motion, or if the scene fails, it just shows the prize.
+- `src/ui/Shop.jsx` / `bazaar.css`: the screen. `Market.jsx` has the Market stall's panels.
+
 ## Fitting room (v37, the Skins screen)
 The locker room's layout for cosmetics: a fitting room, the outfit's slots, the wardrobe.
 - `src/game/fitting.js`: `Fitting`, an Engine with one fighter and no rounds (`endless`). `showOff(slot)`
